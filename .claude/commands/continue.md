@@ -2,6 +2,18 @@
 
 You are working on the Jukebox-v2 project. Your job is to implement the next unchecked task in ROADMAP.md, then follow the per-task completion workflow.
 
+## Step 0 — Verify your branch
+
+Before writing any code, confirm you are **not on `main`**. Run `git branch --show-current`. If you are on `main`, create a properly named branch first:
+
+```
+{category}/{short-description}/{version}
+```
+
+Categories: `feature`, `ticket`, `bugfix`, `release`, `maintenance`. Version starts at `base`. See `docs/git-workflow.md` for the full convention.
+
+Claude Code working branches (e.g. `claude/...`) are allowed locally but must **never be pushed to remote**. Promote work to a correctly named branch before pushing.
+
 ## Step 1 — Find the next task
 
 Read `ROADMAP.md`. Find the first phase that has unchecked `[ ]` items (outside the Post-v1 Backlog section). That is the active phase. The first unchecked `[ ]` item in that phase is your target task.
