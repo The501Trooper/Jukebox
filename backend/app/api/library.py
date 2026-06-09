@@ -52,6 +52,8 @@ class MediaResponse(BaseModel):
     type: MediaType
     duration_seconds: float | None
     track_number: int | None
+    release_year: int | None
+    genre: str | None
     width: int | None
     height: int | None
 
@@ -75,6 +77,8 @@ class SearchMediaResponse(BaseModel):
     type: str  # 'audio' or 'video' (lowercased for frontend consistency)
     duration_seconds: float | None
     track_number: int | None
+    release_year: int | None
+    genre: str | None
 
 
 class SearchResult(BaseModel):
@@ -254,6 +258,8 @@ async def search(
                 type=m.type.value.lower(),
                 duration_seconds=m.duration_seconds,
                 track_number=m.track_number,
+                release_year=m.release_year,
+                genre=m.genre,
             )
             for m, a in rows_sorted
         ]

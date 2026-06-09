@@ -100,6 +100,8 @@ class Media(Base):
 
     duration_seconds: Mapped[float | None] = mapped_column(Float)
     track_number: Mapped[int | None] = mapped_column(Integer)
+    release_year: Mapped[int | None] = mapped_column(Integer)
+    genre: Mapped[str | None] = mapped_column(String(128))
     width: Mapped[int | None] = mapped_column(Integer)
     height: Mapped[int | None] = mapped_column(Integer)
     cover_art_path: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
