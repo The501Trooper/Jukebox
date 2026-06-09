@@ -15,7 +15,7 @@ from app.api.library import router as library_router
 from app.api.playback import router as playback_router
 from app.api.queue import router as queue_router
 from app.auth.core import get_or_create_secret_key, hash_pin
-from app.db.models import Album, Artist, Media, MediaRoot, PlayHistory, QueueItem, QueueStatus, User, UserRole
+from app.db.models import Album, Artist, Media, MediaFile, MediaRoot, PlayHistory, QueueItem, QueueStatus, User, UserRole
 from app.db.session import AsyncSessionLocal
 from app.services import queue_manager, scanner as scanner_service
 from app.services.ffmpeg_player import ffmpeg_player
@@ -50,7 +50,7 @@ async def _playback_loop() -> None:
 
         queue_item, media, album, artist = row
 
-        # Skip queue items whose file has gone missing
+        # Skip queue items whose file has gone missing (all paths missing)
         if media.is_missing:
             logger.warning("Skipping missing file: %s", media.file_path)
             async with AsyncSessionLocal() as session:
@@ -60,6 +60,16 @@ async def _playback_loop() -> None:
                     await session.commit()
             await ws_manager.broadcast({"event": "queue_updated"})
             continue
+
+        # Resolve the best available file path from media_files
+        async with AsyncSessionLocal() as session:
+            mf_row = (await session.execute(
+                select(MediaFile.file_path)
+                .where(MediaFile.media_id == media.id, MediaFile.is_missing == False)  # noqa: E712
+                .order_by(MediaFile.id)
+                .limit(1)
+            )).scalar_one_or_none()
+        file_path = mf_row if mf_row else media.file_path
 
         # Build full path to cover art (if present)
         cover_art_path = None
@@ -93,7 +103,7 @@ async def _playback_loop() -> None:
         completed = await ffmpeg_player.run_track(
             queue_item_id=queue_item.id,
             media_id=media.id,
-            file_path=media.file_path,
+            file_path=file_path,
             media_type=media.type.value,
             cover_art_path=cover_art_path,
             duration=media.duration_seconds or 0.0,
