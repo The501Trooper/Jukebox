@@ -118,6 +118,41 @@ def _guess_image_ext(data: bytes) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Genre canonicalization
+# ---------------------------------------------------------------------------
+
+_genre_map: dict[str, str] | None = None
+
+
+def _load_genre_map() -> dict[str, str]:
+    global _genre_map
+    if _genre_map is not None:
+        return _genre_map
+    import yaml
+    map_path = os.path.join(os.path.dirname(__file__), "..", "data", "genre_map.yaml")
+    try:
+        with open(map_path, encoding="utf-8") as f:
+            raw: dict[str, list[str]] = yaml.safe_load(f) or {}
+        _genre_map = {alias.lower(): canonical for canonical, aliases in raw.items() for alias in aliases}
+    except Exception:
+        _genre_map = {}
+    return _genre_map
+
+
+def _canonical_genre(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    mapping = _load_genre_map()
+    # Try exact lowercase match first, then strip trailing numbers/parens (e.g. "Rock (123)")
+    key = raw.strip().lower()
+    if key in mapping:
+        return mapping[key]
+    # Partial: strip anything after first '(' or digit cluster
+    clean = re.sub(r"\s*[\(\d].*$", "", key).strip()
+    return mapping.get(clean)
+
+
+# ---------------------------------------------------------------------------
 # Multi-artist normalisation
 # ---------------------------------------------------------------------------
 
@@ -228,6 +263,7 @@ async def _process_audio(
     album_title = _str_tag(tags, "album")
     track_number = _int_tag(tags, "tracknumber")
     release_year = _int_tag(tags, "date", "year")
+    genre = _canonical_genre(_str_tag(tags, "genre"))
 
     cover_rel = await asyncio.to_thread(_extract_cover_art, raw_tags, file_path, covers_dir)
 
@@ -255,6 +291,8 @@ async def _process_audio(
         media_root_id=media_root.id,
         duration_seconds=duration,
         track_number=track_number,
+        release_year=release_year,
+        genre=genre,
         last_scanned_at=datetime.now(timezone.utc),
     )
 
@@ -458,6 +496,8 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
                         existing_obj.album_id = new_media.album_id
                         existing_obj.duration_seconds = new_media.duration_seconds
                         existing_obj.track_number = new_media.track_number
+                        existing_obj.release_year = new_media.release_year
+                        existing_obj.genre = new_media.genre
                         existing_obj.width = new_media.width
                         existing_obj.height = new_media.height
                         existing_obj.last_scanned_at = new_media.last_scanned_at

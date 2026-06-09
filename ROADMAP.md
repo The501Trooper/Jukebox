@@ -392,6 +392,16 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
 - [x] **Add-to-queue with + button** — replace tap-anywhere-to-add with an explicit `+` button on the right of each track row; clicking outside the button does nothing (prevents accidental queue adds while scrolling on mobile); `+` is always visible on mobile, hover-revealed on desktop
 - [x] **Accessibility: larger text & tap targets** — increase font size and row height on all library tree rows (artist, album, track); minimum ~44 px tap target on mobile; no structural layout changes needed
 
+### Backlog (new features)
+- [x] **Library: genre + year filter dropdowns** — Genre and Year filter dropdowns below the All/Audio/Video pills; `genre` and `release_year` columns added to `media` table; genre canonicalized via YAML taxonomy (Rock, Pop, Metal, Punk, Classical, Electronic, Rap, R&B, Jazz, Country, Folk); filters apply to both tree browsing and search
+- [ ] **Admin: purge missing-media rows** — Settings → Library tab button to hard-delete all `is_missing=True` media rows with confirmation dialog showing count
+- [ ] **Metadata: genre + release_year columns** — add `genre` and `release_year` to `media` table; extracted from tags during scan; exposed in library API
+- [ ] **Metadata: MusicBrainz enrichment for genre/year** — admin-triggered MB lookup to fill null `genre`/`release_year` values; DB-only, never writes to files
+- [ ] **Metadata: multi-path deduplication** — `media_files` junction table; scanner matches duplicates by title+artist+album+duration±1s; playback picks first non-missing path
+- [ ] **Library: shuffle toggle contrast fix** — improve contrast of inactive shuffle toggle in SmartPlaylistModal
+- [ ] **Library: AC/DC slash-split bug** — fix `_ARTIST_SPLIT_RE` to require whitespace around `/` so "AC/DC" is not split
+- [ ] **Player: fullscreen + refresh overlay buttons** — fade-in overlay with fullscreen toggle and page refresh buttons; auto-hides after 5 s of no mouse movement
+
 ### Explicitly out of scope
 - ~~Media Session API~~ — no need for lock-screen controls or headphone buttons
 - ~~Crossfade / gapless playback~~ — brief silence between tracks is acceptable
