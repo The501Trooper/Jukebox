@@ -8,6 +8,7 @@ import {
   IconArrowsMaximize,
 } from '@tabler/icons-react'
 import { usePlayerStore, hlsRef, videoElRef } from '../store/playerStore'
+import { useAuthStore } from '../store/authStore'
 import { skip, pause, resume, setVolume as apiSetVolume } from '../api/client'
 import CoverArt from './CoverArt'
 
@@ -19,7 +20,11 @@ function fmtTime(s: number) {
 
 export default function NowPlayingBar() {
   const { nowPlaying, status, position, duration, volume, setStatus, setVolume } = usePlayerStore()
+  const { user } = useAuthStore()
   const [showVolume, setShowVolume] = useState(false)
+
+  // Only admin and advanced roles can control playback
+  const canControl = user?.role === 'admin' || user?.role === 'advanced'
 
   async function handlePlayPause() {
     try {
@@ -68,7 +73,7 @@ export default function NowPlayingBar() {
           <CoverArt
             url={nowPlaying?.cover_url}
             type={nowPlaying?.type}
-            size={44}
+            size={72}
             radius="var(--radius-md)"
           />
           {nowPlaying && (
@@ -84,53 +89,63 @@ export default function NowPlayingBar() {
 
         <div style={styles.info}>
           <div style={styles.title}>{nowPlaying?.title ?? 'Nothing playing'}</div>
-          {nowPlaying && (
-            <div style={styles.sub}>{nowPlaying.artist_name ?? fmtTime(duration)}</div>
+          {nowPlaying && nowPlaying.artist_name && (
+            <div style={styles.sub}>{nowPlaying.artist_name}</div>
+          )}
+          {nowPlaying && nowPlaying.album_title && (
+            <div style={styles.album}>{nowPlaying.album_title}</div>
+          )}
+          {nowPlaying && !nowPlaying.artist_name && !nowPlaying.album_title && (
+            <div style={styles.sub}>{fmtTime(duration)}</div>
           )}
         </div>
 
-        <div style={styles.controls}>
-          <button
-            style={{ ...styles.ctrl, ...styles.ctrlPrimary, ...(nowPlaying ? {} : styles.ctrlPrimaryDisabled) }}
-            aria-label={status === 'playing' ? 'Pause' : 'Play'}
-            disabled={!nowPlaying}
-            onClick={handlePlayPause}
-          >
-            {status === 'playing'
-              ? <IconPlayerPause size={18} aria-hidden="true" />
-              : <IconPlayerPlay size={18} aria-hidden="true" />
-            }
-          </button>
-          <button style={{ ...styles.ctrl, ...(nowPlaying ? {} : styles.ctrlDisabled) }} aria-label="Skip forward" disabled={!nowPlaying} onClick={handleSkip}>
-            <IconPlayerSkipForward size={18} aria-hidden="true" />
-          </button>
-        </div>
-
-        <div style={{ position: 'relative', flexShrink: 0 }}>
-          <button
-            style={styles.ctrl}
-            aria-label="Volume"
-            onClick={() => setShowVolume(!showVolume)}
-          >
-            <IconVolume size={18} aria-hidden="true" />
-          </button>
-          {showVolume && (
-            <div style={styles.volumePopover}>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={volume}
-                onChange={handleVolume}
-                style={{ width: '100%', accentColor: 'var(--text-primary)' }}
-                aria-label="Volume level"
-              />
-              <div style={{ textAlign: 'center', fontSize: 11, color: 'var(--text-secondary)' }}>
-                {volume}%
-              </div>
+        {canControl && (
+          <>
+            <div style={styles.controls}>
+              <button
+                style={{ ...styles.ctrl, ...styles.ctrlPrimary, ...(nowPlaying ? {} : styles.ctrlPrimaryDisabled) }}
+                aria-label={status === 'playing' ? 'Pause' : 'Play'}
+                disabled={!nowPlaying}
+                onClick={handlePlayPause}
+              >
+                {status === 'playing'
+                  ? <IconPlayerPause size={18} aria-hidden="true" />
+                  : <IconPlayerPlay size={18} aria-hidden="true" />
+                }
+              </button>
+              <button style={{ ...styles.ctrl, ...(nowPlaying ? {} : styles.ctrlDisabled) }} aria-label="Skip forward" disabled={!nowPlaying} onClick={handleSkip}>
+                <IconPlayerSkipForward size={18} aria-hidden="true" />
+              </button>
             </div>
-          )}
-        </div>
+
+            <div style={{ position: 'relative', flexShrink: 0 }}>
+              <button
+                style={styles.ctrl}
+                aria-label="Volume"
+                onClick={() => setShowVolume(!showVolume)}
+              >
+                <IconVolume size={18} aria-hidden="true" />
+              </button>
+              {showVolume && (
+                <div style={styles.volumePopover}>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={volume}
+                    onChange={handleVolume}
+                    style={{ width: '100%', accentColor: 'var(--text-primary)' }}
+                    aria-label="Volume level"
+                  />
+                  <div style={{ textAlign: 'center', fontSize: 11, color: 'var(--text-secondary)' }}>
+                    {volume}%
+                  </div>
+                </div>
+              )}
+            </div>
+          </>
+        )}
       </div>
 
       <div style={styles.progressRow}>
@@ -153,8 +168,9 @@ const styles: Record<string, React.CSSProperties> = {
   },
   row: { display: 'flex', alignItems: 'center', gap: 12 },
   info: { flex: 1, minWidth: 0 },
-  title: { fontSize: 13, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  sub: { fontSize: 12, color: 'var(--text-secondary)' },
+  title: { fontSize: 16, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  sub: { fontSize: 13, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  album: { fontSize: 12, color: 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontStyle: 'italic' },
   controls: { display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 },
   ctrl: {
     background: 'transparent',

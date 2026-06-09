@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_role
-from app.db.models import Artist, Media, QueueItem, QueueStatus, User
+from app.db.models import Album, Artist, Media, QueueItem, QueueStatus, User
 from app.db.session import get_db
 from app.services.ffmpeg_player import ffmpeg_player
 from app.services import queue_manager
@@ -19,15 +19,16 @@ router = APIRouter(prefix="/api", tags=["playback"])
 async def now_playing(db: AsyncSession = Depends(get_db)):
     """Return the currently-playing media item, or null if nothing is playing."""
     row = (await db.execute(
-        select(QueueItem, Media, Artist)
+        select(QueueItem, Media, Album, Artist)
         .join(Media, QueueItem.media_id == Media.id)
+        .outerjoin(Album, Media.album_id == Album.id)
         .outerjoin(Artist, Media.artist_id == Artist.id)
         .where(QueueItem.status == QueueStatus.PLAYING)
         .limit(1)
     )).one_or_none()
     if row is None:
         return None
-    _, media, artist = row
+    _, media, album, artist = row
     position = ffmpeg_player.get_position() or 0.0
     return {
         "media_id": media.id,
@@ -36,6 +37,7 @@ async def now_playing(db: AsyncSession = Depends(get_db)):
         "type": media.type.value.lower(),
         "duration_seconds": media.duration_seconds,
         "cover_url": f"/api/library/media/{media.id}/cover",
+        "album_title": album.title if album else None,
         "paused": ffmpeg_player.paused,
         "position": round(position, 1),
     }

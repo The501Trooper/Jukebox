@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { IconX, IconTrash, IconCheck } from '@tabler/icons-react'
-import { useUiStore } from '../store/uiStore'
+import { useUiStore, UI_SCALE_OPTIONS, UI_SCALE_LABELS } from '../store/uiStore'
 import { useAuthStore } from '../store/authStore'
 import {
   apiListUsers, apiCreateUser, apiUpdateUser, apiDeleteUser,
@@ -28,7 +28,9 @@ const ROLE_OPTIONS = ['admin', 'advanced', 'basic'] as const
 // Appearance tab
 // ---------------------------------------------------------------------------
 function AppearanceTab() {
-  const { theme, setTheme } = useUiStore()
+  const { theme, setTheme, uiScale, setUiScale } = useUiStore()
+  const { user } = useAuthStore()
+  const userId = user ? String(user.id) : null
   return (
     <div style={s.section}>
       <div style={s.sectionLabel}>Appearance</div>
@@ -42,6 +44,20 @@ function AppearanceTab() {
               onClick={() => setTheme(value)}
             >
               {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div style={s.row}>
+        <span style={s.fieldLabel}>Text size</span>
+        <div style={s.themeButtons}>
+          {UI_SCALE_OPTIONS.map((scale) => (
+            <button
+              key={scale}
+              style={{ ...s.themeBtn, ...(uiScale === scale ? s.themeBtnActive : {}) }}
+              onClick={() => setUiScale(scale, userId)}
+            >
+              {UI_SCALE_LABELS[scale]}
             </button>
           ))}
         </div>

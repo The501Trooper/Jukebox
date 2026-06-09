@@ -22,8 +22,8 @@ import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { usePathname } from './router'
 
 export default function App() {
-  const { activeTab, wsConnected, theme, settingsOpen, profileOpen, loginOpen, smartPlaylistOpen, downloadVideoOpen } = useUiStore()
-  const { checkAuth } = useAuthStore()
+  const { activeTab, wsConnected, theme, uiScale, settingsOpen, profileOpen, loginOpen, smartPlaylistOpen, downloadVideoOpen, loadUiScale } = useUiStore()
+  const { checkAuth, user } = useAuthStore()
 
   // Apply manual theme override to <html>; "auto" defers to OS via @media
   useEffect(() => {
@@ -31,6 +31,16 @@ export default function App() {
     if (theme === 'auto') delete el.dataset.theme
     else el.dataset.theme = theme
   }, [theme])
+
+  // Apply per-user UI scale via CSS zoom — works with px-based inline styles
+  useEffect(() => {
+    document.documentElement.style.zoom = uiScale === 1.0 ? '' : String(uiScale)
+  }, [uiScale])
+
+  // Load per-user scale from localStorage when auth state is known
+  useEffect(() => {
+    loadUiScale(user ? String(user.id) : null)
+  }, [user?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   // displayedTrack is the HLS-latency-adjusted track — use it for the video
   // player so the <video> element goes full-screen at the same moment the
   // /player view shows the video info (not 20 s before the audio arrives).
