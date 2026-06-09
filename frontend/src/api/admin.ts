@@ -81,28 +81,6 @@ export const apiTriggerEnrich = () =>
 export const apiEnrichStatus = () =>
   request<EnrichStatus>('/api/admin/enrich/status')
 
-// Missing media
-export const apiMissingMediaCount = () =>
-  request<{ missing_count: number }>('/api/admin/media/missing-count')
-
-export const apiPurgeMissingMedia = () =>
-  request<{ deleted: number }>('/api/admin/media/missing', { method: 'DELETE' })
-
-// Metadata enrichment (genre + year)
-export interface MetaEnrichStatus {
-  last_run: string | null
-  updated: number
-  skipped: number
-  failed: number
-  total_checked: number
-}
-
-export const apiTriggerEnrichMetadata = () =>
-  request<{ status: string }>('/api/admin/enrich-metadata', { method: 'POST' })
-
-export const apiEnrichMetadataStatus = () =>
-  request<MetaEnrichStatus>('/api/admin/enrich-metadata/status')
-
 // Backup / restore
 export interface BackupEntry {
   filename: string

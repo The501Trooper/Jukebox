@@ -10,7 +10,7 @@ interface LibraryState {
   videosByArtist: Record<string, Media[]>
   unattributedVideosChecked: boolean
   expanded: Set<string>
-  loadArtists: (genre?: string, year?: number) => Promise<void>
+  loadArtists: () => Promise<void>
   loadAlbums: (artistId: number) => Promise<void>
   loadMedia: (albumId: number) => Promise<void>
   loadArtistVideos: (artistId: number) => Promise<void>
@@ -26,9 +26,9 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   unattributedVideosChecked: false,
   expanded: new Set(),
 
-  loadArtists: async (genre?: string, year?: number) => {
+  loadArtists: async () => {
     try {
-      const data = await getArtists(1, 200, genre, year)
+      const data = await getArtists(1, 200)
       set({ artists: data.items })
     } catch {
       // silently ignore
