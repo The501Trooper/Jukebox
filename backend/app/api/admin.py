@@ -1,13 +1,15 @@
 from datetime import datetime
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_role
+from app.config import settings
 from app.db.models import AppConfig, Media, MediaRoot, MediaType, User
 from app.db.session import get_db
+from app.services import backup_service
 from app.services import enrichment as enrichment_service
 from app.services import scanner as scanner_service
 from app.services import ytdlp_service
@@ -261,3 +263,72 @@ async def start_ytdlp_download(
         raise HTTPException(status_code=422, detail="url, artist, and title are all required")
     background_tasks.add_task(ytdlp_service.run_download, url, artist, title)
     return {"status": "started"}
+
+
+# ---------------------------------------------------------------------------
+# Backup / restore
+# ---------------------------------------------------------------------------
+
+class BackupEntry(BaseModel):
+    filename: str
+    size_bytes: int
+    created_at: str
+
+
+class RestoreRequest(BaseModel):
+    filename: str
+
+
+@router.post("/backup", response_model=BackupEntry, status_code=201)
+async def create_backup(_: User = Depends(require_role("admin"))):
+    """Create a hot backup of the database and cover art."""
+    try:
+        result = backup_service.create_backup(
+            settings.db_path, settings.covers_dir, settings.backup_path
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+    return result
+
+
+@router.get("/backups", response_model=list[BackupEntry])
+async def list_backups(_: User = Depends(require_role("admin"))):
+    """List all available backups, newest first."""
+    return backup_service.list_backups(settings.backup_path)
+
+
+@router.post("/backup/restore", status_code=200)
+async def restore_backup(
+    body: RestoreRequest,
+    _: User = Depends(require_role("admin")),
+):
+    """Restore a named backup. Restart the container after restoring."""
+    try:
+        backup_service.restore_backup(
+            body.filename, settings.db_path, settings.covers_dir, settings.backup_path
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+    return {"status": "restored"}
+
+
+@router.post("/backup/upload", response_model=BackupEntry, status_code=201)
+async def upload_backup(
+    file: UploadFile = File(...),
+    _: User = Depends(require_role("admin")),
+):
+    """Upload an external .db backup file into the backup directory."""
+    if not (file.filename or "").endswith(".db"):
+        raise HTTPException(status_code=422, detail="Only .db files are accepted")
+    data = await file.read()
+    try:
+        result = backup_service.save_uploaded_backup(data, file.filename or "upload.db", settings.backup_path)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+    return result

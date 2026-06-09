@@ -10,7 +10,8 @@ import {
   apiGetConfig, apiUpdateConfig,
   apiListMediaRoots, apiAddMediaRoot, apiDeleteMediaRoot, apiTriggerScan, apiScanStatus,
   apiTriggerEnrich, apiEnrichStatus,
-  type ScanStatus, type EnrichStatus,
+  apiCreateBackup, apiListBackups, apiRestoreBackup, apiUploadBackup,
+  type ScanStatus, type EnrichStatus, type BackupEntry,
 } from '../api/admin'
 
 type Theme = 'light' | 'dark' | 'auto'
@@ -315,6 +316,145 @@ function UsersTab({ currentUserId }: { currentUserId: number }) {
 // ---------------------------------------------------------------------------
 // App tab
 // ---------------------------------------------------------------------------
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function BackupsSection() {
+  const [backups, setBackups] = useState<BackupEntry[]>([])
+  const [creating, setCreating] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [confirmRestore, setConfirmRestore] = useState<string | null>(null)
+  const [restoring, setRestoring] = useState(false)
+  const [feedback, setFeedback] = useState('')
+  const [feedbackOk, setFeedbackOk] = useState(true)
+
+  function showFeedback(msg: string, ok = true) {
+    setFeedbackOk(ok)
+    setFeedback(msg)
+    setTimeout(() => setFeedback(''), ok ? 3000 : 5000)
+  }
+
+  function loadBackups() {
+    apiListBackups().then(setBackups).catch(() => {})
+  }
+
+  useEffect(() => { loadBackups() }, [])
+
+  async function handleCreate() {
+    setCreating(true)
+    try {
+      const entry = await apiCreateBackup()
+      showFeedback(`Backup created: ${entry.filename}`)
+      loadBackups()
+    } catch (e: any) {
+      showFeedback(e.message ?? 'Backup failed', false)
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  async function handleRestore(filename: string) {
+    setRestoring(true)
+    try {
+      await apiRestoreBackup(filename)
+      showFeedback('Restored. Restart the container to apply changes.')
+      setConfirmRestore(null)
+    } catch (e: any) {
+      showFeedback(e.message ?? 'Restore failed', false)
+    } finally {
+      setRestoring(false)
+    }
+  }
+
+  function handleUploadClick() {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = '.db'
+    input.onchange = async () => {
+      const file = input.files?.[0]
+      if (!file) return
+      setUploading(true)
+      try {
+        await apiUploadBackup(file)
+        showFeedback('Backup imported successfully')
+        loadBackups()
+      } catch (e: any) {
+        showFeedback(e.message ?? 'Upload failed', false)
+      } finally {
+        setUploading(false)
+      }
+    }
+    input.click()
+  }
+
+  return (
+    <div style={s.section}>
+      <div style={s.sectionLabel}>Backups</div>
+
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+        <button
+          style={{ ...s.smallBtn, background: 'var(--text-primary)', color: 'var(--bg-primary)', opacity: creating ? 0.5 : 1 }}
+          onClick={handleCreate}
+          disabled={creating}
+        >
+          {creating ? 'Creating…' : 'Create Backup'}
+        </button>
+        <button
+          style={{ ...s.smallBtn, opacity: uploading ? 0.5 : 1 }}
+          onClick={handleUploadClick}
+          disabled={uploading}
+        >
+          {uploading ? 'Uploading…' : 'Import Backup'}
+        </button>
+        {feedback && (
+          <span style={{ fontSize: 11, color: feedbackOk ? 'var(--text-info)' : 'var(--text-danger)' }}>
+            {feedback}
+          </span>
+        )}
+      </div>
+
+      {backups.length === 0 ? (
+        <div style={s.dimText}>No backups yet.</div>
+      ) : (
+        <div style={s.rootList}>
+          {backups.map(b => (
+            <div key={b.filename} style={s.rootRow}>
+              <div style={s.rootInfo}>
+                <div style={s.rootPath}>{b.filename}</div>
+                <div style={s.rootMeta}>
+                  {formatBytes(b.size_bytes)} · {new Date(b.created_at).toLocaleString()}
+                </div>
+              </div>
+              {confirmRestore === b.filename ? (
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <span style={{ fontSize: 11, color: 'var(--text-danger)' }}>Overwrite live DB?</span>
+                  <button
+                    style={{ ...s.smallBtn, background: 'var(--text-danger)', color: '#fff', opacity: restoring ? 0.5 : 1 }}
+                    onClick={() => handleRestore(b.filename)}
+                    disabled={restoring}
+                  >
+                    {restoring ? 'Restoring…' : 'Confirm'}
+                  </button>
+                  <button style={s.smallBtn} onClick={() => setConfirmRestore(null)} disabled={restoring}>
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button style={s.smallBtn} onClick={() => setConfirmRestore(b.filename)}>
+                  Restore
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function AppTab() {
   const [limit, setLimit] = useState<number | null>(null)
   const [draft, setDraft] = useState('')
@@ -346,43 +486,46 @@ function AppTab() {
   }
 
   return (
-    <div style={s.section}>
-      <div style={s.sectionLabel}>Guest Access</div>
-      <div style={s.row}>
-        <div>
-          <div style={s.fieldLabel}>Queue limit per hour</div>
-          <div style={s.fieldHint}>Max tracks a Guest (not signed in) can add per hour</div>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <input
-            style={{ ...s.input, width: 56, textAlign: 'center' }}
-            type="number"
-            min={1}
-            max={20}
-            value={draft}
-            onChange={e => setDraft(e.target.value)}
-            disabled={limit === null || saving}
-          />
-          <button
-            style={{
-              ...s.smallBtn,
-              background: 'var(--text-primary)',
-              color: 'var(--bg-primary)',
-              opacity: saving ? 0.5 : 1,
-            }}
-            onClick={handleSave}
-            disabled={saving || limit === null}
-          >
-            Save
-          </button>
-          {feedback && (
-            <span style={{ fontSize: 11, color: feedback === 'Saved' ? 'var(--text-info)' : 'var(--text-danger)' }}>
-              {feedback}
-            </span>
-          )}
+    <>
+      <div style={s.section}>
+        <div style={s.sectionLabel}>Guest Access</div>
+        <div style={s.row}>
+          <div>
+            <div style={s.fieldLabel}>Queue limit per hour</div>
+            <div style={s.fieldHint}>Max tracks a Guest (not signed in) can add per hour</div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <input
+              style={{ ...s.input, width: 56, textAlign: 'center' }}
+              type="number"
+              min={1}
+              max={20}
+              value={draft}
+              onChange={e => setDraft(e.target.value)}
+              disabled={limit === null || saving}
+            />
+            <button
+              style={{
+                ...s.smallBtn,
+                background: 'var(--text-primary)',
+                color: 'var(--bg-primary)',
+                opacity: saving ? 0.5 : 1,
+              }}
+              onClick={handleSave}
+              disabled={saving || limit === null}
+            >
+              Save
+            </button>
+            {feedback && (
+              <span style={{ fontSize: 11, color: feedback === 'Saved' ? 'var(--text-info)' : 'var(--text-danger)' }}>
+                {feedback}
+              </span>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+      <BackupsSection />
+    </>
   )
 }
 

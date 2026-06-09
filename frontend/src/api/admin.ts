@@ -80,3 +80,39 @@ export const apiTriggerEnrich = () =>
 
 export const apiEnrichStatus = () =>
   request<EnrichStatus>('/api/admin/enrich/status')
+
+// Backup / restore
+export interface BackupEntry {
+  filename: string
+  size_bytes: number
+  created_at: string
+}
+
+export const apiCreateBackup = () =>
+  request<BackupEntry>('/api/admin/backup', { method: 'POST' })
+
+export const apiListBackups = () =>
+  request<BackupEntry[]>('/api/admin/backups')
+
+export const apiRestoreBackup = (filename: string) =>
+  request<{ status: string }>('/api/admin/backup/restore', {
+    method: 'POST',
+    body: JSON.stringify({ filename }),
+  })
+
+export const apiUploadBackup = async (file: File): Promise<BackupEntry> => {
+  const form = new FormData()
+  form.append('file', file)
+  const res = await fetch('/api/admin/backup/upload', {
+    method: 'POST',
+    credentials: 'include',
+    body: form,
+  })
+  if (!res.ok) {
+    const text = await res.text()
+    let detail = text
+    try { detail = JSON.parse(text).detail ?? text } catch { /* raw */ }
+    throw new Error(detail)
+  }
+  return res.json()
+}
