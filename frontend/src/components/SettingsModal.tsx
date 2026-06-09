@@ -10,8 +10,10 @@ import {
   apiGetConfig, apiUpdateConfig,
   apiListMediaRoots, apiAddMediaRoot, apiDeleteMediaRoot, apiTriggerScan, apiScanStatus,
   apiTriggerEnrich, apiEnrichStatus,
+  apiMissingMediaCount, apiPurgeMissingMedia,
+  apiTriggerEnrichMetadata, apiEnrichMetadataStatus,
   apiCreateBackup, apiListBackups, apiRestoreBackup, apiUploadBackup,
-  type ScanStatus, type EnrichStatus, type BackupEntry,
+  type ScanStatus, type EnrichStatus, type MetaEnrichStatus, type BackupEntry,
 } from '../api/admin'
 
 type Theme = 'light' | 'dark' | 'auto'
@@ -554,6 +556,11 @@ function LibraryTab() {
   const [deleteConfirm, setDeleteConfirm] = useState<Record<number, boolean>>({})
   const [enriching, setEnriching] = useState(false)
   const [enrichStatus, setEnrichStatus] = useState<EnrichStatus | null>(null)
+  const [missingCount, setMissingCount] = useState<number | null>(null)
+  const [purgeConfirm, setPurgeConfirm] = useState(false)
+  const [purging, setPurging] = useState(false)
+  const [enrichingMeta, setEnrichingMeta] = useState(false)
+  const [metaEnrichStatus, setMetaEnrichStatus] = useState<MetaEnrichStatus | null>(null)
 
   // Add-root form
   const [newPath, setNewPath] = useState('')
@@ -565,9 +572,13 @@ function LibraryTab() {
     setLoading(true)
     setError('')
     try {
-      const [roots, statuses, es] = await Promise.all([
+      const [roots, statuses, es, mc, mes] = await Promise.all([
         apiListMediaRoots(), apiScanStatus(), apiEnrichStatus().catch(() => null),
+        apiMissingMediaCount().catch(() => null),
+        apiEnrichMetadataStatus().catch(() => null),
       ])
+      if (mc) setMissingCount(mc.missing_count)
+      if (mes) setMetaEnrichStatus(mes)
       const statusMap = Object.fromEntries(statuses.map(s => [s.root_id, s]))
       setRows(roots.map(r => ({
         root_id: r.id,
@@ -595,6 +606,31 @@ function LibraryTab() {
     setTimeout(() => {
       apiEnrichStatus().then(s => setEnrichStatus(s)).catch(() => {})
       setEnriching(false)
+    }, 3000)
+  }
+
+  async function handlePurge() {
+    if (!purgeConfirm) {
+      setPurgeConfirm(true)
+      return
+    }
+    setPurging(true)
+    try {
+      const res = await apiPurgeMissingMedia()
+      setMissingCount(0)
+      setPurgeConfirm(false)
+      alert(`Removed ${res.deleted} missing media record${res.deleted !== 1 ? 's' : ''}.`)
+    } catch { /* silent */ } finally {
+      setPurging(false)
+    }
+  }
+
+  async function handleEnrichMetadata() {
+    setEnrichingMeta(true)
+    try { await apiTriggerEnrichMetadata() } catch { /* silent */ }
+    setTimeout(() => {
+      apiEnrichMetadataStatus().then(s => setMetaEnrichStatus(s)).catch(() => {})
+      setEnrichingMeta(false)
     }, 3000)
   }
 
@@ -669,6 +705,29 @@ function LibraryTab() {
           >
             {enriching ? 'Enriching…' : 'Enrich Art'}
           </button>
+          {missingCount !== null && missingCount > 0 && (
+            <button
+              style={{
+                ...s.smallBtn,
+                color: purgeConfirm ? 'var(--text-danger)' : undefined,
+                borderColor: purgeConfirm ? 'var(--text-danger)' : undefined,
+                opacity: purging ? 0.6 : 1,
+              }}
+              onClick={handlePurge}
+              disabled={purging}
+              title={`${missingCount} missing file${missingCount !== 1 ? 's' : ''} in database`}
+            >
+              {purging ? 'Removing…' : purgeConfirm ? `Remove ${missingCount} missing?` : `${missingCount} Missing`}
+            </button>
+          )}
+          <button
+            style={{ ...s.smallBtn, ...(enrichingMeta ? { opacity: 0.6 } : {}) }}
+            onClick={handleEnrichMetadata}
+            disabled={enrichingMeta}
+            title="Fetch missing genre and year from MusicBrainz"
+          >
+            {enrichingMeta ? 'Enriching…' : 'Enrich Metadata'}
+          </button>
         </div>
       </div>
 
@@ -707,9 +766,15 @@ function LibraryTab() {
       )}
 
       {enrichStatus?.last_run && (
-        <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 8 }}>
-          Last enrichment: {enrichStatus.found} found · {enrichStatus.failed} not found · {enrichStatus.skipped} skipped
+        <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 4 }}>
+          Last art enrichment: {enrichStatus.found} found · {enrichStatus.failed} not found · {enrichStatus.skipped} skipped
           {' · '}{formatRelativeTime(enrichStatus.last_run)}
+        </div>
+      )}
+      {metaEnrichStatus?.last_run && (
+        <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 8 }}>
+          Last metadata enrichment: {metaEnrichStatus.updated} updated · {metaEnrichStatus.failed} not found · {metaEnrichStatus.skipped} skipped
+          {' · '}{formatRelativeTime(metaEnrichStatus.last_run)}
         </div>
       )}
 

@@ -19,7 +19,7 @@ from mutagen import File as MutagenFile
 from sqlalchemy import delete, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Album, Artist, Media, MediaRoot, MediaType
+from app.db.models import Album, Artist, Media, MediaFile, MediaRoot, MediaType
 from app.db.session import AsyncSessionLocal
 
 logger = logging.getLogger(__name__)
@@ -118,13 +118,48 @@ def _guess_image_ext(data: bytes) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Genre canonicalization
+# ---------------------------------------------------------------------------
+
+_genre_map: dict[str, str] | None = None
+
+
+def _load_genre_map() -> dict[str, str]:
+    global _genre_map
+    if _genre_map is not None:
+        return _genre_map
+    import yaml
+    map_path = os.path.join(os.path.dirname(__file__), "..", "data", "genre_map.yaml")
+    try:
+        with open(map_path, encoding="utf-8") as f:
+            raw: dict[str, list[str]] = yaml.safe_load(f) or {}
+        _genre_map = {alias.lower(): canonical for canonical, aliases in raw.items() for alias in aliases}
+    except Exception:
+        _genre_map = {}
+    return _genre_map
+
+
+def _canonical_genre(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    mapping = _load_genre_map()
+    # Try exact lowercase match first, then strip trailing numbers/parens (e.g. "Rock (123)")
+    key = raw.strip().lower()
+    if key in mapping:
+        return mapping[key]
+    # Partial: strip anything after first '(' or digit cluster
+    clean = re.sub(r"\s*[\(\d].*$", "", key).strip()
+    return mapping.get(clean)
+
+
+# ---------------------------------------------------------------------------
 # Multi-artist normalisation
 # ---------------------------------------------------------------------------
 
 # Ordered by specificity — longer patterns before shorter ones so "; " beats ";".
 _ARTIST_SPLIT_RE = re.compile(
     r"\s*;\s*"                  # semicolons:   "A; B; C"
-    r"|\s*/\s*"                 # slash:        "A / B"
+    r"|\s+/\s+"                 # slash:        "A / B"  (not "AC/DC")
     r"|\s+feat(?:\.|uring)\s+"  # feat.:        "A feat. B" / "A featuring B"
     r"|\s+ft\.\s+",             # ft.:          "A ft. B"
     re.IGNORECASE,
@@ -228,6 +263,7 @@ async def _process_audio(
     album_title = _str_tag(tags, "album")
     track_number = _int_tag(tags, "tracknumber")
     release_year = _int_tag(tags, "date", "year")
+    genre = _canonical_genre(_str_tag(tags, "genre"))
 
     cover_rel = await asyncio.to_thread(_extract_cover_art, raw_tags, file_path, covers_dir)
 
@@ -255,6 +291,8 @@ async def _process_audio(
         media_root_id=media_root.id,
         duration_seconds=duration,
         track_number=track_number,
+        release_year=release_year,
+        genre=genre,
         last_scanned_at=datetime.now(timezone.utc),
     )
 
@@ -270,12 +308,19 @@ async def _process_video(
     width, height = _probe_video_dims(probe)
     title = Path(file_path).stem
 
-    # Artist: prefer embedded tags, fall back to parent folder name
+    # Artist/genre/year: prefer embedded tags, fall back to parent folder name
     fmt_tags = probe.get("format", {}).get("tags", {})
     raw_artist = (
         fmt_tags.get("artist") or fmt_tags.get("ARTIST")
         or fmt_tags.get("album_artist") or fmt_tags.get("ALBUM_ARTIST")
     )
+    video_genre = fmt_tags.get("genre") or fmt_tags.get("GENRE") or None
+    video_year_raw = fmt_tags.get("date") or fmt_tags.get("DATE") or fmt_tags.get("year") or fmt_tags.get("YEAR")
+    video_year: int | None = None
+    if video_year_raw:
+        import re as _re
+        m = _re.match(r"(\d{4})", str(video_year_raw))
+        video_year = int(m.group(1)) if m else None
     if not raw_artist:
         # Use immediate parent directory name, unless it IS the media root
         parent = Path(file_path).parent
@@ -306,6 +351,8 @@ async def _process_video(
         width=width,
         height=height,
         cover_art_path=cover_art_path,
+        genre=video_genre,
+        release_year=video_year,
         last_scanned_at=datetime.now(timezone.utc),
     )
 
@@ -399,11 +446,15 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
         logger.warning("Media root does not exist: %s", root_path)
         return 0
 
-    # Collect all known file_paths for this root (for removal detection)
-    existing = await session.execute(
-        select(Media.id, Media.file_path).where(Media.media_root_id == media_root.id)
+    # Collect all known MediaFile rows for this root (for removal detection)
+    existing_mf = await session.execute(
+        select(MediaFile.id, MediaFile.file_path, MediaFile.media_id)
+        .where(MediaFile.media_root_id == media_root.id)
     )
-    existing_map: dict[str, int] = {row.file_path: row.id for row in existing}
+    # file_path → (mediafile_id, media_id)
+    existing_map: dict[str, tuple[int, int]] = {
+        row.file_path: (row.id, row.media_id) for row in existing_mf
+    }
     seen_paths: set[str] = set()
     upserted = 0
 
@@ -421,19 +472,19 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
 
             seen_paths.add(full_path)
 
-            # Check if already scanned and unchanged
-            existing_id = existing_map.get(full_path)
-            if existing_id is not None:
-                result = await session.get(Media, existing_id)
-                if result:
-                    if result.is_missing:
-                        result.is_missing = False
-                    if result.last_scanned_at:
+            # Check if already scanned via MediaFile
+            mf_entry = existing_map.get(full_path)
+            if mf_entry is not None:
+                mf_id, media_id = mf_entry
+                mf_obj = await session.get(MediaFile, mf_id)
+                if mf_obj:
+                    if mf_obj.is_missing:
+                        mf_obj.is_missing = False
+                    if mf_obj.last_scanned_at:
                         try:
                             mtime = os.path.getmtime(full_path)
                             file_mtime = datetime.fromtimestamp(mtime, tz=timezone.utc)
-                            if result.last_scanned_at.replace(tzinfo=timezone.utc) >= file_mtime:
-                                seen_paths.add(full_path)
+                            if mf_obj.last_scanned_at.replace(tzinfo=timezone.utc) >= file_mtime:
                                 continue
                         except OSError:
                             pass
@@ -449,8 +500,10 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
                     continue
 
                 final_media_id: int | None = None
-                if existing_id is not None:
-                    # Update existing record
+
+                if mf_entry is not None:
+                    # Update existing Media record
+                    _mf_id, existing_id = mf_entry
                     existing_obj = await session.get(Media, existing_id)
                     if existing_obj:
                         existing_obj.title = new_media.title
@@ -458,17 +511,47 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
                         existing_obj.album_id = new_media.album_id
                         existing_obj.duration_seconds = new_media.duration_seconds
                         existing_obj.track_number = new_media.track_number
+                        existing_obj.release_year = new_media.release_year
+                        existing_obj.genre = new_media.genre
                         existing_obj.width = new_media.width
                         existing_obj.height = new_media.height
                         existing_obj.last_scanned_at = new_media.last_scanned_at
-                        # Only set cover_art_path if we got one and didn't have one before
                         if new_media.cover_art_path and not existing_obj.cover_art_path:
                             existing_obj.cover_art_path = new_media.cover_art_path
+                        existing_obj.is_missing = False
                         final_media_id = existing_id
+                    # Update MediaFile timestamp
+                    mf_obj2 = await session.get(MediaFile, _mf_id)
+                    if mf_obj2:
+                        mf_obj2.last_scanned_at = new_media.last_scanned_at
+                        mf_obj2.is_missing = False
                 else:
-                    session.add(new_media)
-                    await session.flush()  # get new_media.id
-                    final_media_id = new_media.id
+                    # New file: try dedup match by (title, artist_id, album_id, duration±1s)
+                    dup_media = await _find_duplicate_media(session, new_media)
+                    if dup_media is not None:
+                        logger.info(
+                            "Dedup: %s matches existing media_id=%d — adding MediaFile only",
+                            full_path, dup_media.id,
+                        )
+                        final_media_id = dup_media.id
+                    else:
+                        # Genuinely new track — create Media row
+                        session.add(new_media)
+                        await session.flush()
+                        final_media_id = new_media.id
+                        # Keep Media.file_path in sync (first known path)
+                        new_media.file_path = full_path
+
+                    # Create MediaFile row for this physical path
+                    mf = MediaFile(
+                        media_id=final_media_id,
+                        media_root_id=media_root.id,
+                        file_path=full_path,
+                        is_missing=False,
+                        last_scanned_at=datetime.now(timezone.utc),
+                    )
+                    session.add(mf)
+                    await session.flush()
 
                 # Update FTS index
                 if final_media_id is not None:
@@ -481,16 +564,58 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
             except Exception as exc:
                 logger.error("Error processing %s: %s", full_path, exc, exc_info=True)
 
-    # Mark records for files no longer on disk as missing (soft-delete)
-    stale_ids = [mid for path, mid in existing_map.items() if path not in seen_paths]
-    if stale_ids:
-        await _fts_delete(session, stale_ids)
-        await session.execute(update(Media).where(Media.id.in_(stale_ids)).values(is_missing=True))
-        logger.info("Marked %d files as missing in root %s", len(stale_ids), media_root.path)
+    # Mark MediaFile rows for files no longer on disk as missing
+    stale_mf_ids = [mfid for path, (mfid, _mid) in existing_map.items() if path not in seen_paths]
+    stale_media_ids = list({_mid for path, (_mfid, _mid) in existing_map.items() if path not in seen_paths})
+    if stale_mf_ids:
+        await session.execute(
+            update(MediaFile).where(MediaFile.id.in_(stale_mf_ids)).values(is_missing=True)
+        )
+        logger.info("Marked %d MediaFile rows as missing in root %s", len(stale_mf_ids), media_root.path)
+
+    # Recompute Media.is_missing: missing iff ALL its media_files are missing
+    if stale_media_ids:
+        await _recompute_media_missing(session, stale_media_ids)
 
     media_root.last_scanned_at = datetime.now(timezone.utc)
     await session.commit()
     return upserted
+
+
+async def _find_duplicate_media(session: AsyncSession, candidate: Media) -> Media | None:
+    """Return an existing Media row that matches candidate by title + artist + album + duration ±1s."""
+    if candidate.duration_seconds is None:
+        return None
+    dur_min = candidate.duration_seconds - 1.0
+    dur_max = candidate.duration_seconds + 1.0
+    filters = [
+        Media.title == candidate.title,
+        Media.type == candidate.type,
+        Media.duration_seconds >= dur_min,
+        Media.duration_seconds <= dur_max,
+        Media.is_missing == False,  # noqa: E712
+    ]
+    if candidate.artist_id is not None:
+        filters.append(Media.artist_id == candidate.artist_id)
+    if candidate.album_id is not None:
+        filters.append(Media.album_id == candidate.album_id)
+
+    result = (await session.execute(select(Media).where(*filters).limit(1))).scalar_one_or_none()
+    return result
+
+
+async def _recompute_media_missing(session: AsyncSession, media_ids: list[int]) -> None:
+    """Set Media.is_missing = True iff ALL associated MediaFile rows are missing."""
+    from sqlalchemy import and_, exists as sa_exists
+    for mid in media_ids:
+        has_available = (await session.execute(
+            select(MediaFile.id)
+            .where(MediaFile.media_id == mid, MediaFile.is_missing == False)  # noqa: E712
+            .limit(1)
+        )).scalar_one_or_none()
+        media_obj = await session.get(Media, mid)
+        if media_obj:
+            media_obj.is_missing = has_available is None
 
 
 async def _cleanup_compound_artists(session: AsyncSession) -> None:

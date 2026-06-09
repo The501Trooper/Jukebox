@@ -19,7 +19,7 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: 
     <label style={s.toggleLabel}>
       <span>{label}</span>
       <div
-        style={{ ...s.track, background: checked ? 'var(--text-primary)' : 'var(--bg-tertiary)' }}
+        style={{ ...s.track, background: checked ? 'var(--text-info)' : 'var(--border-secondary)', outline: checked ? 'none' : '1.5px solid var(--border-secondary)' }}
         onClick={() => onChange(!checked)}
         role="checkbox"
         aria-checked={checked}
