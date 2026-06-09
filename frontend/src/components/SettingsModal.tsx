@@ -10,6 +10,7 @@ import {
   apiGetConfig, apiUpdateConfig,
   apiListMediaRoots, apiAddMediaRoot, apiDeleteMediaRoot, apiTriggerScan, apiScanStatus,
   apiTriggerEnrich, apiEnrichStatus,
+  apiMissingMediaCount, apiPurgeMissingMedia,
   apiCreateBackup, apiListBackups, apiRestoreBackup, apiUploadBackup,
   type ScanStatus, type EnrichStatus, type BackupEntry,
 } from '../api/admin'
@@ -554,6 +555,9 @@ function LibraryTab() {
   const [deleteConfirm, setDeleteConfirm] = useState<Record<number, boolean>>({})
   const [enriching, setEnriching] = useState(false)
   const [enrichStatus, setEnrichStatus] = useState<EnrichStatus | null>(null)
+  const [missingCount, setMissingCount] = useState<number | null>(null)
+  const [purgeConfirm, setPurgeConfirm] = useState(false)
+  const [purging, setPurging] = useState(false)
 
   // Add-root form
   const [newPath, setNewPath] = useState('')
@@ -565,9 +569,11 @@ function LibraryTab() {
     setLoading(true)
     setError('')
     try {
-      const [roots, statuses, es] = await Promise.all([
+      const [roots, statuses, es, mc] = await Promise.all([
         apiListMediaRoots(), apiScanStatus(), apiEnrichStatus().catch(() => null),
+        apiMissingMediaCount().catch(() => null),
       ])
+      if (mc) setMissingCount(mc.missing_count)
       const statusMap = Object.fromEntries(statuses.map(s => [s.root_id, s]))
       setRows(roots.map(r => ({
         root_id: r.id,
@@ -596,6 +602,22 @@ function LibraryTab() {
       apiEnrichStatus().then(s => setEnrichStatus(s)).catch(() => {})
       setEnriching(false)
     }, 3000)
+  }
+
+  async function handlePurge() {
+    if (!purgeConfirm) {
+      setPurgeConfirm(true)
+      return
+    }
+    setPurging(true)
+    try {
+      const res = await apiPurgeMissingMedia()
+      setMissingCount(0)
+      setPurgeConfirm(false)
+      alert(`Removed ${res.deleted} missing media record${res.deleted !== 1 ? 's' : ''}.`)
+    } catch { /* silent */ } finally {
+      setPurging(false)
+    }
   }
 
   // Auto-fill label from path
@@ -669,6 +691,21 @@ function LibraryTab() {
           >
             {enriching ? 'Enriching…' : 'Enrich Art'}
           </button>
+          {missingCount !== null && missingCount > 0 && (
+            <button
+              style={{
+                ...s.smallBtn,
+                color: purgeConfirm ? 'var(--text-danger)' : undefined,
+                borderColor: purgeConfirm ? 'var(--text-danger)' : undefined,
+                opacity: purging ? 0.6 : 1,
+              }}
+              onClick={handlePurge}
+              disabled={purging}
+              title={`${missingCount} missing file${missingCount !== 1 ? 's' : ''} in database`}
+            >
+              {purging ? 'Removing…' : purgeConfirm ? `Remove ${missingCount} missing?` : `${missingCount} Missing`}
+            </button>
+          )}
         </div>
       </div>
 

@@ -394,13 +394,13 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
 
 ### Backlog
 
-- [ ] **Admin: purge missing-media rows** — button in Settings → Library tab with confirm dialog that hard-deletes all `is_missing=True` Media rows
+- [x] **Admin: purge missing-media rows** — `DELETE /api/admin/media/missing` endpoint hard-deletes all `is_missing=True` Media rows + FTS cleanup; Settings → Library tab shows count badge with two-click confirm
 - [ ] **Metadata: genre + release_year on Media** — add columns to `media` table; extract from Mutagen/ffprobe tags during scan; expose in API responses
 - [ ] **Metadata: MusicBrainz enrichment for genre/year** — admin-triggered background job that fetches genre and release year from MusicBrainz for tracks missing those fields; DB-only, never writes to files
 - [ ] **Metadata: multi-path deduplication** — new `media_files` junction table so one Media row can have multiple file paths across library roots; scanner matches by title+artist+album+duration±1s
 - [ ] **Library: genre + year filter pills** — YAML taxonomy maps raw genre strings to ~12 broad buckets (Rock, Metal, Pop, etc.); Genre and Year dropdowns in LibraryTree; backend filter params on library endpoints
 - [x] **Bugfix: AC/DC slash-split** — `_ARTIST_SPLIT_RE` required only optional whitespace around `/`, incorrectly splitting "AC/DC" → "AC"; changed to require at least one space on each side
-- [ ] **Bugfix: shuffle toggle contrast** — inactive track in SmartPlaylistModal uses `var(--bg-tertiary)` which is indistinguishable from surroundings in dark theme; improve contrast
+- [x] **Bugfix: shuffle toggle contrast** — inactive track in SmartPlaylistModal uses `var(--bg-tertiary)` which is indistinguishable from surroundings in dark theme; improved to `--border-secondary` inactive / `--text-info` active
 - [ ] **Player: fullscreen + refresh overlay buttons** — top-right icon buttons in PlayerView that fade in on `mousemove` and auto-hide after 5 s; Fullscreen toggles browser fullscreen API, Refresh reloads the page
 
 ### Explicitly out of scope

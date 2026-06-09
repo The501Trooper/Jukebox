@@ -81,6 +81,13 @@ export const apiTriggerEnrich = () =>
 export const apiEnrichStatus = () =>
   request<EnrichStatus>('/api/admin/enrich/status')
 
+// Missing media
+export const apiMissingMediaCount = () =>
+  request<{ missing_count: number }>('/api/admin/media/missing-count')
+
+export const apiPurgeMissingMedia = () =>
+  request<{ deleted: number }>('/api/admin/media/missing', { method: 'DELETE' })
+
 // Backup / restore
 export interface BackupEntry {
   filename: string
