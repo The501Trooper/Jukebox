@@ -401,7 +401,7 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
 - [ ] **Library: genre + year filter pills** — YAML taxonomy maps raw genre strings to ~12 broad buckets (Rock, Metal, Pop, etc.); Genre and Year dropdowns in LibraryTree; backend filter params on library endpoints
 - [x] **Bugfix: AC/DC slash-split** — `_ARTIST_SPLIT_RE` required only optional whitespace around `/`, incorrectly splitting "AC/DC" → "AC"; changed to require at least one space on each side
 - [x] **Bugfix: shuffle toggle contrast** — inactive track in SmartPlaylistModal uses `var(--bg-tertiary)` which is indistinguishable from surroundings in dark theme; improved to `--border-secondary` inactive / `--text-info` active
-- [ ] **Player: fullscreen + refresh overlay buttons** — top-right icon buttons in PlayerView that fade in on `mousemove` and auto-hide after 5 s; Fullscreen toggles browser fullscreen API, Refresh reloads the page
+- [x] **Player: fullscreen + refresh overlay buttons** — top-right icon buttons in PlayerView that fade in on `mousemove` and auto-hide after 5 s; Fullscreen toggles browser fullscreen API, Refresh reloads the page
 
 ### Explicitly out of scope
 - ~~Media Session API~~ — no need for lock-screen controls or headphone buttons
