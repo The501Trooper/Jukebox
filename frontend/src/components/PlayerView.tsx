@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { IconArrowsMaximize, IconArrowsMinimize, IconMusic, IconRefresh, IconVolume } from '@tabler/icons-react'
+import { useEffect, useState } from 'react'
+import { IconMusic, IconVolume } from '@tabler/icons-react'
 import { usePlayerStore } from '../store/playerStore'
 import { useUiStore } from '../store/uiStore'
 import type { NowPlaying } from '../api/types'
@@ -24,28 +24,11 @@ export default function PlayerView() {
   const audioLocked = useUiStore((s) => s.audioLocked)
   const isVideo = displayedTrack?.type === 'video'
 
-  const [showControls, setShowControls] = useState(false)
-  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useEffect(() => {
-    function handleMouseMove() {
-      setShowControls(true)
-      if (hideTimer.current) clearTimeout(hideTimer.current)
-      hideTimer.current = setTimeout(() => setShowControls(false), 5000)
-    }
-    window.addEventListener('mousemove', handleMouseMove)
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove)
-      if (hideTimer.current) clearTimeout(hideTimer.current)
-    }
-  }, [])
-
   if (isVideo) {
     return (
       <>
         <VideoOverlay nowPlaying={displayedTrack} />
         {audioLocked && <AudioLockedOverlay />}
-        <ControlsOverlay visible={showControls} />
       </>
     )
   }
@@ -83,53 +66,6 @@ export default function PlayerView() {
       </div>
 
       {audioLocked && displayedTrack && <AudioLockedOverlay />}
-      <ControlsOverlay visible={showControls} />
-    </div>
-  )
-}
-
-function ControlsOverlay({ visible }: { visible: boolean }) {
-  const [isFullscreen, setIsFullscreen] = useState(!!document.fullscreenElement)
-
-  useEffect(() => {
-    function onFsChange() { setIsFullscreen(!!document.fullscreenElement) }
-    document.addEventListener('fullscreenchange', onFsChange)
-    return () => document.removeEventListener('fullscreenchange', onFsChange)
-  }, [])
-
-  function toggleFullscreen() {
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {})
-    } else {
-      document.documentElement.requestFullscreen().catch(() => {})
-    }
-  }
-
-  return (
-    <div
-      style={{
-        ...styles.controlsOverlay,
-        opacity: visible ? 1 : 0,
-        pointerEvents: visible ? 'auto' : 'none',
-      }}
-      aria-hidden={!visible}
-    >
-      <button
-        style={styles.controlBtn}
-        onClick={() => window.location.reload()}
-        aria-label="Refresh page"
-        title="Refresh"
-      >
-        <IconRefresh size={20} />
-      </button>
-      <button
-        style={styles.controlBtn}
-        onClick={toggleFullscreen}
-        aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-        title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-      >
-        {isFullscreen ? <IconArrowsMinimize size={20} /> : <IconArrowsMaximize size={20} />}
-      </button>
     </div>
   )
 }
@@ -277,28 +213,5 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 14,
     fontWeight: 500,
     color: 'rgba(255,255,255,0.85)',
-  },
-  /* ---- Controls overlay (top-right, fade on mousemove) ---- */
-  controlsOverlay: {
-    position: 'fixed',
-    top: 16,
-    right: 16,
-    zIndex: 30,
-    display: 'flex',
-    gap: 8,
-    transition: 'opacity 0.4s ease',
-  },
-  controlBtn: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: 40,
-    height: 40,
-    borderRadius: 8,
-    border: 'none',
-    background: 'rgba(0,0,0,0.55)',
-    backdropFilter: 'blur(6px)',
-    color: 'rgba(255,255,255,0.85)',
-    cursor: 'pointer',
   },
 }

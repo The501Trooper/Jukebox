@@ -52,8 +52,6 @@ class MediaResponse(BaseModel):
     type: MediaType
     duration_seconds: float | None
     track_number: int | None
-    release_year: int | None
-    genre: str | None
     width: int | None
     height: int | None
 
@@ -77,8 +75,6 @@ class SearchMediaResponse(BaseModel):
     type: str  # 'audio' or 'video' (lowercased for frontend consistency)
     duration_seconds: float | None
     track_number: int | None
-    release_year: int | None
-    genre: str | None
 
 
 class SearchResult(BaseModel):
@@ -95,17 +91,10 @@ class SearchResult(BaseModel):
 async def list_artists(
     page: int = Query(1, ge=1),
     per_page: int = Query(50, ge=1, le=200),
-    genre: str | None = Query(None),
-    year: int | None = Query(None),
     db: AsyncSession = Depends(get_db),
 ):
     offset = (page - 1) * per_page
-    media_filters = [Media.artist_id == Artist.id, Media.is_missing == False]  # noqa: E712
-    if genre:
-        media_filters.append(Media.genre == genre)
-    if year:
-        media_filters.append(Media.release_year == year)
-    has_available = exists().where(*media_filters)
+    has_available = exists().where(Media.artist_id == Artist.id, Media.is_missing == False)  # noqa: E712
     total = (await db.execute(select(func.count()).select_from(Artist).where(has_available))).scalar_one()
     items = (
         await db.execute(
@@ -211,8 +200,6 @@ def _fts_query(q: str) -> str:
 async def search(
     q: str = Query(..., min_length=1),
     type: str = Query("all", pattern="^(audio|video|all)$"),
-    genre: str | None = Query(None),
-    year: int | None = Query(None),
     db: AsyncSession = Depends(get_db),
 ):
     pattern = f"%{q}%"
@@ -246,10 +233,6 @@ async def search(
             type_filter = [Media.type == MediaType.AUDIO]
         elif type == "video":
             type_filter = [Media.type == MediaType.VIDEO]
-        if genre:
-            type_filter.append(Media.genre == genre)
-        if year:
-            type_filter.append(Media.release_year == year)
 
         rows = (await db.execute(
             select(Media, Artist)
@@ -271,37 +254,11 @@ async def search(
                 type=m.type.value.lower(),
                 duration_seconds=m.duration_seconds,
                 track_number=m.track_number,
-                release_year=m.release_year,
-                genre=m.genre,
             )
             for m, a in rows_sorted
         ]
 
     return SearchResult(artists=artists, albums=albums, media=media)
-
-
-@router.get("/genres", response_model=list[str])
-async def list_genres(db: AsyncSession = Depends(get_db)):
-    """Distinct canonical genres present in the library (non-null, non-missing audio)."""
-    rows = (await db.execute(
-        select(Media.genre)
-        .where(Media.genre.isnot(None), Media.is_missing == False, Media.type == MediaType.AUDIO)  # noqa: E712
-        .distinct()
-        .order_by(Media.genre)
-    )).scalars().all()
-    return list(rows)
-
-
-@router.get("/years", response_model=list[int])
-async def list_years(db: AsyncSession = Depends(get_db)):
-    """Distinct release years present in the library (non-null, non-missing audio)."""
-    rows = (await db.execute(
-        select(Media.release_year)
-        .where(Media.release_year.isnot(None), Media.is_missing == False, Media.type == MediaType.AUDIO)  # noqa: E712
-        .distinct()
-        .order_by(Media.release_year)
-    )).scalars().all()
-    return list(rows)
 
 
 @router.get("/albums/{album_id}/cover")
