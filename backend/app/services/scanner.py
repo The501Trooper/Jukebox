@@ -228,6 +228,7 @@ async def _process_audio(
     album_title = _str_tag(tags, "album")
     track_number = _int_tag(tags, "tracknumber")
     release_year = _int_tag(tags, "date", "year")
+    genre = _str_tag(tags, "genre")
 
     cover_rel = await asyncio.to_thread(_extract_cover_art, raw_tags, file_path, covers_dir)
 
@@ -255,6 +256,8 @@ async def _process_audio(
         media_root_id=media_root.id,
         duration_seconds=duration,
         track_number=track_number,
+        release_year=release_year,
+        genre=genre,
         last_scanned_at=datetime.now(timezone.utc),
     )
 
@@ -270,12 +273,19 @@ async def _process_video(
     width, height = _probe_video_dims(probe)
     title = Path(file_path).stem
 
-    # Artist: prefer embedded tags, fall back to parent folder name
+    # Artist/genre/year: prefer embedded tags, fall back to parent folder name
     fmt_tags = probe.get("format", {}).get("tags", {})
     raw_artist = (
         fmt_tags.get("artist") or fmt_tags.get("ARTIST")
         or fmt_tags.get("album_artist") or fmt_tags.get("ALBUM_ARTIST")
     )
+    video_genre = fmt_tags.get("genre") or fmt_tags.get("GENRE") or None
+    video_year_raw = fmt_tags.get("date") or fmt_tags.get("DATE") or fmt_tags.get("year") or fmt_tags.get("YEAR")
+    video_year: int | None = None
+    if video_year_raw:
+        import re as _re
+        m = _re.match(r"(\d{4})", str(video_year_raw))
+        video_year = int(m.group(1)) if m else None
     if not raw_artist:
         # Use immediate parent directory name, unless it IS the media root
         parent = Path(file_path).parent
@@ -306,6 +316,8 @@ async def _process_video(
         width=width,
         height=height,
         cover_art_path=cover_art_path,
+        genre=video_genre,
+        release_year=video_year,
         last_scanned_at=datetime.now(timezone.utc),
     )
 
@@ -458,6 +470,8 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
                         existing_obj.album_id = new_media.album_id
                         existing_obj.duration_seconds = new_media.duration_seconds
                         existing_obj.track_number = new_media.track_number
+                        existing_obj.release_year = new_media.release_year
+                        existing_obj.genre = new_media.genre
                         existing_obj.width = new_media.width
                         existing_obj.height = new_media.height
                         existing_obj.last_scanned_at = new_media.last_scanned_at

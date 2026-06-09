@@ -392,6 +392,17 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
 - [x] **Add-to-queue with + button** — replace tap-anywhere-to-add with an explicit `+` button on the right of each track row; clicking outside the button does nothing (prevents accidental queue adds while scrolling on mobile); `+` is always visible on mobile, hover-revealed on desktop
 - [x] **Accessibility: larger text & tap targets** — increase font size and row height on all library tree rows (artist, album, track); minimum ~44 px tap target on mobile; no structural layout changes needed
 
+### Backlog
+
+- [ ] **Admin: purge missing-media rows** — button in Settings → Library tab with confirm dialog; hard-deletes all `is_missing=True` Media rows
+- [x] **Metadata: genre + release_year on Media** — Alembic migration adds columns; scanner extracts `genre` and `date`/`year` tags for audio (Mutagen) and video (ffprobe); exposed in `MediaResponse` and `SearchMediaResponse`
+- [ ] **Metadata: MusicBrainz enrichment for genre/year** — admin-triggered background job; DB-only, never writes to files
+- [ ] **Metadata: multi-path deduplication** — new `media_files` junction table; scanner matches by title+artist+album+duration±1s
+- [ ] **Library: genre + year filter pills** — YAML taxonomy; Genre and Year dropdowns in LibraryTree
+- [ ] **Bugfix: AC/DC slash-split** — fix `_ARTIST_SPLIT_RE` to require whitespace around `/`
+- [ ] **Bugfix: shuffle toggle contrast** — improve SmartPlaylistModal toggle visibility in dark theme
+- [ ] **Player: fullscreen + refresh overlay buttons** — top-right icon buttons, fade on `mousemove`, auto-hide 5 s
+
 ### Explicitly out of scope
 - ~~Media Session API~~ — no need for lock-screen controls or headphone buttons
 - ~~Crossfade / gapless playback~~ — brief silence between tracks is acceptable
