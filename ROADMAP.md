@@ -396,7 +396,7 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
 
 - [x] **Admin: purge missing-media rows** — `DELETE /api/admin/media/missing` endpoint hard-deletes all `is_missing=True` Media rows + FTS cleanup; Settings → Library tab shows count badge with two-click confirm
 - [x] **Metadata: genre + release_year on Media** — add columns to `media` table; extract from Mutagen/ffprobe tags during scan; expose in API responses
-- [ ] **Metadata: MusicBrainz enrichment for genre/year** — admin-triggered background job that fetches genre and release year from MusicBrainz for tracks missing those fields; DB-only, never writes to files
+- [x] **Metadata: MusicBrainz enrichment for genre/year** — admin-triggered background job that fetches genre and release year from MusicBrainz for tracks missing those fields; DB-only, never writes to files
 - [ ] **Metadata: multi-path deduplication** — new `media_files` junction table so one Media row can have multiple file paths across library roots; scanner matches by title+artist+album+duration±1s
 - [ ] **Library: genre + year filter pills** — YAML taxonomy maps raw genre strings to ~12 broad buckets (Rock, Metal, Pop, etc.); Genre and Year dropdowns in LibraryTree; backend filter params on library endpoints
 - [x] **Bugfix: AC/DC slash-split** — `_ARTIST_SPLIT_RE` required only optional whitespace around `/`, incorrectly splitting "AC/DC" → "AC"; changed to require at least one space on each side

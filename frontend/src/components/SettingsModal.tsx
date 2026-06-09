@@ -11,8 +11,9 @@ import {
   apiListMediaRoots, apiAddMediaRoot, apiDeleteMediaRoot, apiTriggerScan, apiScanStatus,
   apiTriggerEnrich, apiEnrichStatus,
   apiMissingMediaCount, apiPurgeMissingMedia,
+  apiTriggerEnrichMetadata, apiEnrichMetadataStatus,
   apiCreateBackup, apiListBackups, apiRestoreBackup, apiUploadBackup,
-  type ScanStatus, type EnrichStatus, type BackupEntry,
+  type ScanStatus, type EnrichStatus, type MetaEnrichStatus, type BackupEntry,
 } from '../api/admin'
 
 type Theme = 'light' | 'dark' | 'auto'
@@ -558,6 +559,8 @@ function LibraryTab() {
   const [missingCount, setMissingCount] = useState<number | null>(null)
   const [purgeConfirm, setPurgeConfirm] = useState(false)
   const [purging, setPurging] = useState(false)
+  const [enrichingMeta, setEnrichingMeta] = useState(false)
+  const [metaEnrichStatus, setMetaEnrichStatus] = useState<MetaEnrichStatus | null>(null)
 
   // Add-root form
   const [newPath, setNewPath] = useState('')
@@ -569,11 +572,13 @@ function LibraryTab() {
     setLoading(true)
     setError('')
     try {
-      const [roots, statuses, es, mc] = await Promise.all([
+      const [roots, statuses, es, mc, mes] = await Promise.all([
         apiListMediaRoots(), apiScanStatus(), apiEnrichStatus().catch(() => null),
         apiMissingMediaCount().catch(() => null),
+        apiEnrichMetadataStatus().catch(() => null),
       ])
       if (mc) setMissingCount(mc.missing_count)
+      if (mes) setMetaEnrichStatus(mes)
       const statusMap = Object.fromEntries(statuses.map(s => [s.root_id, s]))
       setRows(roots.map(r => ({
         root_id: r.id,
@@ -618,6 +623,15 @@ function LibraryTab() {
     } catch { /* silent */ } finally {
       setPurging(false)
     }
+  }
+
+  async function handleEnrichMetadata() {
+    setEnrichingMeta(true)
+    try { await apiTriggerEnrichMetadata() } catch { /* silent */ }
+    setTimeout(() => {
+      apiEnrichMetadataStatus().then(s => setMetaEnrichStatus(s)).catch(() => {})
+      setEnrichingMeta(false)
+    }, 3000)
   }
 
   // Auto-fill label from path
@@ -706,6 +720,14 @@ function LibraryTab() {
               {purging ? 'Removing…' : purgeConfirm ? `Remove ${missingCount} missing?` : `${missingCount} Missing`}
             </button>
           )}
+          <button
+            style={{ ...s.smallBtn, ...(enrichingMeta ? { opacity: 0.6 } : {}) }}
+            onClick={handleEnrichMetadata}
+            disabled={enrichingMeta}
+            title="Fetch missing genre and year from MusicBrainz"
+          >
+            {enrichingMeta ? 'Enriching…' : 'Enrich Metadata'}
+          </button>
         </div>
       </div>
 
@@ -744,9 +766,15 @@ function LibraryTab() {
       )}
 
       {enrichStatus?.last_run && (
-        <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 8 }}>
-          Last enrichment: {enrichStatus.found} found · {enrichStatus.failed} not found · {enrichStatus.skipped} skipped
+        <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 4 }}>
+          Last art enrichment: {enrichStatus.found} found · {enrichStatus.failed} not found · {enrichStatus.skipped} skipped
           {' · '}{formatRelativeTime(enrichStatus.last_run)}
+        </div>
+      )}
+      {metaEnrichStatus?.last_run && (
+        <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 8 }}>
+          Last metadata enrichment: {metaEnrichStatus.updated} updated · {metaEnrichStatus.failed} not found · {metaEnrichStatus.skipped} skipped
+          {' · '}{formatRelativeTime(metaEnrichStatus.last_run)}
         </div>
       )}
 
