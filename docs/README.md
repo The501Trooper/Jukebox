@@ -15,9 +15,17 @@ This folder contains living documentation that is updated as each ROADMAP.md tas
 | [git-workflow.md](git-workflow.md) | Branch naming convention, merge strategy, and Claude Code branch rules |
 | [phases/](phases/) | Per-phase implementation notes added as each phase completes |
 
-**Full UI design files** (project root, not docs/):
-- `Jukebox_UI_Spec.md` — complete UI specification
-- `jukebox_ui_wireframe.html` — interactive HTML prototype (open in browser, resize across 768px)
+**Full UI design files** (in docs/):
+- [`Jukebox_UI_Spec.md`](Jukebox_UI_Spec.md) — complete UI specification
+- [`jukebox_ui_wireframe.html`](jukebox_ui_wireframe.html) — interactive HTML prototype (open in browser, resize across 768px)
+- [`Jukebox_Architecture_v2.md`](Jukebox_Architecture_v2.md) — original architecture design document
+
+**Manual test pages** (in docs/testing/):
+- [`testing/test_communication_audit.html`](testing/test_communication_audit.html) — WebSocket and API communication audit
+- [`testing/test_pause.html`](testing/test_pause.html) — manual pause/resume flow test
+
+**Phase archives** (in docs/phases/archive/):
+- Phase-specific Docker and Liquidsoap artifacts from early PoC phases
 
 ## Documentation Update Rules
 

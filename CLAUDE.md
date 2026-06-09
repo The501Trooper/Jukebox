@@ -220,15 +220,15 @@ ffplay http://localhost/stream.m3u8
 
 ## UI Reference Files (Phase 9)
 
-Two files in the project root define the entire frontend design:
+Two files in `docs/` define the entire frontend design:
 
-- **`Jukebox_UI_Spec.md`** — component tree, store shapes, interaction→API mapping, accessibility rules, design tokens. Read this before touching any Phase 9 task.
-- **`jukebox_ui_wireframe.html`** — a fully working, responsive HTML prototype. Open in a browser, resize across 768px. Inspect element freely — it's the canonical source for spacing, colors, and hover states.
+- **`docs/Jukebox_UI_Spec.md`** — component tree, store shapes, interaction→API mapping, accessibility rules, design tokens. Read this before touching any Phase 9 task.
+- **`docs/jukebox_ui_wireframe.html`** — a fully working, responsive HTML prototype. Open in a browser, resize across 768px. Inspect element freely — it's the canonical source for spacing, colors, and hover states.
 - **`docs/ui-spec.md`** — quick-reference summary (component file map, npm packages, token table, interaction table).
 
 **Key frontend decisions from the spec:**
 - No Tailwind — plain CSS with custom property tokens (copy `:root` from the wireframe into `index.css`)
-- Icons: `@tabler/icons-react` (outline style, specific icon names listed in `Jukebox_UI_Spec.md` §5)
+- Icons: `@tabler/icons-react` (outline style, specific icon names listed in `docs/Jukebox_UI_Spec.md` §5)
 - Drag-to-reorder: `@dnd-kit/sortable` (not native HTML5 drag, not react-beautiful-dnd)
 - Four Zustand stores: `playerStore`, `queueStore`, `libraryStore`, `uiStore`
 - `<StreamPlayer>` (hidden `<video>`) lives in `App.tsx` and **must never unmount**

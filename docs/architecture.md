@@ -1,6 +1,6 @@
 # Jukebox-v2 Architecture
 
-_Updated as each phase completes. For the original full spec see `Jukebox_Architecture_v2.md`._
+_Updated as each phase completes. For the original full spec see [`Jukebox_Architecture_v2.md`](Jukebox_Architecture_v2.md)._
 
 ## System Overview
 
