@@ -40,6 +40,7 @@ class QueueItemDetail(BaseModel):
     duration_seconds: float | None
     type: str  # 'audio' or 'video'
     added_by: str | None  # display name of who added this item
+    is_missing: bool
 
 
 class EnqueueRequest(BaseModel):
@@ -87,6 +88,7 @@ async def get_queue(db: AsyncSession = Depends(get_db)):
             duration_seconds=media.duration_seconds,
             type=media.type.value.lower(),
             added_by=_compute_added_by(item, user),
+            is_missing=media.is_missing,
         )
         for item, media, artist, user in rows
     ]

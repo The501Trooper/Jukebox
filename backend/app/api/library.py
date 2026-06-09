@@ -5,7 +5,7 @@ from typing import Generic, TypeVar
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, computed_field
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import exists, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Album, Artist, Media, MediaType
@@ -94,10 +94,11 @@ async def list_artists(
     db: AsyncSession = Depends(get_db),
 ):
     offset = (page - 1) * per_page
-    total = (await db.execute(select(func.count()).select_from(Artist))).scalar_one()
+    has_available = exists().where(Media.artist_id == Artist.id, Media.is_missing == False)  # noqa: E712
+    total = (await db.execute(select(func.count()).select_from(Artist).where(has_available))).scalar_one()
     items = (
         await db.execute(
-            select(Artist).order_by(Artist.name).offset(offset).limit(per_page)
+            select(Artist).where(has_available).order_by(Artist.name).offset(offset).limit(per_page)
         )
     ).scalars().all()
     return Paginated(items=list(items), total=total, page=page, per_page=per_page)
@@ -108,8 +109,11 @@ async def list_artist_albums(artist_id: int, db: AsyncSession = Depends(get_db))
     artist = await db.get(Artist, artist_id)
     if artist is None:
         raise HTTPException(status_code=404, detail="Artist not found")
+    has_available = exists().where(Media.album_id == Album.id, Media.is_missing == False)  # noqa: E712
     result = await db.execute(
-        select(Album).where(Album.artist_id == artist_id).order_by(Album.release_year, Album.title)
+        select(Album)
+        .where(Album.artist_id == artist_id, has_available)
+        .order_by(Album.release_year, Album.title)
     )
     return result.scalars().all()
 
@@ -121,7 +125,7 @@ async def list_album_media(album_id: int, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Album not found")
     result = await db.execute(
         select(Media)
-        .where(Media.album_id == album_id)
+        .where(Media.album_id == album_id, Media.is_missing == False)  # noqa: E712
         .order_by(Media.track_number, Media.title)
     )
     return result.scalars().all()
@@ -135,7 +139,7 @@ async def list_artist_videos(artist_id: int, db: AsyncSession = Depends(get_db))
         raise HTTPException(status_code=404, detail="Artist not found")
     result = await db.execute(
         select(Media)
-        .where(Media.artist_id == artist_id, Media.type == MediaType.VIDEO)
+        .where(Media.artist_id == artist_id, Media.type == MediaType.VIDEO, Media.is_missing == False)  # noqa: E712
         .order_by(Media.title)
     )
     return result.scalars().all()
@@ -146,7 +150,7 @@ async def list_unattributed_videos(db: AsyncSession = Depends(get_db)):
     """VIDEO-type media with no artist (artist_id IS NULL)."""
     result = await db.execute(
         select(Media)
-        .where(Media.artist_id.is_(None), Media.type == MediaType.VIDEO)
+        .where(Media.artist_id.is_(None), Media.type == MediaType.VIDEO, Media.is_missing == False)  # noqa: E712
         .order_by(Media.title)
     )
     return result.scalars().all()
@@ -161,13 +165,13 @@ async def list_videos(
     offset = (page - 1) * per_page
     total = (
         await db.execute(
-            select(func.count()).select_from(Media).where(Media.type == MediaType.VIDEO)
+            select(func.count()).select_from(Media).where(Media.type == MediaType.VIDEO, Media.is_missing == False)  # noqa: E712
         )
     ).scalar_one()
     items = (
         await db.execute(
             select(Media)
-            .where(Media.type == MediaType.VIDEO)
+            .where(Media.type == MediaType.VIDEO, Media.is_missing == False)  # noqa: E712
             .order_by(Media.title)
             .offset(offset)
             .limit(per_page)
@@ -233,7 +237,7 @@ async def search(
         rows = (await db.execute(
             select(Media, Artist)
             .outerjoin(Artist, Media.artist_id == Artist.id)
-            .where(Media.id.in_(media_ids), *type_filter)
+            .where(Media.id.in_(media_ids), Media.is_missing == False, *type_filter)  # noqa: E712
         )).all()
 
         # Preserve FTS rank order

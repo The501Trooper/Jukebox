@@ -49,6 +49,18 @@ async def _playback_loop() -> None:
             continue
 
         queue_item, media, album, artist = row
+
+        # Skip queue items whose file has gone missing
+        if media.is_missing:
+            logger.warning("Skipping missing file: %s", media.file_path)
+            async with AsyncSessionLocal() as session:
+                item = await session.get(QueueItem, queue_item.id)
+                if item is not None:
+                    item.status = QueueStatus.PLAYED
+                    await session.commit()
+            await ws_manager.broadcast({"event": "queue_updated"})
+            continue
+
         # Build full path to cover art (if present)
         cover_art_path = None
         if album and album.cover_art_path:

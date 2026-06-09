@@ -105,6 +105,7 @@ class Media(Base):
     cover_art_path: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
 
     last_scanned_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
+    is_missing: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     album: Mapped["Album | None"] = relationship(back_populates="media")
     artist: Mapped["Artist | None"] = relationship(back_populates="media")

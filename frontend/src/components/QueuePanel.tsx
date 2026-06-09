@@ -13,7 +13,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { IconGripVertical, IconTrash, IconX, IconSparkles } from '@tabler/icons-react'
+import { IconGripVertical, IconTrash, IconX, IconSparkles, IconAlertTriangle } from '@tabler/icons-react'
 import { useQueueStore } from '../store/queueStore'
 import { useUiStore } from '../store/uiStore'
 import { removeQueueItem, clearQueue, reorderQueueItem } from '../api/client'
@@ -37,7 +37,7 @@ function SortableItem({ item }: { item: QueueItem }) {
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition,
-    opacity: isDragging ? 0.5 : 1,
+    opacity: isDragging ? 0.5 : item.is_missing ? 0.5 : 1,
     display: 'flex',
     alignItems: 'center',
     gap: 10,
@@ -85,9 +85,13 @@ function SortableItem({ item }: { item: QueueItem }) {
       </div>
 
       <div style={styles.status}>
-        {item.status === 'playing' && (
+        {item.is_missing ? (
+          <span title="File not found on disk" style={{ color: 'var(--text-warning, #f59e0b)', display: 'flex' }}>
+            <IconAlertTriangle size={14} aria-label="File missing" />
+          </span>
+        ) : item.status === 'playing' ? (
           <span style={{ fontSize: 10, color: 'var(--text-info)', fontWeight: 500 }}>NOW</span>
-        )}
+        ) : null}
       </div>
 
       {hovered && (
