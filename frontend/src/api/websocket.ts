@@ -68,6 +68,7 @@ function connect() {
           id: number
           title: string
           artist_name: string | null
+          album_title: string | null
           type: 'audio' | 'video'
           duration_seconds: number | null
           cover_url: string
@@ -82,6 +83,7 @@ function connect() {
           media_id: m.id,
           title: m.title,
           artist_name: m.artist_name ?? null,
+          album_title: m.album_title ?? null,
           type: m.type,
           duration_seconds: m.duration_seconds,
           cover_url: m.cover_url,

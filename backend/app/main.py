@@ -69,6 +69,7 @@ async def _playback_loop() -> None:
                 "id": media.id,
                 "title": media.title,
                 "artist_name": artist.name if artist else None,
+                "album_title": album.title if album else None,
                 "type": media.type.value.lower(),
                 "duration_seconds": media.duration_seconds,
                 "cover_url": f"/api/library/media/{media.id}/cover",

@@ -59,6 +59,7 @@ export interface NowPlaying {
   media_id: number
   title: string
   artist_name: string | null
+  album_title: string | null
   type: 'audio' | 'video'
   duration_seconds: number | null
   cover_url: string

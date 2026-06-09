@@ -2,10 +2,31 @@ import { create } from 'zustand'
 
 type Theme = 'light' | 'dark' | 'auto'
 
+export const UI_SCALE_OPTIONS = [0.85, 0.9, 0.95, 1.0, 1.1, 1.2, 1.3] as const
+export const UI_SCALE_LABELS: Record<number, string> = {
+  0.85: '85%', 0.9: '90%', 0.95: '95%', 1.0: '100%', 1.1: '110%', 1.2: '120%', 1.3: '130%',
+}
+
+function scaleStorageKey(userId: string | null) {
+  return `jukebox_scale_${userId ?? 'guest'}`
+}
+
+export function loadStoredScale(userId: string | null): number {
+  try {
+    const raw = localStorage.getItem(scaleStorageKey(userId))
+    if (raw) {
+      const n = parseFloat(raw)
+      if (UI_SCALE_OPTIONS.includes(n as typeof UI_SCALE_OPTIONS[number])) return n
+    }
+  } catch { /* ignore */ }
+  return 1.0
+}
+
 interface UiState {
   activeTab: 'library' | 'queue'
   userMenuOpen: boolean
   theme: Theme
+  uiScale: number
   wsConnected: boolean
   audioLocked: boolean
   settingsOpen: boolean
@@ -18,6 +39,8 @@ interface UiState {
   setActiveTab: (tab: 'library' | 'queue') => void
   setUserMenuOpen: (open: boolean) => void
   setTheme: (theme: Theme) => void
+  setUiScale: (scale: number, userId: string | null) => void
+  loadUiScale: (userId: string | null) => void
   setWsConnected: (connected: boolean) => void
   setAudioLocked: (locked: boolean) => void
   setSettingsOpen: (open: boolean) => void
@@ -33,6 +56,7 @@ export const useUiStore = create<UiState>((set) => ({
   activeTab: 'library',
   userMenuOpen: false,
   theme: 'auto',
+  uiScale: 1.0,
   wsConnected: true,
   audioLocked: false,
   settingsOpen: false,
@@ -45,6 +69,11 @@ export const useUiStore = create<UiState>((set) => ({
   setActiveTab: (activeTab) => set({ activeTab }),
   setUserMenuOpen: (userMenuOpen) => set({ userMenuOpen }),
   setTheme: (theme) => set({ theme }),
+  setUiScale: (scale, userId) => {
+    try { localStorage.setItem(scaleStorageKey(userId), String(scale)) } catch { /* ignore */ }
+    set({ uiScale: scale })
+  },
+  loadUiScale: (userId) => set({ uiScale: loadStoredScale(userId) }),
   setWsConnected: (wsConnected) => set({ wsConnected }),
   setAudioLocked: (audioLocked) => set({ audioLocked }),
   setSettingsOpen: (settingsOpen) => set({ settingsOpen, settingsTab: 'appearance' }),
