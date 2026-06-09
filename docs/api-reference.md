@@ -1,0 +1,365 @@
+# API Reference
+
+_Updated as each endpoint is implemented. Unimplemented endpoints are marked (planned)._
+
+Base URL (development): `http://localhost:8000`
+Base URL (production): `http://jukebox.local`
+
+All request and response bodies are JSON. All paginated endpoints accept `?page=N&per_page=N` (default: page=1, per_page=50).
+
+---
+
+## Playback
+
+### GET /api/now-playing _(implemented — Phase 8)_
+Returns the currently playing media item and position.
+
+**Response**
+```json
+{
+  "media_id": 104,
+  "title": "Dark Side of the Moon",
+  "artist": "Pink Floyd",
+  "album": "The Dark Side of the Moon",
+  "type": "audio",
+  "duration_seconds": 210,
+  "position_seconds": 47.3,
+  "cover_url": "/api/library/media/104/cover"
+}
+```
+Returns `null` if nothing is playing.
+
+---
+
+### POST /api/playback/skip _(implemented — Phase 4)_
+Skip the current track. Triggers `advance_queue()`.
+
+**Response:** `204 No Content`
+
+---
+
+### POST /api/playback/pause _(implemented — Phase 4)_
+Pause the stream (Liquidsoap pause command).
+
+**Response:** `204 No Content`
+
+---
+
+### POST /api/playback/resume _(implemented — Phase 4)_
+Resume after pause.
+
+**Response:** `204 No Content`
+
+---
+
+### POST /api/playback/volume _(implemented — Phase 4)_
+Set the stream volume.
+
+**Request body**
+```json
+{ "level": 75 }
+```
+`level` is an integer 0–100.
+
+**Response:** `204 No Content`
+
+---
+
+## Queue
+
+### GET /api/queue _(implemented — Phase 7, enriched Phase 11)_
+Returns all pending and currently-playing queue items in order. Each item is joined with media and artist data.
+
+**Response**
+```json
+[
+  {
+    "id": 12,
+    "media_id": 104,
+    "title": "Comfortably Numb",
+    "artist_name": "Pink Floyd",
+    "type": "audio",
+    "duration_seconds": 382,
+    "cover_url": "/api/library/media/104/cover",
+    "sort_order": 1.0,
+    "status": "playing"
+  }
+]
+```
+
+---
+
+### POST /api/queue _(implemented — Phase 7)_
+Add a media item to the end of the queue.
+
+**Request body**
+```json
+{ "media_id": 88 }
+```
+
+**Response:** `201 Created` with the new queue item object.
+
+---
+
+### PATCH /api/queue/{id} _(implemented — Phase 7)_
+Reposition a queue item by updating its `sort_order`.
+
+**Request body**
+```json
+{ "sort_order": 1.5 }
+```
+Set `sort_order` to a value between the two neighboring items (e.g., between 1.0 and 2.0 → 1.5).
+
+**Response:** `200 OK` with the updated queue item.
+
+---
+
+### DELETE /api/queue/{id} _(implemented — Phase 7)_
+Remove a single queue item.
+
+**Response:** `204 No Content`
+
+---
+
+### DELETE /api/queue _(implemented — Phase 7)_
+Remove **all** pending queue items (clear queue). Does not affect the currently-playing item (status=playing).
+
+**Response:** `204 No Content`
+
+_Triggered by the "clear queue" button in QueuePanel. Add a confirmation dialog before calling._
+
+---
+
+## Library
+
+### GET /api/library/artists _(implemented — Phase 6)_
+Paginated artist list, alphabetical.
+
+**Response**
+```json
+{
+  "page": 1,
+  "per_page": 50,
+  "total": 143,
+  "items": [
+    { "id": 1, "name": "Pink Floyd", "album_count": 12 }
+  ]
+}
+```
+
+---
+
+### GET /api/library/artists/{id}/albums _(implemented — Phase 6)_
+Albums for an artist.
+
+**Response**
+```json
+[
+  {
+    "id": 5,
+    "title": "The Dark Side of the Moon",
+    "release_year": 1973,
+    "track_count": 10,
+    "cover_url": "/api/library/media/101/cover"
+  }
+]
+```
+
+---
+
+### GET /api/library/albums/{id}/media _(implemented — Phase 6)_
+Tracks in an album, ordered by track number.
+
+**Response**
+```json
+[
+  {
+    "id": 101,
+    "title": "Speak to Me",
+    "track_number": 1,
+    "duration_seconds": 68,
+    "type": "audio"
+  }
+]
+```
+
+---
+
+### GET /api/library/videos _(implemented — Phase 6)_
+All video files not associated with an album. Alphabetical.
+
+**Response**
+```json
+{
+  "page": 1,
+  "per_page": 50,
+  "total": 12,
+  "items": [
+    {
+      "id": 200,
+      "title": "Concert Recording",
+      "duration_seconds": 5400,
+      "width": 1920,
+      "height": 1080,
+      "type": "video"
+    }
+  ]
+}
+```
+
+---
+
+### GET /api/library/search _(implemented — Phase 6, enriched Phase 11)_
+Full-text search across artists, albums, and media titles.
+
+**Query params:** `?q=pink+floyd&type=audio` (`type`: `audio`, `video`, `all`)
+
+**Response**
+```json
+{
+  "artists": [{ "id": 1, "name": "Pink Floyd" }],
+  "albums": [{ "id": 5, "title": "The Dark Side of the Moon", "cover_url": "/api/library/albums/5/cover" }],
+  "media": [
+    { "id": 101, "title": "Money", "type": "audio", "artist_name": "Pink Floyd", "duration_seconds": 382, "track_number": 7, "album_id": 5, "artist_id": 1 },
+    { "id": 200, "title": "Concert Clip", "type": "video", "artist_name": null, "duration_seconds": 240, "track_number": null, "album_id": null, "artist_id": null }
+  ]
+}
+```
+Media items are returned in a single `media` array (not split into `tracks`/`videos`) — the frontend filters by `type` field for grouping.
+
+---
+
+### GET /api/library/albums/{id}/cover _(implemented — Phase 11)_
+Returns cover art image bytes for an album directly by album ID.
+
+**Response:** Image bytes with correct `Content-Type` (`image/jpeg`, `image/png`).
+Returns `404` if no cover art exists for this album.
+
+---
+
+### GET /api/library/media/{id}/cover _(implemented — Phase 6)_
+Returns cover art image bytes for a media item (looks up its album's cover art).
+
+**Response:** Image bytes with correct `Content-Type` (`image/jpeg`, `image/png`).
+Returns `404` if no cover art exists for this media item.
+
+---
+
+## Admin
+
+### GET /api/admin/media-roots _(implemented — Phase 5)_
+List all configured media root directories.
+
+**Response**
+```json
+[
+  {
+    "id": 1,
+    "path": "/media/music",
+    "label": "Music Library",
+    "enabled": true,
+    "last_scanned_at": "2026-05-22T10:30:00Z",
+    "file_count": 1243
+  }
+]
+```
+
+---
+
+### POST /api/admin/media-roots _(implemented — Phase 5)_
+Add a new media root directory.
+
+**Request body**
+```json
+{ "path": "/media/videos", "label": "Video Library" }
+```
+
+**Response:** `201 Created` with the new media root object.
+
+---
+
+### DELETE /api/admin/media-roots/{id} _(implemented — Phase 5)_
+Remove a media root. Does not delete scanned media records immediately; they will be cleaned up on the next scan.
+
+**Response:** `204 No Content`
+
+---
+
+### POST /api/admin/scan _(implemented — Phase 5)_
+Trigger a library rescan as a background task.
+
+**Query params:** `?root_id=1` (optional — scan only one root)
+
+**Response:** `202 Accepted`
+```json
+{ "message": "Scan started", "root_id": null }
+```
+
+---
+
+### GET /api/admin/scan/status _(implemented — Phase 5)_
+Current scan status and last-scan metadata per root.
+
+**Response**
+```json
+[
+  {
+    "root_id": 1,
+    "label": "Music Library",
+    "last_scanned_at": "2026-05-22T10:30:00Z",
+    "file_count": 1243,
+    "is_scanning": false
+  }
+]
+```
+
+---
+
+## Internal (not exposed publicly)
+
+### POST /api/internal/track-ended _(implemented — Phase 7)_
+Called by Liquidsoap via webhook when the current track finishes. Triggers `queue_manager.advance_queue()`.
+
+**Response:** `204 No Content`
+
+---
+
+## WebSocket
+
+### WS /ws/state _(implemented — Phase 8)_
+Connect for real-time state updates. The server pushes JSON messages; clients do not send messages.
+
+**Reconnect behavior:** The server accepts reconnects at any time. Implement exponential backoff in the client (start at 1 s, cap at 30 s).
+
+### Events
+
+**playback_tick** — fired every 1 second while playing
+```json
+{ "event": "playback_tick", "media_id": 104, "position": 124.3, "duration": 210 }
+```
+
+**now_playing_changed** — fired when the track changes
+```json
+{
+  "event": "now_playing_changed",
+  "media": {
+    "id": 105,
+    "title": "Time",
+    "artist": "Pink Floyd",
+    "type": "audio",
+    "duration_seconds": 421,
+    "cover_url": "/api/library/media/105/cover"
+  }
+}
+```
+
+**queue_updated** — fired on any queue mutation (add, remove, reorder)
+```json
+{ "event": "queue_updated" }
+```
+Clients should re-fetch `GET /api/queue` on receiving this.
+
+**library_scan_complete** — fired when a scan finishes
+```json
+{ "event": "library_scan_complete", "root_id": 1, "added": 42, "removed": 3, "total": 1243 }
+```

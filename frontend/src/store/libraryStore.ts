@@ -1,0 +1,89 @@
+import { create } from 'zustand'
+import type { Artist, Album, Media } from '../api/types'
+import { getArtists, getArtistAlbums, getAlbumMedia, getArtistVideos, getUnattributedVideos } from '../api/client'
+
+interface LibraryState {
+  artists: Artist[]
+  albumsByArtist: Record<number, Album[]>
+  mediaByAlbum: Record<number, Media[]>
+  // key: artistId (number) or "unattributed"
+  videosByArtist: Record<string, Media[]>
+  unattributedVideosChecked: boolean
+  expanded: Set<string>
+  loadArtists: () => Promise<void>
+  loadAlbums: (artistId: number) => Promise<void>
+  loadMedia: (albumId: number) => Promise<void>
+  loadArtistVideos: (artistId: number) => Promise<void>
+  loadUnattributedVideos: () => Promise<void>
+  toggleExpand: (key: string) => void
+}
+
+export const useLibraryStore = create<LibraryState>((set, get) => ({
+  artists: [],
+  albumsByArtist: {},
+  mediaByAlbum: {},
+  videosByArtist: {},
+  unattributedVideosChecked: false,
+  expanded: new Set(),
+
+  loadArtists: async () => {
+    try {
+      const data = await getArtists(1, 200)
+      set({ artists: data.items })
+    } catch {
+      // silently ignore
+    }
+  },
+
+  loadAlbums: async (artistId) => {
+    if (get().albumsByArtist[artistId]) return
+    try {
+      const albums = await getArtistAlbums(artistId)
+      set((s) => ({ albumsByArtist: { ...s.albumsByArtist, [artistId]: albums } }))
+    } catch {
+      // silently ignore
+    }
+  },
+
+  loadMedia: async (albumId) => {
+    if (get().mediaByAlbum[albumId]) return
+    try {
+      const media = await getAlbumMedia(albumId)
+      set((s) => ({ mediaByAlbum: { ...s.mediaByAlbum, [albumId]: media } }))
+    } catch {
+      // silently ignore
+    }
+  },
+
+  loadArtistVideos: async (artistId) => {
+    const key = String(artistId)
+    if (get().videosByArtist[key] !== undefined) return
+    try {
+      const videos = await getArtistVideos(artistId)
+      set((s) => ({ videosByArtist: { ...s.videosByArtist, [key]: videos } }))
+    } catch {
+      set((s) => ({ videosByArtist: { ...s.videosByArtist, [key]: [] } }))
+    }
+  },
+
+  loadUnattributedVideos: async () => {
+    if (get().unattributedVideosChecked) return
+    try {
+      const videos = await getUnattributedVideos()
+      set((s) => ({
+        unattributedVideosChecked: true,
+        videosByArtist: { ...s.videosByArtist, unattributed: videos },
+      }))
+    } catch {
+      set({ unattributedVideosChecked: true })
+    }
+  },
+
+  toggleExpand: (key) =>
+    set((s) => {
+      const next = new Set(s.expanded)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return { expanded: next }
+    }),
+}))

@@ -1,0 +1,169 @@
+import { usePlayerStore, videoElRef, hlsRef } from '../store/playerStore'
+import { useQueueStore } from '../store/queueStore'
+import { useUiStore } from '../store/uiStore'
+import { getNowPlaying } from './client'
+
+let ws: WebSocket | null = null
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+let backoff = 1000
+
+function getWsUrl(): string {
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+  return `${proto}//${window.location.host}/ws/state`
+}
+
+/**
+ * Re-fetch authoritative state from the REST API.
+ *
+ * Called on initial connect and on every reconnect so the UI is consistent
+ * even when WebSocket events were missed during a disconnection (or before
+ * the socket was first established).
+ */
+function syncState() {
+  getNowPlaying()
+    .then((np) => usePlayerStore.getState().setNowPlaying(np))
+    .catch(() => {})
+  useQueueStore.getState().refetch()
+}
+
+/**
+ * Verify and sync state after a playback action (skip, pause, resume, etc.)
+ * This ensures the frontend is in sync with the backend after commands.
+ */
+export function verifySyncAfterAction() {
+  syncState()
+  // Clear audio lock so users can hear playback immediately
+  useUiStore.getState().setAudioLocked(false)
+}
+
+function connect() {
+  if (reconnectTimer) clearTimeout(reconnectTimer)
+  ws = new WebSocket(getWsUrl())
+
+  ws.onopen = () => {
+    backoff = 1000
+    useUiStore.getState().setWsConnected(true)
+    // Re-sync: events fired while we were disconnected are lost forever.
+    syncState()
+  }
+
+  ws.onmessage = (ev) => {
+    let msg: { event: string; [key: string]: unknown }
+    try {
+      msg = JSON.parse(ev.data)
+    } catch {
+      return
+    }
+
+    switch (msg.event) {
+      case 'playback_tick':
+        usePlayerStore.getState().setTick(
+          msg.media_id as number,
+          msg.position as number,
+          msg.duration as number,
+        )
+        break
+      case 'now_playing_changed': {
+        const m = msg.media as {
+          id: number
+          title: string
+          artist_name: string | null
+          type: 'audio' | 'video'
+          duration_seconds: number | null
+          cover_url: string
+        } | null
+        // Backend sends null media when playback stops (queue empty).
+        if (!m) {
+          usePlayerStore.getState().setNowPlaying(null)
+          break
+        }
+        const prevNowPlaying = usePlayerStore.getState().nowPlaying
+        usePlayerStore.getState().setNowPlaying({
+          media_id: m.id,
+          title: m.title,
+          artist_name: m.artist_name ?? null,
+          type: m.type,
+          duration_seconds: m.duration_seconds,
+          cover_url: m.cover_url,
+        })
+        // Immediately pause the video when the track changes so the old track's
+        // audio stops synchronously — before Chrome's background-tab throttling
+        // can delay the React useEffect watcher in StreamPlayer.
+        //
+        // We deliberately do NOT call hls.detachMedia() here. The WS handler
+        // runs while hls.js may have pending SourceBuffer.appendBuffer() calls
+        // queued as microtasks; calling detachMedia() would destroy the
+        // SourceBuffer underneath them, triggering INVALID_STATE_ERR and crashing
+        // the hls.js instance. video.pause() is always safe to call.
+        //
+        // The full detach/attach/reload pipeline runs in the StreamPlayer
+        // nowPlayingId watcher effect, which fires after React's next render.
+        if (prevNowPlaying && prevNowPlaying.media_id !== m.id) {
+          videoElRef.current?.pause()
+        }
+        break
+      }
+      case 'queue_updated':
+        useQueueStore.getState().refetch()
+        break
+
+      case 'playback_paused': {
+        usePlayerStore.getState().setStatus('paused')
+        // Stop hls.js loading so its live-sync algorithm can't seek the video
+        // forward while the element is paused (would cause frame-jumping and
+        // position drift on resume).
+        const hlsPause = hlsRef.current as { stopLoad(): void } | null
+        hlsPause?.stopLoad()
+        videoElRef.current?.pause()
+        break
+      }
+
+      case 'playback_resumed': {
+        usePlayerStore.getState().setStatus('playing')
+        // Reconnect hls.js at the live edge and resume playback.
+        // Simple startLoad(-1) is sufficient here: the MediaSource timeline is
+        // continuous (no detach/attach happened during pause), so hls.js can
+        // append new segments right after the paused position.
+        const hlsResume = hlsRef.current as { startLoad(pos?: number): void } | null
+        hlsResume?.startLoad(-1)
+        videoElRef.current?.play().catch(() => {})
+        break
+      }
+
+      case 'volume_changed': {
+        const level = msg.level as number
+        usePlayerStore.getState().setVolume(level)
+        // Apply locally to the video element for instant feedback.
+        if (videoElRef.current) {
+          videoElRef.current.volume = level / 100
+        }
+        break
+      }
+
+      case 'ytdlp_complete':
+        useUiStore.getState().setYtdlpResult({
+          status: msg.status as 'success' | 'error',
+          message: msg.message as string | undefined,
+          title: msg.title as string | undefined,
+          artist: msg.artist as string | undefined,
+        })
+        break
+    }
+  }
+
+  ws.onclose = () => {
+    useUiStore.getState().setWsConnected(false)
+    reconnectTimer = setTimeout(() => {
+      backoff = Math.min(backoff * 2, 30000)
+      connect()
+    }, backoff)
+  }
+
+  ws.onerror = () => {
+    ws?.close()
+  }
+}
+
+export function startWebSocket() {
+  connect()
+}

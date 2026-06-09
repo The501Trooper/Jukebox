@@ -1,0 +1,17 @@
+# Dockerfile.phase1 — Throw-away test image for Phase 1
+#
+# Installs Liquidsoap 2.x + FFmpeg on Debian Bookworm.
+# NOT the production Dockerfile (that comes in Phase 10).
+# Use with docker-compose.phase1.yml only.
+#
+# Debian Bookworm ships Liquidsoap 2.1.x and FFmpeg 5.x — good enough for PoC.
+
+FROM debian:bookworm-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    liquidsoap \
+    ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create the HLS output directory at container start
+ENTRYPOINT ["sh", "-c", "mkdir -p /tmp/hls && exec liquidsoap /etc/liquidsoap/jukebox.liq"]

@@ -1,0 +1,24 @@
+/* Base: TabBar hidden on desktop */
+.app-tabbar {
+  display: none;
+  border-bottom: 0.5px solid var(--border-tertiary);
+  background: var(--bg-primary);
+}
+
+@media (max-width: 767px) {
+  .app-tabbar {
+    display: flex;
+  }
+
+  .app-main {
+    grid-template-columns: 1fr !important;
+  }
+
+  .panel-library-mobile-hidden {
+    display: none !important;
+  }
+
+  .panel-queue-mobile-hidden {
+    display: none !important;
+  }
+}

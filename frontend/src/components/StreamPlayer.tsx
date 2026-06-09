@@ -1,0 +1,269 @@
+import { useEffect, useRef } from 'react'
+import Hls from 'hls.js'
+import { useUiStore } from '../store/uiStore'
+import { videoElRef, hlsRef, usePlayerStore } from '../store/playerStore'
+
+/**
+ * Hidden, persistent HLS stream player.
+ *
+ * Must never unmount — hls.js buffers the stream continuously so there is
+ * no gap when the user switches tabs or navigates within the SPA.
+ *
+ * audioEnabled controls whether this instance produces sound:
+ *   false (/): Jukebox control UI — video stays permanently muted; the stream
+ *              is still buffered so navigating to /player is gap-free.
+ *   true (/player): Player UI — unmutes after the first user gesture (browsers
+ *              block autoplay with sound until the user has interacted).
+ */
+export default function StreamPlayer({
+  coverFull = false,
+  audioEnabled = false,
+}: {
+  coverFull?: boolean
+  audioEnabled?: boolean
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const setAudioLocked = useUiStore((s) => s.setAudioLocked)
+
+  // Keep a ref in sync with the prop so closures always see the current value.
+  const audioEnabledRef = useRef(audioEnabled)
+  audioEnabledRef.current = audioEnabled
+
+  // Set to true while a deliberate track-change reset is in flight so the
+  // NETWORK_ERROR handler does not race against it with its own reconnect.
+  const resettingRef = useRef(false)
+
+  // --- HLS setup (runs once on mount) ---
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+
+    videoElRef.current = video
+
+    if (Hls.isSupported()) {
+      const hls = new Hls({
+        enableWorker: true,
+        // Low-latency tuning: sync to 1 segment behind live edge, allow up to
+        // 3 segments of drift before resyncing.
+        liveSyncDurationCount: 1,
+        liveMaxLatencyDurationCount: 3,
+        // Keep only 6 s of forward buffer.
+        maxBufferLength: 6,
+        maxMaxBufferLength: 12,
+        // Faster segment-error recovery: give up on a 404'd segment after 2
+        // retries (1 s total) instead of the default 6 retries (6+ s). With a
+        // 0.5 s segment and 120-segment window (60 s), a single failed segment
+        // is always followed by a newer one that IS available — no need to burn
+        // 6 seconds retrying a segment that's been deleted.
+        fragLoadingMaxRetry: 2,
+        fragLoadingRetryDelay: 500,
+        // After recovering from a fatal error, immediately jump to the live edge
+        // rather than trying to resume from where the error occurred (which is
+        // probably already outside the sliding window).
+        liveDurationInfinity: true,
+      })
+      hlsRef.current = hls
+      hls.loadSource('/stream.m3u8')
+      hls.attachMedia(video)
+
+      // Always start playing muted to buffer the stream.
+      // The second useEffect will handle unmuting when navigating to /player.
+      video.muted = true
+      video.play().catch(() => {})
+
+      // No position-sync on manifest parsed: this is a live HLS stream and
+      // seeking to np.position would land in an old buffer window, causing
+      // ~20 s of stale audio before catching up to the live edge.
+
+      hls.on(Hls.Events.ERROR, (_evt, data) => {
+        if (!data.fatal) return
+        // A deliberate track-change reset is in progress — let it finish.
+        // Its Phase 2 reconnect will handle recovering the pipeline; firing
+        // a competing reconnect here would race and likely reconnect to the
+        // old track's manifest before FFmpeg has written new segments.
+        if (resettingRef.current) return
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          hls.recoverMediaError()
+          // recoverMediaError() resets the MediaSource, which pauses the video element.
+          // Re-call play() so playback resumes automatically after recovery.
+          setTimeout(() => { video.play().catch(() => {}) }, 100)
+        } else {
+          // NETWORK_ERROR (e.g. 404 while stream.m3u8 doesn't exist yet) or other
+          // fatal errors: full pipeline reset after a short delay. Uses the same
+          // detach → loadSource → attach pattern as the track-change handler below
+          // to guarantee a clean MediaSource and SourceBuffer state.
+          // Wait for canplay before calling play() — readyState may be 0 and an
+          // immediate play() silently fails (AbortError).
+          setTimeout(() => {
+            hls.stopLoad()
+            hls.detachMedia()
+            hls.loadSource('/stream.m3u8')
+            hls.attachMedia(video)
+            video.addEventListener('canplay', () => { video.play().catch(() => {}) }, { once: true })
+          }, 1000)
+        }
+      })
+
+      return () => {
+        hlsRef.current = null
+        videoElRef.current = null
+        hls.destroy()
+      }
+    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      // Safari native HLS - always play muted
+      video.src = '/stream.m3u8'
+      video.muted = true
+      video.play().catch(() => {})
+      return () => {
+        videoElRef.current = null
+      }
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // --- Reload HLS on every track change (skip, natural end, or external trigger) ---
+  //
+  // The HLS stream is continuous — when the backend switches tracks the live edge
+  // advances but hls.js may be buffering a stale position.  We need a FULL pipeline
+  // reset: detachMedia() destroys the old MediaSource (clearing stale buffered data
+  // from the previous track), attachMedia() creates a fresh one, then loadSource +
+  // startLoad(-1) reconnects at the live edge.
+  //
+  // Using loadSource() alone is NOT sufficient: it reuses the existing MediaSource,
+  // so segments from the new track get appended to a buffer that already holds data
+  // from the old track. When the codec profile or timestamp sequence differs (e.g.
+  // audio → video transition) hls.js enters a NETWORK_LOADING stall because it
+  // can't append the new segments to the incompatible buffer.
+  //
+  // This also handles the "page loaded while stream was idle" case: when prevId is
+  // null (first track ever seen) we still reload so that hls.js, which may have
+  // started in a 404-retry loop while the queue was empty, reconnects cleanly.
+  const nowPlayingId = usePlayerStore((s) => s.nowPlaying?.media_id ?? null)
+  const prevIdRef = useRef<number | null>(null)
+  useEffect(() => {
+    // Only fire on genuine track *changes* (prevId known + different from new id).
+    // Skip on initial mount (prevId === null): the HLS setup effect above already
+    // handles the case where a track is playing when the page loads, and the
+    // NETWORK_ERROR handler retries automatically when the stream is idle on load.
+    // Triggering the pipeline reset on first mount would interrupt the initial
+    // setup before its async operations complete, causing a permanent rs=0 stall.
+    if (nowPlayingId !== null && prevIdRef.current !== null && prevIdRef.current !== nowPlayingId) {
+      const hls = hlsRef.current as {
+        stopLoad(): void
+        detachMedia(): void
+        attachMedia(el: HTMLVideoElement): void
+        loadSource(src: string): void
+      } | null
+      const video = videoElRef.current
+      if (hls && video) {
+        // Two-phase pipeline reset on track change:
+        //
+        // Phase 1 (immediate): stop fetching segments so no more of the old
+        // track loads into the buffer.  We intentionally do NOT call
+        // detachMedia() here — that would fire a fatal hls.js NETWORK_ERROR
+        // which triggers the error handler 1000 ms later, causing a competing
+        // reconnect before FFmpeg has written any new-track segments.  By only
+        // calling stopLoad(), the video element freezes on the last decoded
+        // frame (acceptable — user pressed skip) without disturbing hls.js
+        // internal state in a way that triggers the error path.
+        resettingRef.current = true
+        hls.stopLoad()
+
+        // Phase 2 (delayed): full pipeline reset once FFmpeg has had enough
+        // time to start and write new segments.
+        //
+        // Timeline after a skip:
+        //   T+0:      WS now_playing_changed fires; FFmpeg B process is spawned
+        //   T+200ms:  FFmpeg B finishes startup (codec init, file open)
+        //   T+700ms:  FFmpeg B writes first 0.5 s segment + manifest
+        //   T+2500ms: we reconnect → 3+ B segments on disk → live edge is B
+        //
+        // If we reconnect too early (< ~700 ms) the manifest still belongs to
+        // the previous track, so hls.js fetches the old track's segments and
+        // the video stays on the wrong track.
+        //
+        // Order matters: loadSource BEFORE attachMedia — reversing it leaves
+        // hls.js's BufferController waiting for an event that only fires in the
+        // loadSource→attachMedia order, causing MANIFEST_PARSED without
+        // SourceBuffer creation → no segment requests (rs=0 stall).
+        setTimeout(() => {
+          resettingRef.current = false
+          if (!hlsRef.current || !videoElRef.current) return
+          hls.detachMedia()
+          hls.loadSource('/stream.m3u8')
+          hls.attachMedia(videoElRef.current)
+          videoElRef.current.addEventListener('canplay', () => {
+            videoElRef.current?.play().catch(() => {})
+          }, { once: true })
+        }, 2500)
+      }
+    }
+    prevIdRef.current = nowPlayingId
+  }, [nowPlayingId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // --- Reactive mute/unmute on SPA navigation (/ ↔ /player) ---
+  useEffect(() => {
+    // Always keep the ref in sync with the prop
+    audioEnabledRef.current = audioEnabled
+
+    const video = videoRef.current
+    if (!video) return
+
+    if (!audioEnabled) {
+      // Navigated to Jukebox UI: silence immediately.
+      video.muted = true
+      return
+    }
+
+    if (!video.muted) return  // already playing with audio
+
+    // Navigated to Player UI: DON'T unmute automatically (browser blocks it without
+    // user interaction on THIS tab). Just show the message and wait for a click.
+    setAudioLocked(true)
+    function navUnlock() {
+      document.removeEventListener('click', navUnlock, true)
+      document.removeEventListener('keydown', navUnlock, true)
+      document.removeEventListener('touchstart', navUnlock, true)
+      if (!video || !audioEnabledRef.current) return
+      video.muted = false
+      // Must call play() from within the user-gesture handler to activate the
+      // browser's audio output context. If the stream hasn't buffered yet
+      // (readyState=0), play() rejects with NotSupportedError — don't re-mute,
+      // just wait for canplay and try again. AbortError means another play()
+      // is already pending, which is also fine.
+      video.play().catch(err => {
+        if (err.name === 'AbortError') return
+        // Stream not ready yet — keep unmuted and retry when data arrives
+        const retry = () => { video!.play().catch(() => {}) }
+        video!.addEventListener('canplay', retry, { once: true })
+      })
+      setAudioLocked(false)
+    }
+    document.addEventListener('click', navUnlock, true)
+    document.addEventListener('keydown', navUnlock, true)
+    document.addEventListener('touchstart', navUnlock, true)
+  }, [audioEnabled]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const videoStyle: React.CSSProperties = coverFull
+    ? {
+        position: 'fixed',
+        inset: 0,
+        width: '100%',
+        height: '100%',
+        background: '#000',
+        objectFit: 'contain',
+        zIndex: 0,
+      }
+    : { position: 'absolute', width: 0, height: 0, opacity: 0, pointerEvents: 'none' }
+
+  return (
+    <video
+      ref={videoRef}
+      autoPlay
+      muted    // starts muted; unmuted programmatically after user gesture on /player
+      playsInline
+      style={videoStyle}
+      aria-hidden={coverFull ? undefined : 'true'}
+      data-testid="stream-player"
+    />
+  )
+}

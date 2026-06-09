@@ -1,0 +1,253 @@
+"""
+FFmpegPlayer — replaces Liquidsoap as the streaming backend.
+
+Each track is encoded by a separate FFmpeg subprocess. HLS segment numbers
+keep incrementing across track restarts (via -start_number) so hls.js sees
+a continuous stream despite the per-track subprocess boundary.
+"""
+import asyncio
+import logging
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional
+
+from app.config import settings
+
+logger = logging.getLogger(__name__)
+
+# Ensure HLS output directory exists on import
+Path(settings.hls_dir).mkdir(parents=True, exist_ok=True)
+
+
+@dataclass
+class TrackInfo:
+    queue_item_id: int
+    media_id: int
+    duration: float
+    started_at: float  # monotonic clock
+
+
+class FFmpegPlayer:
+    def __init__(self) -> None:
+        self._process: Optional[asyncio.subprocess.Process] = None
+        self._skip_event: asyncio.Event = asyncio.Event()
+        self._segment_counter: int = 0
+        self._current: Optional[TrackInfo] = None
+        self._paused: bool = False
+        self._paused_at: Optional[float] = None
+        self._cumulative_paused_duration: float = 0.0
+
+    @property
+    def now_playing(self) -> Optional[TrackInfo]:
+        return self._current
+
+    @property
+    def paused(self) -> bool:
+        return self._paused
+
+    @paused.setter
+    def paused(self, value: bool) -> None:
+        if value == self._paused:
+            return  # No state change
+
+        if value:
+            # Transitioning to paused: record when pause started
+            self._paused_at = time.monotonic()
+        else:
+            # Transitioning to resumed: add paused duration to cumulative
+            if self._paused_at is not None:
+                self._cumulative_paused_duration += time.monotonic() - self._paused_at
+                self._paused_at = None
+
+        self._paused = value
+
+    def get_position(self) -> Optional[float]:
+        """Estimate playback position from elapsed wall-clock time, accounting for pause duration."""
+        if self._current is None:
+            return None
+
+        elapsed = time.monotonic() - self._current.started_at
+
+        # Account for cumulative paused time (time we've already paused for)
+        adjusted_elapsed = elapsed - self._cumulative_paused_duration
+
+        # If currently paused, don't advance beyond current pause start
+        if self._paused and self._paused_at is not None:
+            adjusted_elapsed -= (time.monotonic() - self._paused_at)
+
+        return min(adjusted_elapsed, self._current.duration)
+
+    async def skip(self) -> None:
+        """Signal the current track to stop immediately."""
+        self._skip_event.set()
+        if self._process is not None and self._process.returncode is None:
+            try:
+                self._process.terminate()
+            except ProcessLookupError:
+                pass
+
+    async def run_track(
+        self,
+        queue_item_id: int,
+        media_id: int,
+        file_path: str,
+        media_type: str,          # "AUDIO" or "VIDEO"
+        cover_art_path: Optional[str],
+        duration: float,
+    ) -> bool:
+        """
+        Encode one track to HLS via FFmpeg.
+        Returns True if the track completed naturally, False if skipped.
+        """
+        self._skip_event.clear()
+        self._paused = False
+        self._paused_at = None
+        self._cumulative_paused_duration = 0.0
+        self._current = TrackInfo(
+            queue_item_id=queue_item_id,
+            media_id=media_id,
+            duration=duration,
+            started_at=time.monotonic(),
+        )
+
+        cmd = self._build_cmd(file_path, media_type, cover_art_path)
+        logger.info("FFmpeg start  media_id=%d  %s", media_id, file_path)
+        logger.debug("FFmpeg command: %s", " ".join(cmd))
+
+        try:
+            self._process = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.STDOUT,
+            )
+        except Exception as exc:
+            logger.error("Failed to start FFmpeg: %s", exc)
+            self._current = None
+            return False
+
+        proc_task = asyncio.create_task(self._process.wait())
+        skip_task = asyncio.create_task(self._skip_event.wait())
+        done, pending = await asyncio.wait(
+            {proc_task, skip_task},
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        for t in pending:
+            t.cancel()
+
+        skipped = self._skip_event.is_set()
+
+        # Read FFmpeg stdout/stderr
+        if self._process and self._process.returncode != 0:
+            try:
+                output_data = await asyncio.wait_for(self._process.stdout.read() if self._process.stdout else b"", timeout=1.0)
+                if output_data:
+                    output_str = output_data.decode(errors='replace')
+                    # Log last 1500 chars of FFmpeg output for debugging
+                    logger.error("FFmpeg output (last 1500 chars):\n%s", output_str[-1500:])
+            except Exception as exc:
+                logger.debug("Failed to read FFmpeg output: %s", exc)
+
+        if skipped and self._process.returncode is None:
+            try:
+                self._process.terminate()
+                await asyncio.wait_for(self._process.wait(), timeout=5.0)
+            except (ProcessLookupError, asyncio.TimeoutError):
+                try:
+                    self._process.kill()
+                except ProcessLookupError:
+                    pass
+
+        logger.info(
+            "FFmpeg done   media_id=%d  exit=%s  skipped=%s",
+            media_id, self._process.returncode, skipped,
+        )
+
+        self._process = None
+        self._current = None
+        self._update_segment_counter()
+        return not skipped
+
+    def _update_segment_counter(self) -> None:
+        """Advance the segment counter past any .ts files already on disk."""
+        hls_dir = Path(settings.hls_dir)
+        ts_files = list(hls_dir.glob("stream?????.ts"))
+        if ts_files:
+            max_num = max(int(f.stem[len("stream"):]) for f in ts_files)
+            self._segment_counter = max_num + 1
+
+    def _build_cmd(
+        self,
+        file_path: str,
+        media_type: str,
+        cover_art_path: Optional[str],
+    ) -> list[str]:
+        hls_dir = settings.hls_dir
+        segment_filename = f"{hls_dir}/stream%05d.ts"
+        playlist = f"{hls_dir}/stream.m3u8"
+        vf = (
+            "scale=1280:720:force_original_aspect_ratio=decrease,"
+            "pad=1280:720:(ow-iw)/2:(oh-ih)/2"
+        )
+        common_hls = [
+            "-f", "hls",
+            "-hls_time", "0.5",        # 0.5 s segments → ~1–3 s latency
+            "-hls_list_size", "120",   # keep 60 s of segments in the playlist (120 × 0.5 s)
+            # 120 segments (60 s window) gives hls.js enough time to fetch segments
+            # even after retrying a 404 several times (hls.js default: 6 retries × 1 s
+            # each = 6 s). A 10 s window (20 segments) was too short — by the time
+            # hls.js finished retrying a segment, it was already gone from the window.
+            "-hls_flags", "delete_segments",
+            "-hls_segment_filename", segment_filename,
+            "-start_number", str(self._segment_counter),
+            playlist,
+        ]
+
+        # Force a keyframe every 13 video frames (= 0.52 s at 25 fps) so HLS can
+        # actually split at the requested 0.5 s boundary.  Without this, libx264
+        # uses its default GOP (~250 frames = 10 s) and segments end up 10 s long.
+        gop_flags = ["-g", "13", "-keyint_min", "13", "-sc_threshold", "0"]
+
+        if media_type == "VIDEO":
+            return [
+                "ffmpeg", "-y",
+                "-re", "-i", file_path,
+                "-c:v", "libx264", "-preset", "fast", "-crf", "23",
+                "-r", "25",                          # force CFR output — VFR sources drift without this
+                "-c:a", "aac", "-b:a", "128k",
+                "-af", "aresample=async=1000",        # resync audio to video timestamps
+                "-avoid_negative_ts", "make_zero",   # B-frame timestamps can break TS muxing
+                "-vf", vf,
+                *gop_flags,
+                *common_hls,
+            ]
+        elif cover_art_path:
+            return [
+                "ffmpeg", "-y",
+                "-loop", "1", "-i", cover_art_path,
+                "-re", "-i", file_path,
+                "-c:v", "libx264", "-preset", "fast", "-tune", "stillimage", "-crf", "28",
+                "-c:a", "aac", "-b:a", "128k",
+                "-shortest",
+                "-vf", vf,
+                *gop_flags,
+                *common_hls,
+            ]
+        else:
+            # No cover art — dark solid-colour background
+            color_filter = "color=c=0x1a1a2e:s=1280x720:r=25"
+            return [
+                "ffmpeg", "-y",
+                "-f", "lavfi", "-i", color_filter,
+                "-re", "-i", file_path,
+                "-c:v", "libx264", "-preset", "fast", "-crf", "28",
+                "-c:a", "aac", "-b:a", "128k",
+                "-shortest",
+                "-vf", vf,
+                *gop_flags,
+                *common_hls,
+            ]
+
+
+# Singleton used across the app lifetime
+ffmpeg_player = FFmpegPlayer()

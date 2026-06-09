@@ -1,0 +1,169 @@
+"""
+Tests for queue CRUD endpoints and queue manager logic.
+FFmpeg is not started in tests — all items remain PENDING after enqueue.
+"""
+import pytest
+
+from tests.conftest import seed_library
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+async def _add_media(db_session):
+    """Seed library and return (media_id_audio, media_id_video)."""
+    data = await seed_library(db_session)
+    audio_id = data["audio"][0].id
+    video_id = data["video"][0].id
+    return audio_id, video_id
+
+
+# ---------------------------------------------------------------------------
+# GET /api/queue
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_get_queue_empty(client):
+    r = await client.get("/api/queue")
+    assert r.status_code == 200
+    assert r.json() == []
+
+
+@pytest.mark.asyncio
+async def test_get_queue_returns_pending_and_playing(admin_client, db_session):
+    audio_id, _ = await _add_media(db_session)
+    await admin_client.post("/api/queue", json={"media_id": audio_id})
+
+    r = await admin_client.get("/api/queue")
+    assert r.status_code == 200
+    items = r.json()
+    assert len(items) == 1
+    assert items[0]["media_id"] == audio_id
+
+
+# ---------------------------------------------------------------------------
+# POST /api/queue
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_enqueue_audio(admin_client, db_session):
+    audio_id, _ = await _add_media(db_session)
+    r = await admin_client.post("/api/queue", json={"media_id": audio_id})
+    assert r.status_code == 201
+    body = r.json()
+    assert body["media_id"] == audio_id
+    assert body["sort_order"] == 1.0
+
+
+@pytest.mark.asyncio
+async def test_enqueue_two_items_sort_order(admin_client, db_session):
+    audio_id, video_id = await _add_media(db_session)
+    r1 = await admin_client.post("/api/queue", json={"media_id": audio_id})
+    r2 = await admin_client.post("/api/queue", json={"media_id": video_id})
+    assert r1.json()["sort_order"] < r2.json()["sort_order"]
+    assert r2.json()["sort_order"] == 2.0
+
+
+@pytest.mark.asyncio
+async def test_enqueue_nonexistent_media(admin_client):
+    r = await admin_client.post("/api/queue", json={"media_id": 9999})
+    assert r.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_enqueued_item_is_pending(admin_client, db_session):
+    """Enqueued items are PENDING until the playback loop promotes them."""
+    audio_id, _ = await _add_media(db_session)
+    r = await admin_client.post("/api/queue", json={"media_id": audio_id})
+    assert r.json()["status"] == "pending"
+
+
+# ---------------------------------------------------------------------------
+# PATCH /api/queue/{id}
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_reorder_item(admin_client, db_session):
+    audio_id, video_id = await _add_media(db_session)
+    r1 = await admin_client.post("/api/queue", json={"media_id": audio_id})
+    r2 = await admin_client.post("/api/queue", json={"media_id": video_id})
+
+    item2_id = r2.json()["id"]
+    r = await admin_client.patch(f"/api/queue/{item2_id}", json={"sort_order": 0.5})
+    assert r.status_code == 200
+    assert r.json()["sort_order"] == 0.5
+
+    # Verify order via GET
+    queue_r = await admin_client.get("/api/queue")
+    ids = [i["id"] for i in queue_r.json()]
+    assert ids[0] == item2_id  # moved to front
+
+
+@pytest.mark.asyncio
+async def test_reorder_nonexistent(admin_client):
+    r = await admin_client.patch("/api/queue/9999", json={"sort_order": 1.0})
+    assert r.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# DELETE /api/queue/{id}
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_delete_item(admin_client, db_session):
+    audio_id, _ = await _add_media(db_session)
+    r = await admin_client.post("/api/queue", json={"media_id": audio_id})
+    item_id = r.json()["id"]
+
+    del_r = await admin_client.delete(f"/api/queue/{item_id}")
+    assert del_r.status_code == 204
+
+    queue_r = await admin_client.get("/api/queue")
+    assert queue_r.json() == []
+
+
+@pytest.mark.asyncio
+async def test_delete_nonexistent(admin_client):
+    r = await admin_client.delete("/api/queue/9999")
+    assert r.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# DELETE /api/queue (bulk clear)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_clear_queue_removes_pending_items(admin_client, db_session):
+    audio_id, video_id = await _add_media(db_session)
+    await admin_client.post("/api/queue", json={"media_id": audio_id})
+    await admin_client.post("/api/queue", json={"media_id": video_id})
+
+    r = await admin_client.delete("/api/queue")
+    assert r.status_code == 204
+
+    queue_r = await admin_client.get("/api/queue")
+    assert queue_r.json() == []
+
+
+# ---------------------------------------------------------------------------
+# Queue manager: renormalization
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_renormalization_on_reorder(admin_client, db_session):
+    """Many reorders that bring sort_orders very close should trigger renorm."""
+    audio_id, video_id = await _add_media(db_session)
+
+    r1 = await admin_client.post("/api/queue", json={"media_id": audio_id})
+    r2 = await admin_client.post("/api/queue", json={"media_id": video_id})
+
+    item2_id = r2.json()["id"]
+    # Set sort_order extremely close to item1 to force renorm
+    r = await admin_client.patch(f"/api/queue/{item2_id}", json={"sort_order": 1.0000000001})
+    assert r.status_code == 200
+
+    # After renorm, sort_orders should be whole numbers again
+    queue_r = await admin_client.get("/api/queue")
+    orders = [i["sort_order"] for i in queue_r.json()]
+    assert all(abs(o - round(o)) < 0.001 for o in orders), f"Expected whole numbers, got {orders}"

@@ -1,0 +1,278 @@
+import asyncio
+from contextlib import asynccontextmanager
+import logging
+import os
+from pathlib import Path
+
+from fastapi import FastAPI, WebSocket
+from sqlalchemy import select
+from starlette.websockets import WebSocketDisconnect
+
+from app.api.admin import router as admin_router
+from app.api.auth import router as auth_router
+from app.api.history import router as history_router
+from app.api.library import router as library_router
+from app.api.playback import router as playback_router
+from app.api.queue import router as queue_router
+from app.auth.core import get_or_create_secret_key, hash_pin
+from app.db.models import Album, Artist, Media, MediaRoot, PlayHistory, QueueItem, QueueStatus, User, UserRole
+from app.db.session import AsyncSessionLocal
+from app.services import queue_manager, scanner as scanner_service
+from app.services.ffmpeg_player import ffmpeg_player
+from app.ws.state import manager as ws_manager
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+logger = logging.getLogger(__name__)
+
+
+async def _playback_loop() -> None:
+    """Drive FFmpeg for each queued track in order."""
+    while True:
+        # Fetch next pending item (with media + album for cover art)
+        async with AsyncSessionLocal() as session:
+            row = (await session.execute(
+                select(QueueItem, Media, Album, Artist)
+                .join(Media, QueueItem.media_id == Media.id)
+                .outerjoin(Album, Media.album_id == Album.id)
+                .outerjoin(Artist, Media.artist_id == Artist.id)
+                .where(QueueItem.status == QueueStatus.PENDING)
+                .order_by(QueueItem.sort_order)
+                .limit(1)
+            )).one_or_none()
+
+        if row is None:
+            queue_manager._queue_event.clear()
+            try:
+                await asyncio.wait_for(queue_manager._queue_event.wait(), timeout=1.0)
+            except asyncio.TimeoutError:
+                pass
+            continue
+
+        queue_item, media, album, artist = row
+        # Build full path to cover art (if present)
+        cover_art_path = None
+        if album and album.cover_art_path:
+            from app.config import settings
+            cover_art_path = str(Path(settings.covers_dir) / album.cover_art_path)
+
+        # Mark PLAYING
+        async with AsyncSessionLocal() as session:
+            item = await session.get(QueueItem, queue_item.id)
+            if item is None:
+                continue  # deleted while we were querying
+            item.status = QueueStatus.PLAYING
+            await session.commit()
+
+        await ws_manager.broadcast({
+            "event": "now_playing_changed",
+            "media": {
+                "id": media.id,
+                "title": media.title,
+                "artist_name": artist.name if artist else None,
+                "type": media.type.value.lower(),
+                "duration_seconds": media.duration_seconds,
+                "cover_url": f"/api/library/media/{media.id}/cover",
+            },
+        })
+        await ws_manager.broadcast({"event": "queue_updated"})
+
+        # Run FFmpeg (blocks until track ends or is skipped)
+        completed = await ffmpeg_player.run_track(
+            queue_item_id=queue_item.id,
+            media_id=media.id,
+            file_path=media.file_path,
+            media_type=media.type.value,
+            cover_art_path=cover_art_path,
+            duration=media.duration_seconds or 0.0,
+        )
+
+        play_duration = ffmpeg_player.get_position()
+
+        # Fire-and-forget: mark PLAYED + record history without blocking next track start.
+        async def _finish_track(
+            _item_id: int,
+            _media_id: int,
+            _user_id,
+            _completed: bool,
+            _play_duration,
+        ) -> None:
+            async with AsyncSessionLocal() as s:
+                it = await s.get(QueueItem, _item_id)
+                if it is not None:
+                    it.status = QueueStatus.PLAYED
+                s.add(PlayHistory(
+                    media_id=_media_id,
+                    user_id=_user_id,
+                    completed=_completed,
+                    play_duration_seconds=round(_play_duration, 1) if _play_duration else None,
+                ))
+                await s.commit()
+
+        # Kiosk plays go to global stats only (user_id=None in history)
+        history_user_id = queue_item.enqueued_by_user_id
+        if history_user_id is not None and history_user_id == _kiosk_user_id:
+            history_user_id = None
+
+        asyncio.create_task(_finish_track(
+            queue_item.id, media.id, history_user_id,
+            completed, play_duration,
+        ))
+
+        # Check whether the queue has a next item — broadcast goes out in the background.
+        async def _post_track_broadcast() -> None:
+            async with AsyncSessionLocal() as s:
+                nxt = (await s.execute(
+                    select(QueueItem)
+                    .where(QueueItem.status == QueueStatus.PENDING)
+                    .limit(1)
+                )).scalar_one_or_none()
+            if nxt is None:
+                await ws_manager.broadcast({"event": "now_playing_changed", "media": None})
+            await ws_manager.broadcast({"event": "queue_updated"})
+
+        asyncio.create_task(_post_track_broadcast())
+
+
+async def _playback_tick_loop() -> None:
+    """Broadcast playback_tick to all WebSocket clients every second."""
+    while True:
+        if ws_manager.has_clients:
+            track = ffmpeg_player.now_playing
+            if track is not None:
+                position = ffmpeg_player.get_position() or 0.0
+                await ws_manager.broadcast({
+                    "event": "playback_tick",
+                    "media_id": track.media_id,
+                    "position": round(position, 1),
+                    "duration": track.duration,
+                })
+        await asyncio.sleep(1)
+
+
+_kiosk_user_id: int | None = None
+
+
+async def _bootstrap_kiosk() -> None:
+    """Ensure the built-in kiosk account exists (username=kiosk, pin=0000, role=Advanced)."""
+    global _kiosk_user_id
+    async with AsyncSessionLocal() as session:
+        user = (await session.execute(
+            select(User).where(User.username == "kiosk")
+        )).scalar_one_or_none()
+
+        if user is None:
+            user = User(
+                username="kiosk",
+                first_name="Jukebox",
+                pin_hash=hash_pin("0000"),
+                role=UserRole.advanced,
+                is_active=True,
+            )
+            session.add(user)
+            await session.commit()
+            await session.refresh(user)
+            logger.info("Kiosk user created")
+        else:
+            # Ensure first_name and role are always correct
+            user.first_name = "Jukebox"
+            user.role = UserRole.advanced
+            user.is_active = True
+            await session.commit()
+
+        _kiosk_user_id = user.id
+
+
+async def _bootstrap_admin() -> None:
+    """Create or update the admin user from env vars JUKEBOX_ADMIN_USERNAME/PIN."""
+    from app.config import settings
+    from sqlalchemy import select
+
+    if not settings.admin_username or not settings.admin_pin:
+        return
+
+    async with AsyncSessionLocal() as session:
+        user = (await session.execute(
+            select(User).where(User.username == settings.admin_username)
+        )).scalar_one_or_none()
+
+        if user is None:
+            session.add(User(
+                username=settings.admin_username,
+                pin_hash=hash_pin(settings.admin_pin),
+                role=UserRole.admin,
+            ))
+            logger.info("Admin user '%s' created", settings.admin_username)
+        else:
+            user.pin_hash = hash_pin(settings.admin_pin)
+            user.role = UserRole.admin
+            user.is_active = True
+            logger.info("Admin user '%s' updated", settings.admin_username)
+
+        await session.commit()
+
+
+async def _auto_configure_media() -> None:
+    """Register MEDIA_PATHS env var entries as media roots and trigger an initial scan."""
+    raw = os.environ.get("MEDIA_PATHS", "").strip()
+    if not raw:
+        return
+    paths = [p.strip() for p in raw.split(",") if p.strip()]
+    async with AsyncSessionLocal() as session:
+        for path in paths:
+            existing = (await session.execute(
+                select(MediaRoot).where(MediaRoot.path == path)
+            )).scalar_one_or_none()
+            if not existing:
+                label = path.rstrip("/").split("/")[-1]
+                session.add(MediaRoot(path=path, label=label, enabled=True))
+        await session.commit()
+    logger.info("Auto-configured media paths: %s", paths)
+    try:
+        await scanner_service.scan_all()
+        logger.info("Initial library scan complete.")
+    except Exception as exc:
+        logger.warning("Initial library scan failed: %s", exc)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info("Jukebox backend starting up")
+    await get_or_create_secret_key()
+    await _bootstrap_kiosk()
+    await _bootstrap_admin()
+    asyncio.create_task(_auto_configure_media())
+    playback = asyncio.create_task(_playback_loop())
+    ticker = asyncio.create_task(_playback_tick_loop())
+    yield
+    logger.info("Jukebox backend shutting down")
+    playback.cancel()
+    ticker.cancel()
+    await ffmpeg_player.skip()
+
+
+app = FastAPI(title="Jukebox", lifespan=lifespan)
+
+app.include_router(auth_router)
+app.include_router(history_router)
+app.include_router(playback_router)
+app.include_router(admin_router)
+app.include_router(library_router)
+app.include_router(queue_router)
+
+
+@app.get("/api/health")
+async def health():
+    return {"status": "ok"}
+
+
+@app.websocket("/ws/state")
+async def ws_state(websocket: WebSocket):
+    """Real-time state feed. Server pushes JSON; clients do not send messages."""
+    await ws_manager.connect(websocket)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        ws_manager.disconnect(websocket)
+    except Exception:
+        ws_manager.disconnect(websocket)

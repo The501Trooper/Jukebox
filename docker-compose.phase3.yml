@@ -1,0 +1,42 @@
+# docker-compose.phase3.yml -- Phase 3 test stack (browser playback PoC)
+#
+# NOT the production compose file. Use only for Phase 3 verification.
+# Run: docker compose -f docker-compose.phase3.yml up --build
+#
+# Stream URL:  http://localhost:8080/stream.m3u8
+# Player URL:  http://localhost:8080/
+# Telnet:      telnet localhost 1234
+#
+# Test files expected in:
+#   ./test-media/audio/  -- audio files (MP3, FLAC, etc.)
+#   ./test-media/video/  -- video files (MP4, MKV, etc.)
+
+services:
+  liquidsoap:
+    build:
+      context: .
+      dockerfile: Dockerfile.phase1          # same image -- Liquidsoap + FFmpeg is sufficient
+    volumes:
+      - ./liquidsoap:/etc/liquidsoap:ro      # jukebox.liq config
+      - ./test-media/audio:/media/music:ro   # audio test files
+      - ./test-media/video:/media/video:ro   # video test files
+      - hls-segments:/tmp/hls                # shared HLS output (jukebox.liq writes here)
+    ports:
+      - "1234:1234"                          # Liquidsoap telnet control
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:alpine
+    volumes:
+      - hls-segments:/var/www/hls:ro         # HLS segments (read-only for nginx)
+      - ./static:/var/www/html:ro            # static HTML page
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "8080:80"                            # player at http://localhost:8080/
+    depends_on:
+      - liquidsoap
+    restart: unless-stopped
+
+volumes:
+  hls-segments:
+    # Named volume shared between liquidsoap (writes) and nginx (reads).

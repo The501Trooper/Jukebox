@@ -1,0 +1,914 @@
+import { useEffect, useState, useCallback } from 'react'
+import { IconX, IconTrash, IconCheck } from '@tabler/icons-react'
+import { useUiStore } from '../store/uiStore'
+import { useAuthStore } from '../store/authStore'
+import {
+  apiListUsers, apiCreateUser, apiUpdateUser, apiDeleteUser,
+  type ManagedUser,
+} from '../api/auth'
+import {
+  apiGetConfig, apiUpdateConfig,
+  apiListMediaRoots, apiAddMediaRoot, apiDeleteMediaRoot, apiTriggerScan, apiScanStatus,
+  apiTriggerEnrich, apiEnrichStatus,
+  type ScanStatus, type EnrichStatus,
+} from '../api/admin'
+
+type Theme = 'light' | 'dark' | 'auto'
+type Tab = 'appearance' | 'users' | 'app' | 'library'
+
+const THEME_OPTIONS: { value: Theme; label: string }[] = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+]
+
+const ROLE_OPTIONS = ['admin', 'advanced', 'basic'] as const
+
+// ---------------------------------------------------------------------------
+// Appearance tab
+// ---------------------------------------------------------------------------
+function AppearanceTab() {
+  const { theme, setTheme } = useUiStore()
+  return (
+    <div style={s.section}>
+      <div style={s.sectionLabel}>Appearance</div>
+      <div style={s.row}>
+        <span style={s.fieldLabel}>Theme</span>
+        <div style={s.themeButtons}>
+          {THEME_OPTIONS.map(({ value, label }) => (
+            <button
+              key={value}
+              style={{ ...s.themeBtn, ...(theme === value ? s.themeBtnActive : {}) }}
+              onClick={() => setTheme(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Users tab
+// ---------------------------------------------------------------------------
+function UsersTab({ currentUserId }: { currentUserId: number }) {
+  const [users, setUsers] = useState<ManagedUser[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  // New user form
+  const [newUsername, setNewUsername] = useState('')
+  const [newPin, setNewPin] = useState('')
+  const [newRole, setNewRole] = useState<string>('basic')
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState('')
+
+  // Per-row inline PIN change state
+  const [pinEditing, setPinEditing] = useState<Record<number, string>>({})
+  const [pinSaving, setPinSaving] = useState<Record<number, boolean>>({})
+
+  // Per-row delete confirm
+  const [deleteConfirm, setDeleteConfirm] = useState<Record<number, boolean>>({})
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      setUsers(await apiListUsers())
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load users')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { load() }, [load])
+
+  async function handleRoleChange(user: ManagedUser, role: string) {
+    try {
+      await apiUpdateUser(user.id, { role })
+      setUsers(u => u.map(x => x.id === user.id ? { ...x, role } : x))
+    } catch { /* silent — role reverts visually */ }
+  }
+
+  async function handleToggleActive(user: ManagedUser) {
+    try {
+      await apiUpdateUser(user.id, { is_active: !user.is_active })
+      setUsers(u => u.map(x => x.id === user.id ? { ...x, is_active: !x.is_active } : x))
+    } catch { /* silent */ }
+  }
+
+  async function handlePinSave(user: ManagedUser) {
+    const pin = pinEditing[user.id] ?? ''
+    if (pin.length < 4) return
+    setPinSaving(p => ({ ...p, [user.id]: true }))
+    try {
+      await apiUpdateUser(user.id, { pin })
+      setPinEditing(p => { const n = { ...p }; delete n[user.id]; return n })
+    } catch { /* silent */ } finally {
+      setPinSaving(p => ({ ...p, [user.id]: false }))
+    }
+  }
+
+  async function handleDelete(user: ManagedUser) {
+    if (!deleteConfirm[user.id]) {
+      setDeleteConfirm(d => ({ ...d, [user.id]: true }))
+      return
+    }
+    try {
+      await apiDeleteUser(user.id)
+      setUsers(u => u.filter(x => x.id !== user.id))
+    } catch { /* silent */ } finally {
+      setDeleteConfirm(d => { const n = { ...d }; delete n[user.id]; return n })
+    }
+  }
+
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault()
+    if (!newUsername.trim() || newPin.length < 4) return
+    setCreating(true)
+    setCreateError('')
+    try {
+      const user = await apiCreateUser(newUsername.trim(), newPin, newRole)
+      setUsers(u => [...u, user])
+      setNewUsername('')
+      setNewPin('')
+      setNewRole('basic')
+    } catch (e) {
+      setCreateError(e instanceof Error ? e.message : 'Failed to create user')
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  if (loading) return <div style={s.dimText}>Loading users…</div>
+  if (error) return <div style={s.errorText}>{error}</div>
+
+  return (
+    <div>
+      <div style={s.sectionLabel}>Users</div>
+
+      {/* User list */}
+      <div style={s.userList}>
+        {users.map(user => {
+          const isSelf = user.id === currentUserId
+          const pinVal = pinEditing[user.id]
+          const isEditing = pinVal !== undefined
+
+          return (
+            <div key={user.id} style={{ ...s.userRow, opacity: user.is_active ? 1 : 0.5 }}>
+              {/* Avatar */}
+              <div style={s.avatar}>{(user.first_name ?? user.username).charAt(0).toUpperCase()}</div>
+
+              {/* Name + badges */}
+              <div style={s.userInfo}>
+                <span style={s.userName}>{user.first_name ?? user.username}</span>
+                <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{user.username}</span>
+                {isSelf && <span style={s.badge}>You</span>}
+                {!user.is_active && <span style={{ ...s.badge, background: 'var(--bg-warning)', color: 'var(--text-warning)' }}>Inactive</span>}
+              </div>
+
+              {/* Role dropdown */}
+              <select
+                style={s.select}
+                value={user.role}
+                onChange={e => handleRoleChange(user, e.target.value)}
+              >
+                {ROLE_OPTIONS.map(r => (
+                  <option key={r} value={r}>{r.charAt(0).toUpperCase() + r.slice(1)}</option>
+                ))}
+              </select>
+
+              {/* PIN change */}
+              {isEditing ? (
+                <div style={s.pinRow}>
+                  <input
+                    style={{ ...s.input, width: 72 }}
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="New PIN"
+                    value={pinVal}
+                    onChange={e => setPinEditing(p => ({ ...p, [user.id]: e.target.value.replace(/\D/g, '') }))}
+                    autoFocus
+                  />
+                  <button
+                    style={s.iconBtn}
+                    onClick={() => handlePinSave(user)}
+                    disabled={pinSaving[user.id] || pinVal.length < 4}
+                    aria-label="Save PIN"
+                  >
+                    <IconCheck size={13} />
+                  </button>
+                  <button
+                    style={s.iconBtn}
+                    onClick={() => setPinEditing(p => { const n = { ...p }; delete n[user.id]; return n })}
+                    aria-label="Cancel"
+                  >
+                    <IconX size={13} />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  style={s.smallBtn}
+                  onClick={() => setPinEditing(p => ({ ...p, [user.id]: '' }))}
+                >
+                  PIN
+                </button>
+              )}
+
+              {/* Deactivate toggle */}
+              {!isSelf && (
+                <button
+                  style={s.smallBtn}
+                  onClick={() => handleToggleActive(user)}
+                >
+                  {user.is_active ? 'Deactivate' : 'Activate'}
+                </button>
+              )}
+
+              {/* Delete */}
+              {!isSelf && (
+                <button
+                  style={{
+                    ...s.smallBtn,
+                    color: deleteConfirm[user.id] ? 'var(--text-danger)' : undefined,
+                    borderColor: deleteConfirm[user.id] ? 'var(--text-danger)' : undefined,
+                  }}
+                  onClick={() => handleDelete(user)}
+                >
+                  {deleteConfirm[user.id] ? 'Confirm?' : <IconTrash size={13} />}
+                </button>
+              )}
+            </div>
+          )
+        })}
+      </div>
+
+      {/* Add user form */}
+      <div style={s.sectionLabel2}>Add user</div>
+      <form style={s.addForm} onSubmit={handleCreate}>
+        <input
+          style={{ ...s.input, flex: 1 }}
+          type="text"
+          placeholder="Username"
+          value={newUsername}
+          onChange={e => setNewUsername(e.target.value)}
+          disabled={creating}
+        />
+        <input
+          style={{ ...s.input, width: 80 }}
+          type="password"
+          inputMode="numeric"
+          maxLength={6}
+          placeholder="PIN"
+          value={newPin}
+          onChange={e => setNewPin(e.target.value.replace(/\D/g, ''))}
+          disabled={creating}
+        />
+        <select
+          style={{ ...s.select, height: 32 }}
+          value={newRole}
+          onChange={e => setNewRole(e.target.value)}
+          disabled={creating}
+        >
+          {ROLE_OPTIONS.map(r => (
+            <option key={r} value={r}>{r.charAt(0).toUpperCase() + r.slice(1)}</option>
+          ))}
+        </select>
+        <button
+          type="submit"
+          style={{
+            ...s.smallBtn,
+            background: 'var(--text-primary)',
+            color: 'var(--bg-primary)',
+            opacity: creating || !newUsername.trim() || newPin.length < 4 ? 0.4 : 1,
+          }}
+          disabled={creating || !newUsername.trim() || newPin.length < 4}
+        >
+          Add
+        </button>
+      </form>
+      {createError && <div style={{ ...s.errorText, marginTop: 6 }}>{createError}</div>}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// App tab
+// ---------------------------------------------------------------------------
+function AppTab() {
+  const [limit, setLimit] = useState<number | null>(null)
+  const [draft, setDraft] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [feedback, setFeedback] = useState('')
+
+  useEffect(() => {
+    apiGetConfig().then(cfg => {
+      setLimit(cfg.guest_queue_limit_per_hour)
+      setDraft(String(cfg.guest_queue_limit_per_hour))
+    }).catch(() => {})
+  }, [])
+
+  async function handleSave() {
+    const val = parseInt(draft, 10)
+    if (isNaN(val) || val < 1 || val > 20) return
+    setSaving(true)
+    setFeedback('')
+    try {
+      await apiUpdateConfig({ guest_queue_limit_per_hour: val })
+      setLimit(val)
+      setFeedback('Saved')
+      setTimeout(() => setFeedback(''), 2000)
+    } catch {
+      setFeedback('Failed to save')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div style={s.section}>
+      <div style={s.sectionLabel}>Guest Access</div>
+      <div style={s.row}>
+        <div>
+          <div style={s.fieldLabel}>Queue limit per hour</div>
+          <div style={s.fieldHint}>Max tracks a Guest (not signed in) can add per hour</div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <input
+            style={{ ...s.input, width: 56, textAlign: 'center' }}
+            type="number"
+            min={1}
+            max={20}
+            value={draft}
+            onChange={e => setDraft(e.target.value)}
+            disabled={limit === null || saving}
+          />
+          <button
+            style={{
+              ...s.smallBtn,
+              background: 'var(--text-primary)',
+              color: 'var(--bg-primary)',
+              opacity: saving ? 0.5 : 1,
+            }}
+            onClick={handleSave}
+            disabled={saving || limit === null}
+          >
+            Save
+          </button>
+          {feedback && (
+            <span style={{ fontSize: 11, color: feedback === 'Saved' ? 'var(--text-info)' : 'var(--text-danger)' }}>
+              {feedback}
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Library tab
+// ---------------------------------------------------------------------------
+
+function formatRelativeTime(iso: string | null): string {
+  if (!iso) return 'Never'
+  const diff = Date.now() - new Date(iso).getTime()
+  const mins = Math.floor(diff / 60000)
+  if (mins < 1) return 'Just now'
+  if (mins < 60) return `${mins}m ago`
+  const hrs = Math.floor(mins / 60)
+  if (hrs < 24) return `${hrs}h ago`
+  return `${Math.floor(hrs / 24)}d ago`
+}
+
+type RootRow = ScanStatus & { enabled: boolean }
+
+function LibraryTab() {
+  const [rows, setRows] = useState<RootRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [scanning, setScanning] = useState<Record<number | 'all', boolean>>({} as Record<number | 'all', boolean>)
+  const [deleteConfirm, setDeleteConfirm] = useState<Record<number, boolean>>({})
+  const [enriching, setEnriching] = useState(false)
+  const [enrichStatus, setEnrichStatus] = useState<EnrichStatus | null>(null)
+
+  // Add-root form
+  const [newPath, setNewPath] = useState('')
+  const [newLabel, setNewLabel] = useState('')
+  const [adding, setAdding] = useState(false)
+  const [addError, setAddError] = useState('')
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const [roots, statuses, es] = await Promise.all([
+        apiListMediaRoots(), apiScanStatus(), apiEnrichStatus().catch(() => null),
+      ])
+      const statusMap = Object.fromEntries(statuses.map(s => [s.root_id, s]))
+      setRows(roots.map(r => ({
+        root_id: r.id,
+        path: r.path,
+        label: r.label,
+        enabled: r.enabled,
+        last_scanned_at: statusMap[r.id]?.last_scanned_at ?? null,
+        audio_count: statusMap[r.id]?.audio_count ?? 0,
+        video_count: statusMap[r.id]?.video_count ?? 0,
+      })))
+      if (es) setEnrichStatus(es)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load library roots')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { load() }, [load])
+
+  async function handleEnrich() {
+    setEnriching(true)
+    try { await apiTriggerEnrich() } catch { /* silent */ }
+    // Refresh status after a delay to let enrichment begin
+    setTimeout(() => {
+      apiEnrichStatus().then(s => setEnrichStatus(s)).catch(() => {})
+      setEnriching(false)
+    }, 3000)
+  }
+
+  // Auto-fill label from path
+  function handlePathChange(val: string) {
+    setNewPath(val)
+    const segment = val.replace(/[/\\]+$/, '').split(/[/\\]/).pop() ?? ''
+    if (segment) setNewLabel(segment)
+  }
+
+  async function handleScan(rootId?: number) {
+    const key = rootId ?? 'all'
+    setScanning(s => ({ ...s, [key]: true }))
+    try {
+      await apiTriggerScan(rootId)
+    } catch { /* silent */ }
+    // Revert button after 3s, refresh status after 5s
+    setTimeout(() => setScanning(s => ({ ...s, [key]: false })), 3000)
+    setTimeout(() => load(), 5000)
+  }
+
+  async function handleDelete(rootId: number) {
+    if (!deleteConfirm[rootId]) {
+      setDeleteConfirm(d => ({ ...d, [rootId]: true }))
+      return
+    }
+    try {
+      await apiDeleteMediaRoot(rootId)
+      setRows(r => r.filter(x => x.root_id !== rootId))
+    } catch { /* silent */ } finally {
+      setDeleteConfirm(d => { const n = { ...d }; delete n[rootId]; return n })
+    }
+  }
+
+  async function handleAdd(e: React.FormEvent) {
+    e.preventDefault()
+    if (!newPath.trim()) return
+    setAdding(true)
+    setAddError('')
+    try {
+      await apiAddMediaRoot(newPath.trim(), newLabel.trim() || newPath.trim().split(/[/\\]/).pop() || newPath.trim())
+      setNewPath('')
+      setNewLabel('')
+      await load()
+    } catch (e) {
+      setAddError(e instanceof Error ? e.message : 'Failed to add root')
+    } finally {
+      setAdding(false)
+    }
+  }
+
+  if (loading) return <div style={s.dimText}>Loading…</div>
+  if (error) return <div style={s.errorText}>{error}</div>
+
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+        <div style={s.sectionLabel}>Library Roots</div>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <button
+            style={{ ...s.smallBtn, ...(scanning['all'] ? { opacity: 0.6 } : {}) }}
+            onClick={() => handleScan()}
+            disabled={!!scanning['all']}
+          >
+            {scanning['all'] ? 'Scanning…' : 'Scan All'}
+          </button>
+          <button
+            style={{ ...s.smallBtn, ...(enriching ? { opacity: 0.6 } : {}) }}
+            onClick={handleEnrich}
+            disabled={enriching}
+            title="Fetch missing cover art from MusicBrainz"
+          >
+            {enriching ? 'Enriching…' : 'Enrich Art'}
+          </button>
+        </div>
+      </div>
+
+      {rows.length === 0 ? (
+        <div style={{ ...s.dimText, marginBottom: 16 }}>No library roots added yet.</div>
+      ) : (
+        <div style={s.rootList}>
+          {rows.map(row => (
+            <div key={row.root_id} style={s.rootRow}>
+              <div style={s.rootInfo}>
+                <div style={s.rootPath}>{row.path}</div>
+                <div style={s.rootMeta}>
+                  {row.audio_count} audio · {row.video_count} video · scanned {formatRelativeTime(row.last_scanned_at)}
+                </div>
+              </div>
+              <button
+                style={{ ...s.smallBtn, ...(scanning[row.root_id] ? { opacity: 0.6 } : {}) }}
+                onClick={() => handleScan(row.root_id)}
+                disabled={!!scanning[row.root_id]}
+              >
+                {scanning[row.root_id] ? 'Scanning…' : 'Scan'}
+              </button>
+              <button
+                style={{
+                  ...s.smallBtn,
+                  color: deleteConfirm[row.root_id] ? 'var(--text-danger)' : undefined,
+                  borderColor: deleteConfirm[row.root_id] ? 'var(--text-danger)' : undefined,
+                }}
+                onClick={() => handleDelete(row.root_id)}
+              >
+                {deleteConfirm[row.root_id] ? 'Confirm?' : <IconTrash size={13} />}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {enrichStatus?.last_run && (
+        <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 8 }}>
+          Last enrichment: {enrichStatus.found} found · {enrichStatus.failed} not found · {enrichStatus.skipped} skipped
+          {' · '}{formatRelativeTime(enrichStatus.last_run)}
+        </div>
+      )}
+
+      <div style={s.sectionLabel2}>Add Root</div>
+      <form style={s.addForm} onSubmit={handleAdd}>
+        <input
+          style={{ ...s.input, flex: 2, minWidth: 0 }}
+          type="text"
+          placeholder="/path/to/media"
+          value={newPath}
+          onChange={e => handlePathChange(e.target.value)}
+          disabled={adding}
+        />
+        <input
+          style={{ ...s.input, flex: 1, minWidth: 0 }}
+          type="text"
+          placeholder="Label"
+          value={newLabel}
+          onChange={e => setNewLabel(e.target.value)}
+          disabled={adding}
+        />
+        <button
+          type="submit"
+          style={{
+            ...s.smallBtn,
+            background: 'var(--text-primary)',
+            color: 'var(--bg-primary)',
+            opacity: adding || !newPath.trim() ? 0.4 : 1,
+            flexShrink: 0,
+          }}
+          disabled={adding || !newPath.trim()}
+        >
+          Add
+        </button>
+      </form>
+      {addError && <div style={{ ...s.errorText, marginTop: 6 }}>{addError}</div>}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Main modal
+// ---------------------------------------------------------------------------
+export default function SettingsModal() {
+  const { setSettingsOpen, settingsTab, setSettingsTab } = useUiStore()
+  const { user } = useAuthStore()
+  const isAdmin = user?.role === 'admin'
+
+  const TABS: { id: Tab; label: string }[] = [
+    { id: 'appearance', label: 'Appearance' },
+    ...(isAdmin ? [
+      { id: 'users' as Tab, label: 'Users' },
+      { id: 'app' as Tab, label: 'App' },
+      { id: 'library' as Tab, label: 'Library' },
+    ] : []),
+  ]
+
+  useEffect(() => {
+    function handleEsc(e: KeyboardEvent) {
+      if (e.key === 'Escape') setSettingsOpen(false)
+    }
+    document.addEventListener('keydown', handleEsc)
+    return () => document.removeEventListener('keydown', handleEsc)
+  }, [setSettingsOpen])
+
+  return (
+    <div
+      style={s.overlay}
+      onMouseDown={(e) => { if (e.target === e.currentTarget) setSettingsOpen(false) }}
+    >
+      <div style={s.card} role="dialog" aria-modal="true" aria-label="Settings">
+        {/* Header */}
+        <div style={s.header}>
+          <span style={s.title}>Settings</span>
+          <button style={s.close} aria-label="Close settings" onClick={() => setSettingsOpen(false)}>
+            <IconX size={18} />
+          </button>
+        </div>
+
+        {/* Tab bar — only shown when there are multiple tabs */}
+        {TABS.length > 1 && (
+          <div style={s.tabBar}>
+            {TABS.map(tab => (
+              <button
+                key={tab.id}
+                style={{
+                  ...s.tabBtn,
+                  ...(settingsTab === tab.id ? s.tabBtnActive : {}),
+                }}
+                onClick={() => setSettingsTab(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Body */}
+        <div style={s.body}>
+          {settingsTab === 'appearance' && <AppearanceTab />}
+          {settingsTab === 'users' && isAdmin && <UsersTab currentUserId={user!.id} />}
+          {settingsTab === 'app' && isAdmin && <AppTab />}
+          {settingsTab === 'library' && isAdmin && <LibraryTab />}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Styles
+// ---------------------------------------------------------------------------
+const s: Record<string, React.CSSProperties> = {
+  overlay: {
+    position: 'fixed',
+    inset: 0,
+    background: 'rgba(0,0,0,0.4)',
+    zIndex: 100,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  card: {
+    background: 'var(--bg-primary)',
+    border: '0.5px solid var(--border-tertiary)',
+    borderRadius: 'var(--radius-lg)',
+    width: '100%',
+    maxWidth: 520,
+    margin: 16,
+    boxShadow: '0 8px 32px rgba(0,0,0,0.18)',
+    display: 'flex',
+    flexDirection: 'column',
+    maxHeight: '85vh',
+  },
+  header: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: '14px 16px',
+    borderBottom: '0.5px solid var(--border-tertiary)',
+    flexShrink: 0,
+  },
+  title: { fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' },
+  close: {
+    background: 'transparent',
+    border: 'none',
+    cursor: 'pointer',
+    color: 'var(--text-secondary)',
+    display: 'flex',
+    alignItems: 'center',
+    padding: 4,
+    borderRadius: 6,
+  },
+  tabBar: {
+    display: 'flex',
+    borderBottom: '0.5px solid var(--border-tertiary)',
+    padding: '0 8px',
+    flexShrink: 0,
+  },
+  tabBtn: {
+    padding: '9px 12px',
+    fontSize: 13,
+    fontWeight: 500,
+    cursor: 'pointer',
+    background: 'transparent',
+    border: 'none',
+    borderBottom: '2px solid transparent',
+    color: 'var(--text-secondary)',
+    fontFamily: 'inherit',
+    marginBottom: -1,
+  },
+  tabBtnActive: {
+    color: 'var(--text-primary)',
+    borderBottom: '2px solid var(--text-primary)',
+  },
+  body: {
+    padding: 16,
+    overflowY: 'auto',
+    flex: 1,
+  },
+  section: { marginBottom: 8 },
+  sectionLabel: {
+    fontSize: 11,
+    fontWeight: 600,
+    textTransform: 'uppercase',
+    letterSpacing: '0.6px',
+    color: 'var(--text-tertiary)',
+    marginBottom: 12,
+  },
+  sectionLabel2: {
+    fontSize: 11,
+    fontWeight: 600,
+    textTransform: 'uppercase',
+    letterSpacing: '0.6px',
+    color: 'var(--text-tertiary)',
+    marginTop: 16,
+    marginBottom: 8,
+  },
+  row: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  fieldLabel: { fontSize: 13, color: 'var(--text-primary)' },
+  fieldHint: { fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2 },
+  themeButtons: { display: 'flex', gap: 4 },
+  themeBtn: {
+    fontSize: 12,
+    padding: '5px 12px',
+    borderRadius: 6,
+    border: '0.5px solid var(--border-secondary)',
+    background: 'var(--bg-secondary)',
+    color: 'var(--text-secondary)',
+    cursor: 'pointer',
+    fontFamily: 'inherit',
+  },
+  themeBtnActive: {
+    background: 'var(--text-primary)',
+    color: 'var(--bg-primary)',
+    border: '0.5px solid var(--text-primary)',
+  },
+  userList: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 6,
+    marginBottom: 4,
+  },
+  userRow: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    padding: '6px 4px',
+    borderRadius: 6,
+  },
+  avatar: {
+    width: 28,
+    height: 28,
+    borderRadius: '50%',
+    background: 'var(--bg-tertiary)',
+    border: '0.5px solid var(--border-secondary)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    fontSize: 12,
+    fontWeight: 600,
+    color: 'var(--text-secondary)',
+    flexShrink: 0,
+  },
+  userInfo: {
+    flex: 1,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    minWidth: 0,
+  },
+  userName: {
+    fontSize: 13,
+    fontWeight: 500,
+    color: 'var(--text-primary)',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
+  badge: {
+    fontSize: 10,
+    fontWeight: 600,
+    padding: '1px 5px',
+    borderRadius: 4,
+    background: 'var(--bg-info)',
+    color: 'var(--text-info)',
+    flexShrink: 0,
+  },
+  select: {
+    fontSize: 12,
+    padding: '3px 6px',
+    borderRadius: 5,
+    border: '0.5px solid var(--border-secondary)',
+    background: 'var(--bg-secondary)',
+    color: 'var(--text-primary)',
+    fontFamily: 'inherit',
+    cursor: 'pointer',
+  },
+  pinRow: { display: 'flex', alignItems: 'center', gap: 4 },
+  input: {
+    padding: '5px 8px',
+    borderRadius: 6,
+    border: '0.5px solid var(--border-secondary)',
+    background: 'var(--bg-secondary)',
+    color: 'var(--text-primary)',
+    fontSize: 13,
+    fontFamily: 'inherit',
+    outline: 'none',
+    boxSizing: 'border-box',
+  },
+  smallBtn: {
+    fontSize: 11,
+    padding: '4px 8px',
+    borderRadius: 5,
+    border: '0.5px solid var(--border-secondary)',
+    background: 'var(--bg-secondary)',
+    color: 'var(--text-secondary)',
+    cursor: 'pointer',
+    fontFamily: 'inherit',
+    display: 'flex',
+    alignItems: 'center',
+    gap: 3,
+    whiteSpace: 'nowrap',
+    flexShrink: 0,
+  },
+  iconBtn: {
+    display: 'flex',
+    alignItems: 'center',
+    padding: 4,
+    borderRadius: 4,
+    border: '0.5px solid var(--border-secondary)',
+    background: 'var(--bg-secondary)',
+    color: 'var(--text-secondary)',
+    cursor: 'pointer',
+    flexShrink: 0,
+  },
+  addForm: {
+    display: 'flex',
+    gap: 6,
+    alignItems: 'center',
+    flexWrap: 'wrap',
+  },
+  dimText: { fontSize: 13, color: 'var(--text-tertiary)' },
+  errorText: { fontSize: 12, color: 'var(--text-danger)' },
+  rootList: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 6,
+    marginBottom: 4,
+  },
+  rootRow: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    padding: '8px 4px',
+    borderRadius: 6,
+    borderBottom: '0.5px solid var(--border-tertiary)',
+  },
+  rootInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  rootPath: {
+    fontSize: 12,
+    fontFamily: 'monospace',
+    color: 'var(--text-primary)',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
+  rootMeta: {
+    fontSize: 11,
+    color: 'var(--text-tertiary)',
+    marginTop: 2,
+  },
+}

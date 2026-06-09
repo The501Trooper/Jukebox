@@ -1,0 +1,93 @@
+:root {
+  --bg-primary: #ffffff;
+  --bg-secondary: #f4f3ee;
+  --bg-tertiary: #ebe9e0;
+  --bg-info: #e6f1fb;
+  --text-primary: #1f1e1d;
+  --text-secondary: rgba(31, 30, 29, 0.62);
+  --text-tertiary: rgba(31, 30, 29, 0.42);
+  --text-info: #185fa5;
+  --text-danger: #a32d2d;
+  --bg-warning: #fff3cd;
+  --text-warning: #7a5500;
+  --border-tertiary: rgba(0, 0, 0, 0.1);
+  --border-secondary: rgba(0, 0, 0, 0.2);
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-primary: #1f1e1d;
+    --bg-secondary: #2b2a28;
+    --bg-tertiary: #19181776;
+    --bg-info: #0c447c;
+    --text-primary: #f4f3ee;
+    --text-secondary: rgba(244, 243, 238, 0.62);
+    --text-tertiary: rgba(244, 243, 238, 0.42);
+    --text-info: #85b7eb;
+    --text-danger: #f09595;
+    --bg-warning: #3d2e00;
+    --text-warning: #ffd970;
+    --border-tertiary: rgba(255, 255, 255, 0.12);
+    --border-secondary: rgba(255, 255, 255, 0.22);
+  }
+}
+
+/* Manual theme overrides — take precedence over @media */
+[data-theme="dark"] {
+  --bg-primary: #1f1e1d;
+  --bg-secondary: #2b2a28;
+  --bg-tertiary: #19181776;
+  --bg-info: #0c447c;
+  --text-primary: #f4f3ee;
+  --text-secondary: rgba(244, 243, 238, 0.62);
+  --text-tertiary: rgba(244, 243, 238, 0.42);
+  --text-info: #85b7eb;
+  --text-danger: #f09595;
+  --bg-warning: #3d2e00;
+  --text-warning: #ffd970;
+  --border-tertiary: rgba(255, 255, 255, 0.12);
+  --border-secondary: rgba(255, 255, 255, 0.22);
+}
+
+[data-theme="light"] {
+  --bg-primary: #ffffff;
+  --bg-secondary: #f4f3ee;
+  --bg-tertiary: #ebe9e0;
+  --bg-info: #e6f1fb;
+  --text-primary: #1f1e1d;
+  --text-secondary: rgba(31, 30, 29, 0.62);
+  --text-tertiary: rgba(31, 30, 29, 0.42);
+  --text-info: #185fa5;
+  --text-danger: #a32d2d;
+  --bg-warning: #fff3cd;
+  --text-warning: #7a5500;
+  --border-tertiary: rgba(0, 0, 0, 0.1);
+  --border-secondary: rgba(0, 0, 0, 0.2);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+}
+
+#root {
+  height: 100%;
+}
+
+/* Library tree: + button always visible */
+.track-row-add-btn {
+  opacity: 1;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
