@@ -36,6 +36,7 @@ export interface QueueItem {
   duration_seconds: number | null
   type: 'audio' | 'video'
   added_by: string | null
+  is_missing: boolean
 }
 
 export interface SearchMedia {

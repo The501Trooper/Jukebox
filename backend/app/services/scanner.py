@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from mutagen import File as MutagenFile
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Album, Artist, Media, MediaRoot, MediaType
@@ -425,15 +425,18 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
             existing_id = existing_map.get(full_path)
             if existing_id is not None:
                 result = await session.get(Media, existing_id)
-                if result and result.last_scanned_at:
-                    try:
-                        mtime = os.path.getmtime(full_path)
-                        file_mtime = datetime.fromtimestamp(mtime, tz=timezone.utc)
-                        if result.last_scanned_at.replace(tzinfo=timezone.utc) >= file_mtime:
-                            seen_paths.add(full_path)
-                            continue
-                    except OSError:
-                        pass
+                if result:
+                    if result.is_missing:
+                        result.is_missing = False
+                    if result.last_scanned_at:
+                        try:
+                            mtime = os.path.getmtime(full_path)
+                            file_mtime = datetime.fromtimestamp(mtime, tz=timezone.utc)
+                            if result.last_scanned_at.replace(tzinfo=timezone.utc) >= file_mtime:
+                                seen_paths.add(full_path)
+                                continue
+                        except OSError:
+                            pass
 
             logger.info("Scanning %s", full_path)
             try:
@@ -478,12 +481,12 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
             except Exception as exc:
                 logger.error("Error processing %s: %s", full_path, exc, exc_info=True)
 
-    # Remove records for files no longer on disk
+    # Mark records for files no longer on disk as missing (soft-delete)
     stale_ids = [mid for path, mid in existing_map.items() if path not in seen_paths]
     if stale_ids:
         await _fts_delete(session, stale_ids)
-        await session.execute(delete(Media).where(Media.id.in_(stale_ids)))
-        logger.info("Removed %d stale records from root %s", len(stale_ids), media_root.path)
+        await session.execute(update(Media).where(Media.id.in_(stale_ids)).values(is_missing=True))
+        logger.info("Marked %d files as missing in root %s", len(stale_ids), media_root.path)
 
     media_root.last_scanned_at = datetime.now(timezone.utc)
     await session.commit()
