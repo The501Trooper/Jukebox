@@ -50,6 +50,9 @@ export default function PlayerView() {
             {displayedTrack.artist_name && (
               <div style={styles.audioArtist}>{displayedTrack.artist_name}</div>
             )}
+            {displayedTrack.album_title && (
+              <div style={styles.audioAlbum}>{displayedTrack.album_title}</div>
+            )}
           </>
         ) : (
           <>
@@ -100,6 +103,9 @@ function VideoOverlay({ nowPlaying }: VideoOverlayProps) {
           {nowPlaying.artist_name && (
             <div style={styles.videoArtist}>{nowPlaying.artist_name}</div>
           )}
+          {nowPlaying.album_title && (
+            <div style={styles.videoAlbum}>{nowPlaying.album_title}</div>
+          )}
         </div>
       )}
     </div>
@@ -148,6 +154,13 @@ const styles: Record<string, React.CSSProperties> = {
     color: 'rgba(255,255,255,0.55)',
     marginTop: -8,
   },
+  audioAlbum: {
+    fontSize: 13,
+    fontWeight: 400,
+    color: 'rgba(255,255,255,0.35)',
+    marginTop: -4,
+    fontStyle: 'italic',
+  },
   /* ---- Video mode ---- */
   videoRoot: {
     position: 'fixed',
@@ -174,6 +187,13 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 14,
     color: 'rgba(255,255,255,0.7)',
     marginTop: 4,
+    textShadow: '0 1px 4px rgba(0,0,0,0.6)',
+  },
+  videoAlbum: {
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.5)',
+    marginTop: 2,
+    fontStyle: 'italic',
     textShadow: '0 1px 4px rgba(0,0,0,0.6)',
   },
   lockedOverlay: {

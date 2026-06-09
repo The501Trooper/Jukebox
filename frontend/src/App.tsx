@@ -32,9 +32,9 @@ export default function App() {
     else el.dataset.theme = theme
   }, [theme])
 
-  // Apply per-user UI scale to <html> font-size
+  // Apply per-user UI scale via CSS zoom — works with px-based inline styles
   useEffect(() => {
-    document.documentElement.style.fontSize = uiScale === 1.0 ? '' : `${uiScale * 100}%`
+    document.documentElement.style.zoom = uiScale === 1.0 ? '' : String(uiScale)
   }, [uiScale])
 
   // Load per-user scale from localStorage when auth state is known

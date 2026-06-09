@@ -73,7 +73,7 @@ export default function NowPlayingBar() {
           <CoverArt
             url={nowPlaying?.cover_url}
             type={nowPlaying?.type}
-            size={56}
+            size={72}
             radius="var(--radius-md)"
           />
           {nowPlaying && (
@@ -168,9 +168,9 @@ const styles: Record<string, React.CSSProperties> = {
   },
   row: { display: 'flex', alignItems: 'center', gap: 12 },
   info: { flex: 1, minWidth: 0 },
-  title: { fontSize: 14, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  sub: { fontSize: 12, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  album: { fontSize: 11, color: 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontStyle: 'italic' },
+  title: { fontSize: 16, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  sub: { fontSize: 13, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  album: { fontSize: 12, color: 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontStyle: 'italic' },
   controls: { display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 },
   ctrl: {
     background: 'transparent',
