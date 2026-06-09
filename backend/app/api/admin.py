@@ -239,6 +239,35 @@ async def enrich_status(_: User = Depends(require_role("admin"))):
     return await enrichment_service.get_enrich_status()
 
 
+class MetaEnrichStatus(BaseModel):
+    last_run: str | None
+    updated: int
+    skipped: int
+    failed: int
+    total_checked: int
+
+
+def _run_enrich_metadata() -> None:
+    import asyncio
+    asyncio.run(enrichment_service.enrich_metadata())
+
+
+@router.post("/enrich-metadata", status_code=202)
+async def trigger_enrich_metadata(
+    background_tasks: BackgroundTasks,
+    _: User = Depends(require_role("admin")),
+):
+    """Trigger MusicBrainz genre/year enrichment for tracks missing that data."""
+    background_tasks.add_task(_run_enrich_metadata)
+    return {"status": "metadata enrichment started"}
+
+
+@router.get("/enrich-metadata/status", response_model=MetaEnrichStatus)
+async def enrich_metadata_status(_: User = Depends(require_role("admin"))):
+    """Return the result of the last metadata enrichment run."""
+    return await enrichment_service.get_meta_enrich_status()
+
+
 # ---------------------------------------------------------------------------
 # yt-dlp video downloader
 # ---------------------------------------------------------------------------
