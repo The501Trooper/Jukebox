@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     covers_dir: str = "/tmp/covers"
     ffmpeg_bin: str = "ffmpeg"
 
+    backup_path: str = "/data/backups"   # JUKEBOX_BACKUP_PATH
+
     # yt-dlp video downloader
     ytdlp_download_path: str = ""   # JUKEBOX_YTDLP_DOWNLOAD_PATH; defaults to first MEDIA_PATHS entry
     ytdlp_cookies_path: str = ""    # JUKEBOX_YTDLP_COOKIES_PATH; directory containing cookies.txt

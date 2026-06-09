@@ -38,6 +38,10 @@ services:
       - jukebox-covers:/data/covers
       - jukebox-ssl:/etc/nginx/ssl
 
+      # ── Backups ──────────────────────────────────────────────────────────────
+      # Set BACKUP_PATH in .env to a host directory where backups will be stored.
+      - ${BACKUP_PATH:-./backups}:/data/backups
+
     environment:
       # List every container path from the volumes above, comma-separated.
       # Add /media/library2, /media/library3, etc. for each extra library you
@@ -54,6 +58,7 @@ services:
       - JUKEBOX_DB_PATH=/data/db/jukebox.db
       - JUKEBOX_HLS_DIR=/var/www/hls
       - JUKEBOX_COVERS_DIR=/data/covers
+      - JUKEBOX_BACKUP_PATH=/data/backups
 
       # Admin credentials from .env (optional — only read on first boot)
       - JUKEBOX_ADMIN_USERNAME=${JUKEBOX_ADMIN_USERNAME:-}
