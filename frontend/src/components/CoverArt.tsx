@@ -3,7 +3,7 @@ import { IconDisc, IconVideo } from '@tabler/icons-react'
 
 interface CoverArtProps {
   url: string | null | undefined
-  size: number
+  size: number | string
   type?: 'audio' | 'video' | null
   radius?: number | string
   style?: React.CSSProperties
@@ -12,6 +12,7 @@ interface CoverArtProps {
 /**
  * Renders a cover art image with a type-appropriate icon fallback.
  * Falls back to the icon whenever url is null/undefined or the image fails to load (e.g. 404).
+ * size may be a number (px) or a CSS string (e.g. 'min(45vw, 45vh)').
  */
 export default function CoverArt({ url, size, type, radius = 4, style }: CoverArtProps) {
   const [failed, setFailed] = useState(false)
@@ -31,7 +32,7 @@ export default function CoverArt({ url, size, type, radius = 4, style }: CoverAr
   }
 
   if (!url || failed) {
-    const iconSize = Math.round(size * 0.45)
+    const iconSize = typeof size === 'number' ? Math.round(size * 0.45) : 80
     return (
       <div style={containerStyle} aria-hidden="true">
         {type === 'video'
@@ -46,8 +47,6 @@ export default function CoverArt({ url, size, type, radius = 4, style }: CoverAr
     <div style={containerStyle} aria-hidden="true">
       <img
         src={url}
-        width={size}
-        height={size}
         style={{ objectFit: 'cover', display: 'block', width: '100%', height: '100%' }}
         onError={() => setFailed(true)}
         alt=""

@@ -42,9 +42,9 @@ export default function PlayerView() {
             <CoverArt
               url={displayedTrack.cover_url}
               type="audio"
-              size={280}
-              radius={12}
-              style={{ boxShadow: '0 8px 32px rgba(0,0,0,0.5)' }}
+              size="min(45vw, 45vh)"
+              radius={16}
+              style={{ boxShadow: '0 8px 48px rgba(0,0,0,0.6)' }}
             />
             <div style={styles.audioTitle}>{displayedTrack.title}</div>
             {displayedTrack.artist_name && (
@@ -128,37 +128,35 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
-    gap: 20,
-    padding: '0 32px',
+    gap: 'clamp(16px, 2.5vh, 40px)',
+    padding: '0 5vw',
     textAlign: 'center',
-    maxWidth: 400,
+    maxWidth: '80vw',
   },
   emptyIcon: {
-    width: 280,
-    height: 280,
+    width: 'min(45vw, 45vh)',
+    height: 'min(45vw, 45vh)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     background: 'rgba(255,255,255,0.04)',
-    borderRadius: 12,
+    borderRadius: 16,
   },
   audioTitle: {
-    fontSize: 22,
+    fontSize: 'clamp(24px, 4vw, 72px)',
     fontWeight: 700,
     color: '#fff',
-    lineHeight: 1.3,
+    lineHeight: 1.2,
   },
   audioArtist: {
-    fontSize: 15,
+    fontSize: 'clamp(16px, 2.5vw, 48px)',
     fontWeight: 400,
     color: 'rgba(255,255,255,0.55)',
-    marginTop: -8,
   },
   audioAlbum: {
-    fontSize: 13,
+    fontSize: 'clamp(13px, 2vw, 36px)',
     fontWeight: 400,
     color: 'rgba(255,255,255,0.35)',
-    marginTop: -4,
     fontStyle: 'italic',
   },
   /* ---- Video mode ---- */
@@ -173,26 +171,26 @@ const styles: Record<string, React.CSSProperties> = {
     bottom: 0,
     left: 0,
     right: 0,
-    padding: '40px 32px 28px',
-    background: 'linear-gradient(transparent, rgba(0,0,0,0.75))',
+    padding: 'clamp(24px, 5vh, 60px) clamp(24px, 4vw, 80px) clamp(20px, 3vh, 48px)',
+    background: 'linear-gradient(transparent, rgba(0,0,0,0.8))',
     pointerEvents: 'none',
   },
   videoTitle: {
-    fontSize: 20,
+    fontSize: 'clamp(22px, 3.5vw, 64px)',
     fontWeight: 700,
     color: '#fff',
     textShadow: '0 1px 4px rgba(0,0,0,0.6)',
   },
   videoArtist: {
-    fontSize: 14,
+    fontSize: 'clamp(15px, 2vw, 40px)',
     color: 'rgba(255,255,255,0.7)',
-    marginTop: 4,
+    marginTop: 'clamp(4px, 0.8vh, 12px)',
     textShadow: '0 1px 4px rgba(0,0,0,0.6)',
   },
   videoAlbum: {
-    fontSize: 12,
+    fontSize: 'clamp(13px, 1.6vw, 32px)',
     color: 'rgba(255,255,255,0.5)',
-    marginTop: 2,
+    marginTop: 'clamp(2px, 0.4vh, 8px)',
     fontStyle: 'italic',
     textShadow: '0 1px 4px rgba(0,0,0,0.6)',
   },
