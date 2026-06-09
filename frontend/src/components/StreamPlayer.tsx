@@ -33,6 +33,10 @@ export default function StreamPlayer({
   // NETWORK_ERROR handler does not race against it with its own reconnect.
   const resettingRef = useRef(false)
 
+  // Tracks whether the component has completed its initial mount so the
+  // track-change effect can distinguish "first render" from "resumed after idle".
+  const hasMountedRef = useRef(false)
+
   // --- HLS setup (runs once on mount) ---
   useEffect(() => {
     const video = videoRef.current
@@ -134,19 +138,30 @@ export default function StreamPlayer({
   // audio → video transition) hls.js enters a NETWORK_LOADING stall because it
   // can't append the new segments to the incompatible buffer.
   //
-  // This also handles the "page loaded while stream was idle" case: when prevId is
-  // null (first track ever seen) we still reload so that hls.js, which may have
-  // started in a 404-retry loop while the queue was empty, reconnects cleanly.
+  // This also handles the "queue emptied mid-session then refilled" case: when
+  // prevId transitions null→id after mount, a full reset is triggered so hls.js
+  // exits any NETWORK_ERROR retry loop it entered while the stream was gone.
   const nowPlayingId = usePlayerStore((s) => s.nowPlaying?.media_id ?? null)
   const prevIdRef = useRef<number | null>(null)
   useEffect(() => {
-    // Only fire on genuine track *changes* (prevId known + different from new id).
-    // Skip on initial mount (prevId === null): the HLS setup effect above already
-    // handles the case where a track is playing when the page loads, and the
-    // NETWORK_ERROR handler retries automatically when the stream is idle on load.
-    // Triggering the pipeline reset on first mount would interrupt the initial
-    // setup before its async operations complete, causing a permanent rs=0 stall.
-    if (nowPlayingId !== null && prevIdRef.current !== null && prevIdRef.current !== nowPlayingId) {
+    // Skip on initial mount: the HLS setup effect handles page-load, and the
+    // NETWORK_ERROR handler retries when the stream is idle on first load.
+    // Triggering a reset on first mount would interrupt initial setup before its
+    // async operations complete, causing a permanent rs=0 stall.
+    //
+    // After mount, fire on two cases:
+    //   1. Normal track change (prevId known, different from new id)
+    //   2. Resume after idle (prevId was null — queue emptied mid-session — and
+    //      a new track has started). hls.js may be stuck in its NETWORK_ERROR
+    //      retry loop from when the stream went away; a deliberate pipeline reset
+    //      here guarantees a clean reconnect once FFmpeg has written new segments.
+    const isInitialMount = !hasMountedRef.current
+    hasMountedRef.current = true
+
+    const resumingFromIdle = !isInitialMount && nowPlayingId !== null && prevIdRef.current === null
+    const normalTrackChange = nowPlayingId !== null && prevIdRef.current !== null && prevIdRef.current !== nowPlayingId
+
+    if (resumingFromIdle || normalTrackChange) {
       const hls = hlsRef.current as {
         stopLoad(): void
         detachMedia(): void
