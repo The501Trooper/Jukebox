@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jukebox UI Wireframe</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.26.0/dist/tabler-icons.min.css">
+<style>
+:root {
+  --bg-primary: #ffffff;
+  --bg-secondary: #f4f3ee;
+  --bg-tertiary: #ebe9e0;
+  --bg-info: #e6f1fb;
+  --text-primary: #1f1e1d;
+  --text-secondary: rgba(31, 30, 29, 0.62);
+  --text-tertiary: rgba(31, 30, 29, 0.42);
+  --text-info: #185fa5;
+  --text-danger: #a32d2d;
+  --border-tertiary: rgba(0, 0, 0, 0.1);
+  --border-secondary: rgba(0, 0, 0, 0.2);
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-primary: #1f1e1d;
+    --bg-secondary: #2b2a28;
+    --bg-tertiary: #19181776;
+    --bg-info: #0c447c;
+    --text-primary: #f4f3ee;
+    --text-secondary: rgba(244, 243, 238, 0.62);
+    --text-tertiary: rgba(244, 243, 238, 0.42);
+    --text-info: #85b7eb;
+    --text-danger: #f09595;
+    --border-tertiary: rgba(255, 255, 255, 0.12);
+    --border-secondary: rgba(255, 255, 255, 0.22);
+  }
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  height: 100%;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  max-width: 1100px;
+  margin: 0 auto;
+  background: var(--bg-primary);
+  border-left: 0.5px solid var(--border-tertiary);
+  border-right: 0.5px solid var(--border-tertiary);
+}
+
+/* Header */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-bottom: 0.5px solid var(--border-tertiary);
+  position: relative;
+  flex-shrink: 0;
+}
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 15px; }
+.user-btn {
+  background: transparent;
+  border: 0.5px solid var(--border-tertiary);
+  border-radius: 50%;
+  width: 32px; height: 32px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  color: var(--text-primary);
+}
+.user-btn:hover { background: var(--bg-secondary); }
+
+/* User dropdown */
+.user-menu {
+  display: none;
+  position: absolute;
+  top: 50px;
+  right: 16px;
+  background: var(--bg-primary);
+  border: 0.5px solid var(--border-tertiary);
+  border-radius: var(--radius-md);
+  min-width: 200px;
+  z-index: 10;
+}
+.user-menu.open { display: block; }
+.user-menu-head { padding: 10px 12px; border-bottom: 0.5px solid var(--border-tertiary); }
+.user-menu-head .name { font-size: 13px; font-weight: 500; }
+.user-menu-head .sub { font-size: 11px; color: var(--text-secondary); }
+.user-menu-section { padding: 4px; }
+.user-menu-section + .user-menu-section { border-top: 0.5px solid var(--border-tertiary); }
+.menu-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.menu-item:hover { background: var(--bg-secondary); }
+.menu-item i { font-size: 16px; color: var(--text-secondary); }
+.menu-item.danger { color: var(--text-danger); }
+.menu-item.danger i { color: var(--text-danger); }
+
+/* Tabs (mobile only) */
+.tabbar { display: none; border-bottom: 0.5px solid var(--border-tertiary); }
+.tab {
+  flex: 1;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 12px 8px;
+  font-size: 13px;
+  font-family: inherit;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.tab.active { color: var(--text-primary); border-bottom-color: var(--text-primary); }
+
+/* Main */
+.main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 0;
+}
+.panel { padding: 12px; overflow-y: auto; }
+.panel-library { border-right: 0.5px solid var(--border-tertiary); }
+.panel-header {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  letter-spacing: 0.5px;
+  margin-bottom: 8px;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Library tree */
+.tree { font-size: 13px; }
+.tree-row {
+  display: flex; align-items: center; gap: 4px;
+  padding: 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  user-select: none;
+}
+.tree-row:hover { background: var(--bg-secondary); }
+.tree-row .chev { font-size: 14px; color: var(--text-secondary); }
+.tree-row .ico { font-size: 14px; color: var(--text-secondary); }
+.tree-row.artist { font-weight: 500; }
+.tree-row.track { padding-left: 22px; gap: 6px; }
+.tree-row.track .num { color: var(--text-tertiary); font-size: 11px; min-width: 12px; }
+.tree-row.track.playing { background: var(--bg-info); color: var(--text-info); }
+.tree-row.track.playing i { color: var(--text-info); }
+.tree-children { padding-left: 18px; }
+.tree-node[data-expanded="false"] > .tree-children { display: none; }
+
+/* Queue */
+.queue-list { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.queue-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.queue-item:hover { background: var(--bg-secondary); }
+.queue-item .grip { font-size: 14px; color: var(--text-tertiary); }
+.queue-thumb {
+  width: 32px; height: 32px;
+  background: var(--bg-secondary);
+  border-radius: 4px;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.queue-thumb i { font-size: 16px; color: var(--text-tertiary); }
+.queue-meta { flex: 1; min-width: 0; }
+.queue-meta .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-meta .sub { font-size: 11px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-item .dur { font-size: 11px; color: var(--text-tertiary); }
+
+/* Media bar */
+.media-bar {
+  border-top: 0.5px solid var(--border-tertiary);
+  padding: 10px 16px;
+  flex-shrink: 0;
+}
+.media-row { display: flex; align-items: center; gap: 12px; }
+.media-thumb {
+  width: 44px; height: 44px;
+  background: var(--bg-secondary);
+  border-radius: var(--radius-md);
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.media-thumb i { font-size: 22px; color: var(--text-tertiary); }
+.media-info { flex: 1; min-width: 0; }
+.media-info .title { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.media-info .sub { font-size: 12px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.controls { display: flex; align-items: center; gap: 2px; }
+.ctrl {
+  background: transparent; border: none;
+  padding: 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--text-primary);
+  display: flex; align-items: center; justify-content: center;
+}
+.ctrl:hover { background: var(--bg-secondary); }
+.ctrl i { font-size: 18px; }
+.ctrl-primary {
+  background: var(--text-primary);
+  color: var(--bg-primary);
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  padding: 0;
+}
+.ctrl-primary:hover { background: var(--text-primary); opacity: 0.85; }
+
+.progress-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.progress-row .time { font-size: 11px; color: var(--text-tertiary); min-width: 32px; }
+.progress-bar {
+  flex: 1; height: 4px;
+  background: var(--bg-secondary);
+  border-radius: 2px;
+  position: relative;
+  cursor: pointer;
+}
+.progress-fill {
+  position: absolute; top: 0; left: 0;
+  height: 100%; width: 30%;
+  background: var(--text-primary);
+  border-radius: 2px;
+}
+.progress-thumb {
+  position: absolute; top: 50%; left: 30%;
+  transform: translate(-50%, -50%);
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  background: var(--text-primary);
+  transition: transform 0.15s;
+}
+.progress-bar:hover .progress-thumb { transform: translate(-50%, -50%) scale(1.3); }
+
+/* Responsive: mobile */
+@media (max-width: 767px) {
+  .app { border-left: none; border-right: none; }
+  .tabbar { display: flex; }
+  .main { grid-template-columns: 1fr; }
+  .panel-library { border-right: none; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* Bigger touch targets on mobile */
+  .tree-row { padding: 8px 6px; }
+  .queue-item { padding: 8px 6px; }
+  .menu-item { padding: 10px; }
+
+  .media-thumb { width: 38px; height: 38px; }
+  .media-thumb i { font-size: 20px; }
+  .ctrl i { font-size: 16px; }
+  .ctrl-primary { width: 34px; height: 34px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ─── Header ─── -->
+  <header class="header">
+    <div class="brand">
+      <i class="ti ti-headphones" aria-hidden="true" style="font-size: 20px;"></i>
+      <span>Jukebox</span>
+    </div>
+    <button class="user-btn" id="userBtn" aria-label="User menu">
+      <i class="ti ti-user" aria-hidden="true" style="font-size: 16px;"></i>
+    </button>
+    <div class="user-menu" id="userMenu" role="menu">
+      <div class="user-menu-head">
+        <div class="name">Guest</div>
+        <div class="sub">Not signed in</div>
+      </div>
+      <div class="user-menu-section">
+        <div class="menu-item" role="menuitem"><i class="ti ti-user"></i><span>Profile</span></div>
+        <div class="menu-item" role="menuitem"><i class="ti ti-settings"></i><span>Preferences</span></div>
+        <div class="menu-item" role="menuitem"><i class="ti ti-keyboard"></i><span>Keyboard shortcuts</span></div>
+        <div class="menu-item" role="menuitem"><i class="ti ti-moon"></i><span>Switch theme</span></div>
+      </div>
+      <div class="user-menu-section">
+        <div class="menu-item danger" role="menuitem"><i class="ti ti-logout"></i><span>Sign out</span></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ─── Tabs (mobile only) ─── -->
+  <div class="tabbar">
+    <button class="tab active" data-tab="library">Library</button>
+    <button class="tab" data-tab="queue">Queue &middot; 4</button>
+  </div>
+
+  <!-- ─── Main: library + queue ─── -->
+  <main class="main">
+
+    <!-- Library panel -->
+    <section class="panel panel-library active" data-panel="library">
+      <div class="panel-header">
+        <span>LIBRARY</span>
+      </div>
+      <div class="tree">
+
+        <div class="tree-node" data-expanded="true">
+          <div class="tree-row artist toggleable">
+            <i class="ti ti-chevron-down chev"></i>
+            <span>Arctic Monkeys</span>
+          </div>
+          <div class="tree-children">
+
+            <div class="tree-node" data-expanded="true">
+              <div class="tree-row toggleable">
+                <i class="ti ti-chevron-down chev"></i>
+                <i class="ti ti-disc ico"></i>
+                <span>AM</span>
+              </div>
+              <div class="tree-children">
+                <div class="tree-row track playing">
+                  <i class="ti ti-volume" style="font-size: 13px;"></i>
+                  <span>Do I wanna know?</span>
+                </div>
+                <div class="tree-row track">
+                  <span class="num">2</span>
+                  <span>R U mine?</span>
+                </div>
+                <div class="tree-row track">
+                  <span class="num">3</span>
+                  <span>One for the road</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="tree-node" data-expanded="false">
+              <div class="tree-row toggleable">
+                <i class="ti ti-chevron-right chev"></i>
+                <i class="ti ti-disc ico"></i>
+                <span>Whatever people say...</span>
+              </div>
+              <div class="tree-children"></div>
+            </div>
+
+          </div>
+        </div>
+
+        <div class="tree-node" data-expanded="false">
+          <div class="tree-row artist toggleable">
+            <i class="ti ti-chevron-right chev"></i>
+            <span>The Beatles</span>
+          </div>
+          <div class="tree-children"></div>
+        </div>
+
+        <div class="tree-node" data-expanded="false">
+          <div class="tree-row artist toggleable">
+            <i class="ti ti-chevron-right chev"></i>
+            <span>Daft Punk</span>
+          </div>
+          <div class="tree-children"></div>
+        </div>
+
+        <div class="tree-node" data-expanded="false">
+          <div class="tree-row artist toggleable">
+            <i class="ti ti-chevron-right chev"></i>
+            <span>Pink Floyd</span>
+          </div>
+          <div class="tree-children"></div>
+        </div>
+
+        <div class="tree-node" data-expanded="false">
+          <div class="tree-row artist toggleable">
+            <i class="ti ti-chevron-right chev"></i>
+            <span>Radiohead</span>
+          </div>
+          <div class="tree-children"></div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Queue panel -->
+    <section class="panel" data-panel="queue">
+      <div class="panel-header">
+        <span>UP NEXT &middot; 4</span>
+        <i class="ti ti-trash" style="font-size: 14px; color: var(--text-tertiary); cursor: pointer;" aria-label="Clear queue"></i>
+      </div>
+      <div class="queue-list">
+
+        <div class="queue-item">
+          <i class="ti ti-grip-vertical grip"></i>
+          <div class="queue-thumb"><i class="ti ti-disc"></i></div>
+          <div class="queue-meta">
+            <div class="title">Yellow submarine</div>
+            <div class="sub">The Beatles</div>
+          </div>
+          <span class="dur">2:40</span>
+        </div>
+
+        <div class="queue-item">
+          <i class="ti ti-grip-vertical grip"></i>
+          <div class="queue-thumb"><i class="ti ti-video"></i></div>
+          <div class="queue-meta">
+            <div class="title">Around the world (video)</div>
+            <div class="sub">Daft Punk</div>
+          </div>
+          <span class="dur">3:58</span>
+        </div>
+
+        <div class="queue-item">
+          <i class="ti ti-grip-vertical grip"></i>
+          <div class="queue-thumb"><i class="ti ti-disc"></i></div>
+          <div class="queue-meta">
+            <div class="title">Time</div>
+            <div class="sub">Pink Floyd</div>
+          </div>
+          <span class="dur">7:01</span>
+        </div>
+
+        <div class="queue-item">
+          <i class="ti ti-grip-vertical grip"></i>
+          <div class="queue-thumb"><i class="ti ti-disc"></i></div>
+          <div class="queue-meta">
+            <div class="title">R U mine?</div>
+            <div class="sub">Arctic Monkeys</div>
+          </div>
+          <span class="dur">3:21</span>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ─── Media bar ─── -->
+  <footer class="media-bar">
+    <div class="media-row">
+      <div class="media-thumb"><i class="ti ti-disc"></i></div>
+      <div class="media-info">
+        <div class="title">Do I wanna know?</div>
+        <div class="sub">Arctic Monkeys &middot; AM</div>
+      </div>
+      <div class="controls">
+        <button class="ctrl" aria-label="Previous"><i class="ti ti-player-skip-back"></i></button>
+        <button class="ctrl ctrl-primary" id="playBtn" aria-label="Play or pause"><i class="ti ti-player-pause" id="playIcon"></i></button>
+        <button class="ctrl" aria-label="Next"><i class="ti ti-player-skip-forward"></i></button>
+      </div>
+      <button class="ctrl" aria-label="Volume"><i class="ti ti-volume"></i></button>
+    </div>
+    <div class="progress-row">
+      <span class="time">1:23</span>
+      <div class="progress-bar">
+        <div class="progress-fill"></div>
+        <div class="progress-thumb"></div>
+      </div>
+      <span class="time">4:32</span>
+    </div>
+  </footer>
+
+</div>
+
+<script>
+// User menu toggle + outside-click close
+const userBtn = document.getElementById('userBtn');
+const userMenu = document.getElementById('userMenu');
+userBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  userMenu.classList.toggle('open');
+});
+document.addEventListener('click', (e) => {
+  if (!userMenu.contains(e.target) && !userBtn.contains(e.target)) {
+    userMenu.classList.remove('open');
+  }
+});
+
+// Tree expand/collapse
+document.querySelectorAll('.tree-row.toggleable').forEach(row => {
+  row.addEventListener('click', () => {
+    const node = row.closest('.tree-node');
+    const isExpanded = node.dataset.expanded === 'true';
+    node.dataset.expanded = !isExpanded ? 'true' : 'false';
+    const chev = row.querySelector('.chev');
+    if (chev) {
+      chev.classList.toggle('ti-chevron-down', !isExpanded);
+      chev.classList.toggle('ti-chevron-right', isExpanded);
+    }
+  });
+});
+
+// Mobile tabs
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    const target = tab.dataset.tab;
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === tab));
+    document.querySelectorAll('.panel').forEach(p => {
+      p.classList.toggle('active', p.dataset.panel === target);
+    });
+  });
+});
+
+// Play/pause toggle
+document.getElementById('playBtn').addEventListener('click', () => {
+  const icon = document.getElementById('playIcon');
+  const playing = icon.classList.contains('ti-player-pause');
+  icon.classList.toggle('ti-player-pause', !playing);
+  icon.classList.toggle('ti-player-play', playing);
+});
+</script>
+</body>
+</html>

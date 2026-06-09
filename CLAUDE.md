@@ -1,0 +1,401 @@
+# Jukebox-v2 — Project Guide for Claude Code
+
+## Project Overview
+
+Jukebox-v2 is a containerized, LAN-based music and video jukebox that runs as a single Docker service. Any device on the local network navigates to `http://jukebox.local` and gets a React UI for browsing the media library, managing a queue, and watching/listening to the current stream.
+
+**Core design principle:** The container is the DJ. Clients are dumb players that tune into one persistent stream URL and never need reconfiguration. The backend decides what plays; clients render whatever flows through.
+
+The stream URL is always `http://jukebox.local/stream.m3u8` — one URL, forever, for all clients.
+
+## Tech Stack at a Glance
+
+| Layer | Technology |
+|---|---|
+| Streaming pipeline | FFmpeg → HLS (H.264/AAC), driven by Python asyncio playback loop |
+| Web server | Nginx (HLS segments + React SPA) |
+| Client playback | hls.js inside a `<video>` element |
+| Backend | FastAPI + SQLite + SQLAlchemy (async/aiosqlite) + Alembic |
+| Metadata | Mutagen (audio tags), ffprobe (codecs/duration/dimensions) |
+| Frontend | React + Vite + Zustand + Tailwind CSS |
+| Discovery | Avahi mDNS (`jukebox.local`) |
+| Deployment | Single Docker container via docker-compose |
+
+## Repository Layout
+
+```
+jukebox/
+├── docker-compose.yml
+├── Dockerfile
+├── backend/
+│   ├── pyproject.toml
+│   └── app/
+│       ├── main.py              # FastAPI entry point
+│       ├── config.py            # Settings (Pydantic BaseSettings)
+│       ├── api/
+│       │   ├── library.py       # GET /api/library/*
+│       │   ├── queue.py         # CRUD /api/queue
+│       │   ├── playback.py      # skip/pause/resume/volume/now-playing
+│       │   └── admin.py         # media-roots + scan triggers
+│       ├── ws/
+│       │   └── state.py         # WebSocket connection manager + broadcast
+│       ├── db/
+│       │   ├── models.py        # SQLAlchemy ORM models
+│       │   ├── session.py       # async engine + session factory
+│       │   └── migrations/      # Alembic revision files
+│       └── services/
+│           ├── scanner.py       # Walks media_roots, Mutagen + ffprobe, upserts DB
+│           ├── ffmpeg_player.py # FFmpegPlayer singleton — spawns per-track FFmpeg subprocess
+│           └── queue_manager.py # Enqueue/reorder helpers; skip() delegates to ffmpeg_player
+├── frontend/
+│   ├── package.json
+│   ├── vite.config.ts
+│   └── src/
+│       ├── App.tsx
+│       ├── components/
+│       │   ├── StreamPlayer.tsx   # hidden hls.js + <video> — never unmounts
+│       │   ├── AppHeader.tsx      # brand + user avatar button
+│       │   ├── UserMenu.tsx       # dropdown: profile / settings / theme / sign-out
+│       │   ├── SettingsModal.tsx  # modal: theme selector (auto/light/dark)
+│       │   ├── ProfileModal.tsx   # modal: guest profile placeholder
+│       │   ├── TabBar.tsx         # mobile-only Library/Queue tab switcher
+│       │   ├── NowPlayingBar.tsx  # controls + progress bar
+│       │   ├── QueuePanel.tsx     # drag-to-reorder queue (@dnd-kit/sortable)
+│       │   └── LibraryTree.tsx    # Artist → Album → Track (lazy-loaded)
+│       ├── store/               # Zustand: playerStore, queueStore, libraryStore, uiStore
+│       └── api/                 # REST helpers + auto-reconnecting WebSocket client
+└── nginx/
+    └── nginx.conf               # HLS serving + SPA proxy + CORS headers
+```
+
+## Architecture Decisions (Why These Choices)
+
+**Unified audio+video HLS stream:** The output is ALWAYS video (H.264) + audio (AAC). When the current queue item is an audio file, FFmpeg composites the album art as a still-image video layer. This keeps the client architecture trivially simple — always one `<video>` element, one URL, no source-switching mid-session.
+
+**HLS over WebRTC/RTMP:** Universal device support with no per-device app installs. HLS works in every browser via hls.js and natively in Safari. Latency (6–15 s) is acceptable for a home jukebox.
+
+**SQLite over PostgreSQL:** Single-host deployment. No separate DB service to manage. Alembic is in place from day one, so a Postgres swap is `alembic upgrade head` + a connection string change.
+
+**One container:** Frontend, backend, FFmpeg, and Nginx share one image. Easier home-server deployment. Splitting services would add operational complexity with no payoff at this scale.
+
+**FastAPI BackgroundTasks (not Celery):** Library scans at home-server scale don't need a distributed task queue. FastAPI's built-in `BackgroundTasks` is sufficient. Celery can be swapped in later without API changes.
+
+**`media_roots` as a first-class DB table:** Multiple library directories are rows in a table, not a config blob. This gives the scanner clean per-root tracking and timestamps, and gives a future admin panel something concrete to manage.
+
+## Database Schema
+
+| Table | Key Fields | Notes |
+|---|---|---|
+| `artists` | `id`, `name`, `image_path` | image_path nullable — backfilled by future enrichment |
+| `albums` | `id`, `artist_id`, `title`, `release_year`, `cover_art_path` | Cover art extracted from tags during scan |
+| `media` | `id`, `album_id` (nullable), `artist_id` (nullable), `title`, `file_path`, `media_root_id`, `type` (AUDIO/VIDEO), `duration_seconds`, `track_number` (nullable), `width` (nullable), `height` (nullable), `last_scanned_at` | Video files may not belong to an album — nullable FKs intentional |
+| `media_roots` | `id`, `path`, `label`, `enabled`, `last_scanned_at` | One row per watched directory |
+| `queue` | `id`, `media_id`, `sort_order` (float), `status` (pending/playing/played), `enqueued_at` | Float sort_order: reorder by `(a+b)/2` between neighbors |
+| `app_config` | `id`, `key`, `value` | Default volume, fallback playlist path, etc. |
+
+## REST API Reference
+
+### Library
+- `GET /api/library/artists` — paginated artist list
+- `GET /api/library/artists/{id}/albums`
+- `GET /api/library/albums/{id}/media`
+- `GET /api/library/videos` — standalone video files (no album)
+- `GET /api/library/search?q=...&type=audio|video|all`
+- `GET /api/library/media/{id}/cover` — proxies cover art / video thumbnail
+
+### Queue
+- `GET /api/queue` — ordered queue
+- `POST /api/queue` — body: `{"media_id": 42}` — appends
+- `PATCH /api/queue/{id}` — body: `{"sort_order": 1.5}` — repositions
+- `DELETE /api/queue/{id}` — removes
+
+### Playback
+- `GET /api/now-playing` — current media object + position + `type` (audio/video)
+- `POST /api/playback/skip`
+- `POST /api/playback/pause`
+- `POST /api/playback/resume`
+- `POST /api/playback/volume` — body: `{"level": 0–100}`
+
+### Admin
+- `GET /api/admin/media-roots`
+- `POST /api/admin/media-roots`
+- `DELETE /api/admin/media-roots/{id}`
+- `POST /api/admin/scan` — triggers async rescan (`?root_id=` for one root)
+- `GET /api/admin/scan/status` — last scan timestamps + file counts per root
+
+## WebSocket Events (`/ws/state`)
+
+Server pushes JSON to every connected client. Clients react (update progress bar, re-fetch queue, show toast).
+
+```json
+{ "event": "playback_tick", "media_id": 104, "position": 124.3, "duration": 210 }
+{ "event": "now_playing_changed", "media": { "type": "video", "...": "full media object" } }
+{ "event": "queue_updated" }
+{ "event": "library_scan_complete", "root_id": 2, "added": 42, "removed": 3 }
+```
+
+## Key Commands
+
+### Backend (Python / FastAPI)
+
+```bash
+# Install dependencies (from backend/)
+pip install -e ".[dev]"
+
+# Run development server
+uvicorn app.main:app --reload --port 8000
+
+# Run Alembic migrations
+alembic upgrade head
+
+# Create a new migration after model changes
+alembic revision --autogenerate -m "describe the change"
+
+# Run tests
+pytest
+
+# Trigger a library scan manually (via API)
+curl -X POST http://localhost:8000/api/admin/scan
+```
+
+### Frontend (Node / React)
+
+```bash
+# Install dependencies (from frontend/)
+npm install
+
+# Key packages: hls.js zustand @tabler/icons-react @dnd-kit/core @dnd-kit/sortable
+# (installed automatically via package.json once frontend/ is initialized)
+
+# Run Vite dev server (proxies /api and /ws to localhost:8000)
+npm run dev
+
+# Build for production
+npm run build
+
+# Preview production build
+npm run preview
+```
+
+### FFmpeg / ffprobe
+
+```bash
+# Inspect a media file's codec and duration
+ffprobe -v quiet -print_format json -show_streams -show_format path/to/file.mp4
+
+# Test HLS output manually (bypassing the playback loop)
+ffmpeg -re -i input.mp4 -c:v libx264 -c:a aac \
+  -f hls -hls_time 2 -hls_list_size 10 \
+  -hls_flags delete_segments /tmp/hls/stream.m3u8
+```
+
+### Docker
+
+```bash
+# Build and start the full stack
+docker compose up --build
+
+# Tail all service logs
+docker compose logs -f
+
+# Rebuild only the backend image layer
+docker compose build backend
+
+# Open a shell in the running container
+docker compose exec jukebox bash
+```
+
+### Testing Playback
+
+```bash
+# Test stream in VLC (no browser needed)
+vlc http://localhost/stream.m3u8
+
+# Test stream with curl (verify segments are being written)
+curl -s http://localhost/stream.m3u8 | head -20
+
+# Watch the stream directly
+ffplay http://localhost/stream.m3u8
+```
+
+## UI Reference Files (Phase 9)
+
+Two files in the project root define the entire frontend design:
+
+- **`Jukebox_UI_Spec.md`** — component tree, store shapes, interaction→API mapping, accessibility rules, design tokens. Read this before touching any Phase 9 task.
+- **`jukebox_ui_wireframe.html`** — a fully working, responsive HTML prototype. Open in a browser, resize across 768px. Inspect element freely — it's the canonical source for spacing, colors, and hover states.
+- **`docs/ui-spec.md`** — quick-reference summary (component file map, npm packages, token table, interaction table).
+
+**Key frontend decisions from the spec:**
+- No Tailwind — plain CSS with custom property tokens (copy `:root` from the wireframe into `index.css`)
+- Icons: `@tabler/icons-react` (outline style, specific icon names listed in `Jukebox_UI_Spec.md` §5)
+- Drag-to-reorder: `@dnd-kit/sortable` (not native HTML5 drag, not react-beautiful-dnd)
+- Four Zustand stores: `playerStore`, `queueStore`, `libraryStore`, `uiStore`
+- `<StreamPlayer>` (hidden `<video>`) lives in `App.tsx` and **must never unmount**
+
+## Per-Task Completion Workflow
+
+Every ROADMAP.md task must go through these steps before being marked done. The `/continue` command enforces this automatically.
+
+1. **Implement** the task. No scope creep into adjacent tasks.
+2. **Test** using the phase-appropriate method (see `docs/testing.md`):
+   - Phases 1–2: VLC/ffplay opens `stream.m3u8` and plays
+   - Phase 3: Browser + LAN device test
+   - Phase 4: `curl` the new endpoint; verify FFmpeg spawns and stream updates
+   - Phase 5: Run scanner via CLI; verify DB rows
+   - Phases 6–8: `pytest` passes; hit endpoints with `curl`
+   - Phase 9: `npx playwright test` passes
+   - Phase 10: `docker compose up --build` from scratch; verify from a second machine
+   - Phase 11: Full end-to-end checklist
+3. **Mark done**: Change `[ ]` to `[x]` in ROADMAP.md. If the whole phase is complete, add `**Completed:** YYYY-MM-DD` beneath the phase header and create `docs/phases/phase-NN-name.md`.
+4. **Update docs** as needed:
+   - New endpoint → `docs/api-reference.md`
+   - Setup/run instructions changed → `docs/development-setup.md`
+   - New architectural pattern → `docs/architecture.md`
+   - New test approach → `docs/testing.md`
+5. **Update Current Status** at the bottom of this file.
+
+## Docker Desktop Testing
+
+This project runs on Docker Desktop for Windows (WSL2 backend). See `docs/docker.md` for the full guide.
+
+**Quick reference:**
+```bash
+# Build and start the full container
+docker compose up --build
+
+# Watch logs in real time
+docker compose logs -f
+
+# Open a shell inside the container
+docker compose exec jukebox bash
+
+# Verify the HLS stream
+curl -I http://localhost/stream.m3u8
+
+# Verify the API
+curl http://localhost/api/now-playing
+
+# Stream in VLC (no browser needed)
+vlc http://localhost/stream.m3u8
+```
+
+**Docker Desktop UI:** Open the Containers panel to see running containers, view logs, and exec into the container without using the terminal. The Stats tab shows FFmpeg encoding CPU usage.
+
+**Windows gotcha:** `network_mode: host` routes through WSL2 on Windows. `jukebox.local` mDNS may not propagate outside WSL2 during development — use the host's LAN IP directly for cross-device testing.
+
+## Documentation
+
+Live documentation lives in `docs/`. Update the relevant file every time a ROADMAP.md task is completed.
+
+| File | Update when... |
+|---|---|
+| `docs/architecture.md` | A new pattern or component is introduced |
+| `docs/development-setup.md` | Setup steps, env vars, or run commands change |
+| `docs/api-reference.md` | Any endpoint is added or modified |
+| `docs/testing.md` | A new test type or test command is introduced |
+| `docs/docker.md` | Docker config, volumes, or ports change |
+| `docs/phases/phase-NN.md` | A phase is fully completed |
+
+## Automated UI Testing (Phase 9+)
+
+At the start of Phase 9, before writing React components, set up Playwright:
+
+```bash
+# From frontend/
+npm install -D @playwright/test
+npx playwright install chromium
+```
+
+Create `frontend/playwright.config.ts` pointing at `http://localhost:5173` with the Vite dev server as the `webServer`. See `docs/testing.md` for the full config and test file list.
+
+Run tests with:
+```bash
+npx playwright test           # headless
+npx playwright test --headed  # see the browser
+npx playwright test --ui      # Playwright UI mode (best for debugging)
+```
+
+Playwright tests live in `frontend/tests/`. Write smoke tests first (`smoke.spec.ts`) then expand to player, queue, library, and WebSocket tests.
+
+## What NOT to Do (Deferred to Post-v1)
+
+Do not implement any of the following during v1 development. They are explicitly out of scope:
+
+- **Authentication** — no PIN auth, no JWT, no user roles. The system is LAN-local, single-user to start.
+- **Background worker frameworks** — no APScheduler, no Celery, no Redis. FastAPI BackgroundTasks is the ceiling for v1.
+- **PostgreSQL** — SQLite only. Alembic is already the migration layer, so the swap is cheap when needed.
+- **MusicBrainz / Cover Art Archive enrichment** — scanner reads existing tags only. No external API calls.
+- **Multi-room sync / Snapcast** — one room, one stream.
+- **PWA features** — no web manifest, no Media Session API, no install-to-homescreen.
+- **Admin web UI** — admin operations go through REST endpoints directly for now.
+- **Video thumbnails (auto-generated)** — use embedded cover art from tags only for v1.
+- **Separate frontend/backend containers** — everything stays in one container for v1.
+
+If any of these topics come up during implementation, note them for later but do not implement them now.
+
+## Known Risks and Gotchas
+
+### FFmpeg Playback Loop
+The playback loop in `main.py` spawns one FFmpeg subprocess per track. HLS segment numbers increment continuously across track boundaries (via `-start_number`) so hls.js sees a seamless stream. Pause is implemented by suspending the FFmpeg process (`SIGSTOP`/`SIGCONT` on Linux) — position is estimated from wall-clock elapsed time minus accumulated pause duration.
+
+Key edge cases to be aware of:
+- If FFmpeg exits non-zero, the loop logs the last 1500 chars of stderr and advances to the next queue item.
+- Skip signals the running process via `ffmpeg_player.skip()`, which sets an asyncio Event and calls `process.terminate()`.
+- Segment counter is re-synced from disk at the start of each track to survive restarts.
+
+### HLS Latency
+HLS has 6–15 s latency by design. This is intentional and acceptable for a home jukebox. Do not try to optimize it during v1. Low-latency HLS (LL-HLS) is a post-v1 topic.
+
+### Sort Order Float Precision
+Queue reordering uses `(a + b) / 2` between two items. After many reorders, float precision degrades. Mitigation: a periodic renormalization pass (reassign sort_order to 1.0, 2.0, 3.0, ... for all pending items). Implement in `queue_manager.py` as a simple helper called after any reorder.
+
+### Avahi Requires Host Networking
+For `jukebox.local` mDNS to propagate on the LAN, the container needs `network_mode: host`. Get the app working first (Phases 1–9), then sort out networking in Phase 10.
+
+### SQLite Async Driver
+Use `aiosqlite` as the SQLAlchemy dialect (not the synchronous sqlite3). Connection string: `sqlite+aiosqlite:///./jukebox.db`. Mixing sync and async DB access will cause subtle errors.
+
+### Vite Dev Proxy
+During frontend development, Vite proxies `/api` and `/ws` to the FastAPI backend. Configure in `vite.config.ts` with target `http://localhost:8000`. Use relative paths (`/api/...`) in React source — never hardcode `localhost:8000`.
+
+## Build Order Summary
+
+Steps are sequential. Each must work end-to-end before proceeding:
+
+1. Audio streaming PoC (FFmpeg → HLS, verify in VLC)
+2. Video streaming PoC (unified A/V HLS via FFmpeg)
+3. Browser playback (Nginx + hls.js in a plain HTML page)
+4. FastAPI skip endpoint (prove FFmpegPlayer control round-trip)
+5. Multi-root library scanner (Mutagen + ffprobe → SQLite)
+6. Library REST endpoints (paginated reads + media-roots admin)
+7. Queue mechanics (queue table + Liquidsoap integration)
+8. WebSocket state broadcasts
+9. React frontend (full UI)
+10. Avahi + docker-compose (full container, LAN discovery)
+11. Polish (cover art, search, keyboard shortcuts, error handling)
+
+## Current Status
+
+**Active step:** All active backlog items complete. Awaiting new tasks.
+**Completed:** Phases 1–11 (2026-05-23/24) + post-v1 backlog (2026-06-06) + 2026-06-08:
+- Auth system (username+PIN, JWT httpOnly cookie, 4 roles, Guest queue rate-limit)
+- Settings modal (tabbed: Appearance/Users/App/Library with full admin controls)
+- Admin UI for media roots (Settings → Library tab: add/scan/delete roots, enrich art)
+- FTS5 full-text search (media_fts virtual table, prefix matching, relevance ranking)
+- Auto video thumbnails (ffmpeg poster frame extraction during scan)
+- PWA web manifest (install to home screen on Android/iOS)
+- MusicBrainz enrichment (fetch missing album art from MB + Cover Art Archive)
+- Reduced-latency HLS (1 s segments, hls.js liveSyncDurationCount=2, ~3–5 s latency)
+- PostgreSQL migration path (JUKEBOX_DB_URL env var, pip install .[postgres])
+- Nginx HTTPS (self-signed cert, HTTP/2 on 443, HTTP on 80)
+- Backup/restore scripts (scripts/backup.sh, scripts/restore.sh)
+- Play history (play_history table, per-user Recent + Top in Profile modal)
+- User self-registration (open signup, Basic role, logs in immediately)
+- Smart Playlists (Top Songs + Rare Gems, global stats, bulk-add from Queue panel with count/shuffle)
+- User First Name (first_name on users table, required on signup, editable in Profile modal, shown throughout app)
+- Kiosk Mode (built-in kiosk user bootstrapped at startup, one-click entry from UserMenu, plays to global stats only)
+- Queue "Added By" attribution (enqueue_source column, first_name/Guest/Jukebox/Smart Playlist shown in queue rows)
+- YouTube Music Video Downloader (yt-dlp; Advanced/Admin only; two-step modal in Library panel; auto-scan after download; JUKEBOX_YTDLP_DOWNLOAD_PATH / COOKIES_PATH / ARCHIVE_PATH env vars)
+**Next up:** All planned backlog items complete.
+**Blocker:** None.

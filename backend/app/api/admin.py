@@ -1,0 +1,263 @@
+from datetime import datetime
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth.dependencies import require_role
+from app.db.models import AppConfig, Media, MediaRoot, MediaType, User
+from app.db.session import get_db
+from app.services import enrichment as enrichment_service
+from app.services import scanner as scanner_service
+from app.services import ytdlp_service
+
+router = APIRouter(prefix="/api/admin", tags=["admin"])
+
+
+# ---------------------------------------------------------------------------
+# Schemas
+# ---------------------------------------------------------------------------
+
+class MediaRootCreate(BaseModel):
+    path: str
+    label: str
+    enabled: bool = True
+
+
+class MediaRootResponse(BaseModel):
+    id: int
+    path: str
+    label: str
+    enabled: bool
+    last_scanned_at: datetime | None
+
+    model_config = {"from_attributes": True}
+
+
+class ScanStatusEntry(BaseModel):
+    root_id: int
+    path: str
+    label: str
+    enabled: bool
+    last_scanned_at: datetime | None
+    audio_count: int
+    video_count: int
+
+
+# ---------------------------------------------------------------------------
+# Media roots CRUD
+# ---------------------------------------------------------------------------
+
+@router.get("/media-roots", response_model=list[MediaRootResponse])
+async def list_media_roots(db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(MediaRoot).order_by(MediaRoot.id))
+    return result.scalars().all()
+
+
+@router.post("/media-roots", response_model=MediaRootResponse, status_code=201)
+async def add_media_root(
+    body: MediaRootCreate,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role("admin")),
+):
+    existing = await db.execute(select(MediaRoot).where(MediaRoot.path == body.path))
+    if existing.scalar_one_or_none():
+        raise HTTPException(status_code=409, detail="A media root with this path already exists")
+    root = MediaRoot(path=body.path, label=body.label, enabled=body.enabled)
+    db.add(root)
+    await db.commit()
+    await db.refresh(root)
+    return root
+
+
+@router.delete("/media-roots/{root_id}", status_code=204)
+async def delete_media_root(
+    root_id: int,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role("admin")),
+):
+    root = await db.get(MediaRoot, root_id)
+    if root is None:
+        raise HTTPException(status_code=404, detail="Media root not found")
+    await db.delete(root)
+    await db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Scan trigger + status
+# ---------------------------------------------------------------------------
+
+def _run_scan(root_id: int | None) -> None:
+    import asyncio
+    from app.config import settings
+    from app.db.session import AsyncSessionLocal
+
+    async def _task():
+        async with AsyncSessionLocal() as session:
+            if root_id is not None:
+                root = await session.get(MediaRoot, root_id)
+                if root:
+                    await scanner_service.scan_root(session, root, settings.covers_dir)
+            else:
+                await scanner_service.scan_all(settings.covers_dir)
+
+    asyncio.run(_task())
+
+
+@router.post("/scan", status_code=202)
+async def trigger_scan(
+    background_tasks: BackgroundTasks,
+    root_id: int | None = None,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role("admin")),
+):
+    """Trigger an async library scan. Pass ?root_id= to scan a single root."""
+    if root_id is not None:
+        root = await db.get(MediaRoot, root_id)
+        if root is None:
+            raise HTTPException(status_code=404, detail="Media root not found")
+    background_tasks.add_task(_run_scan, root_id)
+    return {"status": "scan started", "root_id": root_id}
+
+
+@router.get("/scan/status", response_model=list[ScanStatusEntry])
+async def scan_status(db: AsyncSession = Depends(get_db)):
+    roots_result = await db.execute(select(MediaRoot).order_by(MediaRoot.id))
+    roots = roots_result.scalars().all()
+
+    entries: list[ScanStatusEntry] = []
+    for root in roots:
+        audio_count = (
+            await db.execute(
+                select(func.count()).where(
+                    Media.media_root_id == root.id, Media.type == MediaType.AUDIO
+                )
+            )
+        ).scalar_one()
+        video_count = (
+            await db.execute(
+                select(func.count()).where(
+                    Media.media_root_id == root.id, Media.type == MediaType.VIDEO
+                )
+            )
+        ).scalar_one()
+        entries.append(
+            ScanStatusEntry(
+                root_id=root.id,
+                path=root.path,
+                label=root.label,
+                enabled=root.enabled,
+                last_scanned_at=root.last_scanned_at,
+                audio_count=audio_count,
+                video_count=video_count,
+            )
+        )
+    return entries
+
+
+# ---------------------------------------------------------------------------
+# App config (admin only)
+# ---------------------------------------------------------------------------
+
+_CONFIG_KEYS = {"guest_queue_limit_per_hour"}
+_CONFIG_DEFAULTS = {"guest_queue_limit_per_hour": "3"}
+
+
+class AppConfigResponse(BaseModel):
+    guest_queue_limit_per_hour: int
+
+
+class AppConfigUpdate(BaseModel):
+    guest_queue_limit_per_hour: int | None = None
+
+
+async def _get_config_value(db: AsyncSession, key: str) -> str:
+    row = (await db.execute(select(AppConfig).where(AppConfig.key == key))).scalar_one_or_none()
+    return row.value if row else _CONFIG_DEFAULTS[key]
+
+
+@router.get("/config", response_model=AppConfigResponse)
+async def get_config(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role("admin")),
+):
+    return AppConfigResponse(
+        guest_queue_limit_per_hour=int(await _get_config_value(db, "guest_queue_limit_per_hour")),
+    )
+
+
+@router.patch("/config", status_code=204)
+async def update_config(
+    body: AppConfigUpdate,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role("admin")),
+):
+    updates = body.model_dump(exclude_none=True)
+    for key, value in updates.items():
+        row = (await db.execute(select(AppConfig).where(AppConfig.key == key))).scalar_one_or_none()
+        if row:
+            row.value = str(value)
+        else:
+            db.add(AppConfig(key=key, value=str(value)))
+    await db.commit()
+
+
+# ---------------------------------------------------------------------------
+# MusicBrainz enrichment
+# ---------------------------------------------------------------------------
+
+class EnrichStatus(BaseModel):
+    last_run: str | None
+    found: int
+    skipped: int
+    failed: int
+    total_checked: int
+
+
+def _run_enrich() -> None:
+    import asyncio
+    from app.config import settings
+    asyncio.run(enrichment_service.enrich_missing_art(settings.covers_dir))
+
+
+@router.post("/enrich", status_code=202)
+async def trigger_enrich(
+    background_tasks: BackgroundTasks,
+    _: User = Depends(require_role("admin")),
+):
+    """Trigger MusicBrainz cover art enrichment for albums with no art."""
+    background_tasks.add_task(_run_enrich)
+    return {"status": "enrichment started"}
+
+
+@router.get("/enrich/status", response_model=EnrichStatus)
+async def enrich_status(_: User = Depends(require_role("admin"))):
+    """Return the result of the last enrichment run."""
+    return await enrichment_service.get_enrich_status()
+
+
+# ---------------------------------------------------------------------------
+# yt-dlp video downloader
+# ---------------------------------------------------------------------------
+
+class YtDlpDownloadRequest(BaseModel):
+    url: str
+    artist: str
+    title: str
+
+
+@router.post("/ytdlp", status_code=202)
+async def start_ytdlp_download(
+    body: YtDlpDownloadRequest,
+    background_tasks: BackgroundTasks,
+    _: User = Depends(require_role("advanced")),
+):
+    """Kick off a yt-dlp download in the background. Requires Advanced or Admin role."""
+    url = body.url.strip()
+    artist = body.artist.strip()
+    title = body.title.strip()
+    if not url or not artist or not title:
+        raise HTTPException(status_code=422, detail="url, artist, and title are all required")
+    background_tasks.add_task(ytdlp_service.run_download, url, artist, title)
+    return {"status": "started"}

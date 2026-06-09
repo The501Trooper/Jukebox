@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Jukebox Pause Test</title>
+  <style>
+    body { font-family: monospace; padding: 20px; }
+    .log { border: 1px solid #ccc; padding: 10px; height: 400px; overflow-y: auto; background: #f5f5f5; }
+    .log-entry { margin: 5px 0; }
+    .paused { color: red; }
+    .playing { color: green; }
+    .tick { color: blue; }
+    button { margin: 5px; padding: 10px; }
+  </style>
+</head>
+<body>
+  <h1>Jukebox Pause/Resume Test</h1>
+  <div>
+    <button onclick="queueTrack()">Queue Track</button>
+    <button onclick="pause()">Pause</button>
+    <button onclick="resume()">Resume</button>
+  </div>
+  <h2>WebSocket Messages</h2>
+  <div class="log" id="log"></div>
+
+  <script>
+    const log = document.getElementById('log');
+    let ws = null;
+    let pausedAt = null;
+
+    function addLog(msg, className = '') {
+      const entry = document.createElement('div');
+      entry.className = `log-entry ${className}`;
+      entry.textContent = new Date().toLocaleTimeString() + ' - ' + msg;
+      log.appendChild(entry);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function connectWS() {
+      ws = new WebSocket(`ws://${window.location.host}/ws/state`);
+      ws.onopen = () => addLog('WebSocket connected');
+      ws.onmessage = (e) => {
+        const msg = JSON.parse(e.data);
+        if (msg.event === 'playback_tick') {
+          addLog(`Position: ${msg.position.toFixed(1)}s / ${msg.duration}s [${pausedAt ? 'PAUSED' : 'playing'}]`, 'tick');
+        } else if (msg.event === 'playback_paused') {
+          pausedAt = new Date();
+          addLog('PAUSE event received', 'paused');
+        } else if (msg.event === 'playback_resumed') {
+          pausedAt = null;
+          addLog('RESUME event received', 'playing');
+        } else if (msg.event === 'now_playing_changed') {
+          addLog(`Now playing: ${msg.media?.title || 'none'}`);
+        }
+      };
+      ws.onerror = () => addLog('WebSocket error');
+    }
+
+    function queueTrack() {
+      fetch('/api/queue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ media_id: 1 }) })
+        .then(() => addLog('Track queued'));
+    }
+
+    function pause() {
+      fetch('/api/playback/pause', { method: 'POST' })
+        .then(() => addLog('Pause requested'));
+    }
+
+    function resume() {
+      fetch('/api/playback/resume', { method: 'POST' })
+        .then(() => addLog('Resume requested'));
+    }
+
+    connectWS();
+  </script>
+</body>
+</html>
