@@ -1,0 +1,163 @@
+# Maps raw genre strings (lowercase) to canonical broad categories.
+# Matching is case-insensitive. If a raw genre isn't listed, it maps to "Other".
+
+Rock:
+  - rock
+  - classic rock
+  - hard rock
+  - soft rock
+  - alternative rock
+  - alternative
+  - indie rock
+  - indie
+  - garage rock
+  - psychedelic rock
+  - progressive rock
+  - prog rock
+  - art rock
+  - glam rock
+  - grunge
+  - post-rock
+  - southern rock
+  - blues rock
+  - folk rock
+  - country rock
+
+Metal:
+  - metal
+  - heavy metal
+  - death metal
+  - black metal
+  - thrash metal
+  - speed metal
+  - doom metal
+  - power metal
+  - symphonic metal
+  - progressive metal
+  - nu metal
+  - nu-metal
+  - metalcore
+  - deathcore
+  - groove metal
+
+Punk:
+  - punk
+  - punk rock
+  - pop punk
+  - hardcore punk
+  - hardcore
+  - post-punk
+  - emo
+  - ska punk
+  - ska
+
+Pop:
+  - pop
+  - synth-pop
+  - synthpop
+  - dance pop
+  - electropop
+  - teen pop
+  - bubblegum pop
+  - chamber pop
+  - dream pop
+  - k-pop
+  - j-pop
+  - europop
+
+Electronic:
+  - electronic
+  - electronica
+  - edm
+  - dance
+  - house
+  - techno
+  - trance
+  - drum and bass
+  - dnb
+  - dubstep
+  - ambient
+  - idm
+  - new wave
+  - synthwave
+  - vaporwave
+  - chillwave
+  - industrial
+  - ebm
+  - trip-hop
+  - downtempo
+  - breakbeat
+  - jungle
+  - garage
+  - uk garage
+
+Rap:
+  - rap
+  - hip-hop
+  - hip hop
+  - trap
+  - grime
+  - drill
+  - conscious hip hop
+  - gangsta rap
+  - crunk
+  - boom bap
+  - lo-fi hip hop
+
+R&B:
+  - r&b
+  - rnb
+  - soul
+  - funk
+  - neo soul
+  - contemporary r&b
+  - rhythm and blues
+  - motown
+  - disco
+
+Jazz:
+  - jazz
+  - bebop
+  - swing
+  - blues
+  - big band
+  - smooth jazz
+  - acid jazz
+  - jazz fusion
+  - latin jazz
+  - bossa nova
+
+Classical:
+  - classical
+  - opera
+  - orchestral
+  - symphony
+  - chamber music
+  - baroque
+  - romantic
+  - contemporary classical
+  - choral
+  - neoclassical
+
+Country:
+  - country
+  - country pop
+  - bluegrass
+  - americana
+  - outlaw country
+  - country rock
+  - honky tonk
+  - western
+
+Folk:
+  - folk
+  - folk pop
+  - traditional
+  - acoustic
+  - singer-songwriter
+  - celtic
+  - world music
+  - world
+  - latin
+  - reggae
+  - roots

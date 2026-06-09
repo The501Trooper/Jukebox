@@ -14,7 +14,7 @@ import { useLibraryStore } from '../store/libraryStore'
 import { usePlayerStore } from '../store/playerStore'
 import { useAuthStore } from '../store/authStore'
 import { useUiStore } from '../store/uiStore'
-import { enqueue, searchLibrary } from '../api/client'
+import { enqueue, searchLibrary, getLibraryGenres, getLibraryYears } from '../api/client'
 import type { Media, SearchMedia, SearchResult } from '../api/types'
 import CoverArt from './CoverArt'
 
@@ -148,6 +148,10 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
   const [searchResults, setSearchResults] = useState<SearchResult | null>(null)
   const [searching, setSearching] = useState(false)
   const [mediaFilter, setMediaFilter] = useState<'all' | 'audio' | 'video'>('all')
+  const [genreFilter, setGenreFilter] = useState<string>('')
+  const [yearFilter, setYearFilter] = useState<string>('')
+  const [availableGenres, setAvailableGenres] = useState<string[]>([])
+  const [availableYears, setAvailableYears] = useState<number[]>([])
   const searchInputRef = useRef<HTMLInputElement>(null)
 
   useImperativeHandle(ref, () => ({
@@ -156,8 +160,16 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
     },
   }))
 
-  useEffect(() => { loadArtists() }, [loadArtists])
+  useEffect(() => {
+    loadArtists(genreFilter || undefined, yearFilter ? Number(yearFilter) : undefined)
+  }, [loadArtists, genreFilter, yearFilter])
+
   useEffect(() => { loadUnattributedVideos() }, [loadUnattributedVideos])
+
+  useEffect(() => {
+    getLibraryGenres().then(setAvailableGenres).catch(() => {})
+    getLibraryYears().then(setAvailableYears).catch(() => {})
+  }, [])
 
   // Debounced search: 300 ms after the user stops typing
   useEffect(() => {
@@ -170,7 +182,12 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
     setSearching(true)
     const timer = setTimeout(async () => {
       try {
-        const results = await searchLibrary(q, mediaFilter)
+        const results = await searchLibrary(
+          q,
+          mediaFilter,
+          genreFilter || undefined,
+          yearFilter ? Number(yearFilter) : undefined,
+        )
         setSearchResults(results)
       } catch {
         setSearchResults({ artists: [], albums: [], media: [] })
@@ -179,7 +196,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
       }
     }, 300)
     return () => clearTimeout(timer)
-  }, [query, mediaFilter])
+  }, [query, mediaFilter, genreFilter, yearFilter])
 
   // When switching to Video filter, eagerly load video metadata for all artists
   useEffect(() => {
@@ -269,6 +286,38 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
           </button>
         ))}
       </div>
+
+      {/* Genre + Year dropdowns (shown when audio or all filter active and data available) */}
+      {mediaFilter !== 'video' && (availableGenres.length > 0 || availableYears.length > 0) && (
+        <div style={styles.filterRow}>
+          {availableGenres.length > 0 && (
+            <select
+              style={styles.filterSelect}
+              value={genreFilter}
+              onChange={(e) => setGenreFilter(e.target.value)}
+              aria-label="Filter by genre"
+            >
+              <option value="">All Genres</option>
+              {availableGenres.map((g) => (
+                <option key={g} value={g}>{g}</option>
+              ))}
+            </select>
+          )}
+          {availableYears.length > 0 && (
+            <select
+              style={styles.filterSelect}
+              value={yearFilter}
+              onChange={(e) => setYearFilter(e.target.value)}
+              aria-label="Filter by year"
+            >
+              <option value="">All Years</option>
+              {availableYears.map((y) => (
+                <option key={y} value={String(y)}>{y}</option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
 
       {/* Search results OR normal tree */}
       {isSearching ? (
@@ -590,6 +639,21 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     gap: 6,
     marginBottom: 10,
+  },
+  filterSelect: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: 500,
+    padding: '5px 6px',
+    borderRadius: 8,
+    border: '0.5px solid var(--border-secondary)',
+    background: 'var(--bg-secondary)',
+    color: 'var(--text-secondary)',
+    cursor: 'pointer',
+    fontFamily: 'inherit',
+    outline: 'none',
+    appearance: 'none' as const,
+    WebkitAppearance: 'none' as const,
   },
   filterPill: {
     flex: 1,
