@@ -1,0 +1,14 @@
+# Normalize line endings
+* text=auto
+
+# Shell scripts must stay LF — CRLF breaks shebang execution in Linux containers
+*.sh text eol=lf
+entrypoint.sh text eol=lf
+
+# Python source — LF only
+*.py text eol=lf
+
+# Config files that run inside the container
+supervisord.conf text eol=lf
+nginx/nginx.conf text eol=lf
+avahi/*.service text eol=lf
