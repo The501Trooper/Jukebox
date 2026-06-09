@@ -19,9 +19,13 @@ services:
       - "443:443"
     volumes:
       # ── Music library ────────────────────────────────────────────────────────
-      # Set LIBRARY_PATH_1 (and optionally LIBRARY_PATH_2) in .env
+      # Set LIBRARY_PATH_1 in .env. For network drives see the notes in
+      # .env.example and the named-volume CIFS block at the bottom of this file.
       - ${LIBRARY_PATH_1}:/media/library1:ro
+      # Additional libraries: uncomment a line per extra folder and add the
+      # matching container path to MEDIA_PATHS in the environment section below.
       # - ${LIBRARY_PATH_2}:/media/library2:ro
+      # - ${LIBRARY_PATH_3}:/media/library3:ro
 
       # ── yt-dlp ──────────────────────────────────────────────────────────────
       # Downloaded videos land here and are visible in the library.
@@ -36,7 +40,9 @@ services:
 
     environment:
       # List every container path from the volumes above, comma-separated.
-      # Add /media/library2 here if you uncommented that volume line.
+      # Add /media/library2, /media/library3, etc. for each extra library you
+      # uncommented above. Paths that don't exist at startup are skipped with a
+      # warning (e.g. a NAS that is temporarily offline).
       - MEDIA_PATHS=/media/library1,/media/downloads
 
       # yt-dlp paths (match the container-side mounts above)
@@ -59,3 +65,22 @@ volumes:
   jukebox-db:
   jukebox-covers:
   jukebox-ssl:
+
+# ── Optional: mount a SMB/CIFS share as a Docker named volume ─────────────────
+# Linux/Mac only. Lets Docker mount the NAS directly — no host-side pre-mount.
+# Steps:
+#   1. Set NAS_USER and NAS_PASS in .env
+#   2. Uncomment the nas_music block below
+#   3. Replace 192.168.1.x/Music with your NAS IP and share name
+#   4. In the jukebox service volumes section, replace:
+#        - ${LIBRARY_PATH_1}:/media/library1:ro
+#      with:
+#        - nas_music:/media/library1:ro
+#   5. Remove LIBRARY_PATH_1 from .env (it is no longer needed)
+#
+# nas_music:
+#   driver: local
+#   driver_opts:
+#     type: cifs
+#     o: "username=${NAS_USER},password=${NAS_PASS},vers=3.0,ro"
+#     device: "//192.168.1.x/Music"

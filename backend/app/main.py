@@ -228,6 +228,21 @@ async def _auto_configure_media() -> None:
                 session.add(MediaRoot(path=path, label=label, enabled=True))
         await session.commit()
     logger.info("Auto-configured media paths: %s", paths)
+
+    accessible = []
+    for path in paths:
+        if os.path.isdir(path):
+            accessible.append(path)
+        else:
+            logger.warning(
+                "Media path '%s' is not accessible at startup "
+                "(network drive offline or path does not exist). "
+                "Skipping initial scan for this root — use Admin → Scan to retry.",
+                path,
+            )
+
+    if not accessible:
+        return
     try:
         await scanner_service.scan_all()
         logger.info("Initial library scan complete.")
