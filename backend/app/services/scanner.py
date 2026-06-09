@@ -124,7 +124,7 @@ def _guess_image_ext(data: bytes) -> str:
 # Ordered by specificity — longer patterns before shorter ones so "; " beats ";".
 _ARTIST_SPLIT_RE = re.compile(
     r"\s*;\s*"                  # semicolons:   "A; B; C"
-    r"|\s*/\s*"                 # slash:        "A / B"
+    r"|\s+/\s+"                 # slash:        "A / B"  (not "AC/DC")
     r"|\s+feat(?:\.|uring)\s+"  # feat.:        "A feat. B" / "A featuring B"
     r"|\s+ft\.\s+",             # ft.:          "A ft. B"
     re.IGNORECASE,
