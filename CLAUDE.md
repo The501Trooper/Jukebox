@@ -233,10 +233,32 @@ Two files in the project root define the entire frontend design:
 - Four Zustand stores: `playerStore`, `queueStore`, `libraryStore`, `uiStore`
 - `<StreamPlayer>` (hidden `<video>`) lives in `App.tsx` and **must never unmount**
 
+## Git Branching Strategy
+
+The project is on a private GitHub repository. All new work is developed on a named branch and merged to `main` via pull request. **Never commit directly to `main`.**
+
+Branch format: `{category}/{short-description}/{version}`
+
+| Category | When to use |
+|---|---|
+| `feature` | New functionality, tools, or logic |
+| `ticket` | Formal ticket — include ticket number first (e.g. `ticket/42-queue-crash/base`) |
+| `bugfix` | Issues not from a ticket |
+| `release` | Increment ready for production |
+| `maintenance` | Package upgrades, cleanup, documentation |
+
+- **Short description:** 6 words or fewer, hyphen-separated.
+- **Version:** `base` for first iteration; `v2`, `v3`, ... for reworks.
+
+**Claude Code branches** may exist locally in any format but are **never pushed to remote**. When Claude Code changes are ready, create a properly named branch, commit there, and push that branch.
+
+See `docs/git-workflow.md` for full details and examples.
+
 ## Per-Task Completion Workflow
 
 Every ROADMAP.md task must go through these steps before being marked done. The `/continue` command enforces this automatically.
 
+0. **Branch**: Ensure you are on a correctly named branch (not `main`) before writing any code.
 1. **Implement** the task. No scope creep into adjacent tasks.
 2. **Test** using the phase-appropriate method (see `docs/testing.md`):
    - Phases 1–2: VLC/ffplay opens `stream.m3u8` and plays
@@ -296,6 +318,7 @@ Live documentation lives in `docs/`. Update the relevant file every time a ROADM
 | `docs/testing.md` | A new test type or test command is introduced |
 | `docs/docker.md` | Docker config, volumes, or ports change |
 | `docs/phases/phase-NN.md` | A phase is fully completed |
+| `docs/git-workflow.md` | Branching strategy or merge rules change |
 
 ## Automated UI Testing (Phase 9+)
 
@@ -377,8 +400,8 @@ Steps are sequential. Each must work end-to-end before proceeding:
 
 ## Current Status
 
-**Active step:** All active backlog items complete. Awaiting new tasks.
-**Completed:** Phases 1–11 (2026-05-23/24) + post-v1 backlog (2026-06-06) + 2026-06-08:
+**Active step:** Awaiting new tasks. Project is on GitHub; all future work goes on named branches (see Git Branching Strategy section).
+**Completed:** Phases 1–11 (2026-05-23/24) + post-v1 backlog (2026-06-06) + 2026-06-08 + 2026-06-09:
 - Auth system (username+PIN, JWT httpOnly cookie, 4 roles, Guest queue rate-limit)
 - Settings modal (tabbed: Appearance/Users/App/Library with full admin controls)
 - Admin UI for media roots (Settings → Library tab: add/scan/delete roots, enrich art)
@@ -397,5 +420,6 @@ Steps are sequential. Each must work end-to-end before proceeding:
 - Kiosk Mode (built-in kiosk user bootstrapped at startup, one-click entry from UserMenu, plays to global stats only)
 - Queue "Added By" attribution (enqueue_source column, first_name/Guest/Jukebox/Smart Playlist shown in queue rows)
 - YouTube Music Video Downloader (yt-dlp; Advanced/Admin only; two-step modal in Library panel; auto-scan after download; JUKEBOX_YTDLP_DOWNLOAD_PATH / COOKIES_PATH / ARCHIVE_PATH env vars)
-**Next up:** All planned backlog items complete.
+- Git branching strategy established (feature/ticket/bugfix/release/maintenance, versioned branches, no direct pushes to main)
+**Next up:** Awaiting new feature requests or tickets.
 **Blocker:** None.

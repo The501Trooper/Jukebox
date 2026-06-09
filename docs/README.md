@@ -12,6 +12,7 @@ This folder contains living documentation that is updated as each ROADMAP.md tas
 | [testing.md](testing.md) | Testing strategy per phase, commands, and Playwright setup |
 | [docker.md](docker.md) | Docker Desktop guide for building, running, and debugging |
 | [ui-spec.md](ui-spec.md) | UI quick-reference: component map, stores, tokens, interactions |
+| [git-workflow.md](git-workflow.md) | Branch naming convention, merge strategy, and Claude Code branch rules |
 | [phases/](phases/) | Per-phase implementation notes added as each phase completes |
 
 **Full UI design files** (project root, not docs/):
@@ -26,6 +27,7 @@ These rules are enforced by the per-task workflow in `.claude/commands/continue.
 - Setup or run instructions changed → update `development-setup.md`
 - New architectural pattern or decision → update `architecture.md`
 - New test added or test approach changed → update `testing.md`
+- Branching strategy changes → update `git-workflow.md`
 - Phase completed → add `phases/phase-NN-name.md`
 
 ## Source of Truth Hierarchy
