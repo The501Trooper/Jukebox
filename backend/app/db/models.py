@@ -111,6 +111,27 @@ class Media(Base):
     artist: Mapped["Artist | None"] = relationship(back_populates="media")
     media_root: Mapped["MediaRoot"] = relationship(back_populates="media")
     queue_items: Mapped[list["QueueItem"]] = relationship(back_populates="media")
+    media_files: Mapped[list["MediaFile"]] = relationship(back_populates="media", cascade="all, delete-orphan")
+
+
+class MediaFile(Base):
+    """One row per physical file path that represents a Media item.
+
+    A single Media row can have multiple MediaFile rows when the same
+    track exists under different library roots or directory structures.
+    The playback loop picks the first non-missing path.
+    """
+    __tablename__ = "media_files"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    media_id: Mapped[int] = mapped_column(ForeignKey("media.id", ondelete="CASCADE"), nullable=False, index=True)
+    media_root_id: Mapped[int] = mapped_column(ForeignKey("media_roots.id", ondelete="CASCADE"), nullable=False, index=True)
+    file_path: Mapped[str] = mapped_column(String(1024), nullable=False, unique=True, index=True)
+    is_missing: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    last_scanned_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
+
+    media: Mapped["Media"] = relationship(back_populates="media_files")
+    media_root: Mapped["MediaRoot"] = relationship()
 
 
 class QueueItem(Base):
