@@ -2,7 +2,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_role
@@ -156,6 +156,46 @@ async def scan_status(db: AsyncSession = Depends(get_db)):
             )
         )
     return entries
+
+
+# ---------------------------------------------------------------------------
+# Purge missing media
+# ---------------------------------------------------------------------------
+
+class PurgeMissingResponse(BaseModel):
+    missing_count: int
+
+
+class PurgeResult(BaseModel):
+    deleted: int
+
+
+@router.get("/media/missing-count", response_model=PurgeMissingResponse)
+async def missing_media_count(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role("admin")),
+):
+    """Return the count of media rows currently marked is_missing=True."""
+    count = (
+        await db.execute(select(func.count()).where(Media.is_missing.is_(True)))
+    ).scalar_one()
+    return PurgeMissingResponse(missing_count=count)
+
+
+@router.delete("/media/missing", response_model=PurgeResult)
+async def purge_missing_media(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role("admin")),
+):
+    """Hard-delete all media rows marked is_missing=True, including FTS index cleanup."""
+    result = await db.execute(select(Media.id).where(Media.is_missing.is_(True)))
+    ids = list(result.scalars().all())
+    if ids:
+        for mid in ids:
+            await db.execute(text("DELETE FROM media_fts WHERE media_id = :id"), {"id": mid})
+        await db.execute(delete(Media).where(Media.id.in_(ids)))
+        await db.commit()
+    return PurgeResult(deleted=len(ids))
 
 
 # ---------------------------------------------------------------------------
