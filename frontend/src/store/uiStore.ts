@@ -36,6 +36,7 @@ interface UiState {
   smartPlaylistOpen: boolean
   downloadVideoOpen: boolean
   ytdlpResult: { status: 'success' | 'error'; message?: string; title?: string; artist?: string } | null
+  toast: { id: number; message: string; type: 'success' | 'error' } | null
   setActiveTab: (tab: 'library' | 'queue') => void
   setUserMenuOpen: (open: boolean) => void
   setTheme: (theme: Theme) => void
@@ -50,7 +51,11 @@ interface UiState {
   setSmartPlaylistOpen: (open: boolean) => void
   setDownloadVideoOpen: (open: boolean) => void
   setYtdlpResult: (result: { status: 'success' | 'error'; message?: string; title?: string; artist?: string } | null) => void
+  showToast: (message: string, type?: 'success' | 'error') => void
+  hideToast: () => void
 }
+
+let toastIdCounter = 0
 
 export const useUiStore = create<UiState>((set) => ({
   activeTab: 'library',
@@ -66,6 +71,7 @@ export const useUiStore = create<UiState>((set) => ({
   smartPlaylistOpen: false,
   downloadVideoOpen: false,
   ytdlpResult: null,
+  toast: null,
   setActiveTab: (activeTab) => set({ activeTab }),
   setUserMenuOpen: (userMenuOpen) => set({ userMenuOpen }),
   setTheme: (theme) => set({ theme }),
@@ -83,4 +89,6 @@ export const useUiStore = create<UiState>((set) => ({
   setSmartPlaylistOpen: (smartPlaylistOpen) => set({ smartPlaylistOpen }),
   setDownloadVideoOpen: (downloadVideoOpen) => set({ downloadVideoOpen }),
   setYtdlpResult: (ytdlpResult) => set({ ytdlpResult }),
+  showToast: (message, type = 'success') => set({ toast: { id: ++toastIdCounter, message, type } }),
+  hideToast: () => set({ toast: null }),
 }))
