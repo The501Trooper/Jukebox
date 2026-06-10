@@ -52,16 +52,18 @@ function AppearanceTab() {
       </div>
       <div style={s.row}>
         <span style={s.fieldLabel}>Text size</span>
-        <div style={s.themeButtons}>
-          {UI_SCALE_OPTIONS.map((scale) => (
-            <button
-              key={scale}
-              style={{ ...s.themeBtn, ...(uiScale === scale ? s.themeBtnActive : {}) }}
-              onClick={() => setUiScale(scale, userId)}
-            >
-              {UI_SCALE_LABELS[scale]}
-            </button>
-          ))}
+        <div style={s.scaleSlider}>
+          <input
+            type="range"
+            min={0}
+            max={UI_SCALE_OPTIONS.length - 1}
+            step={1}
+            value={UI_SCALE_OPTIONS.indexOf(uiScale as typeof UI_SCALE_OPTIONS[number])}
+            onChange={(e) => setUiScale(UI_SCALE_OPTIONS[Number(e.target.value)], userId)}
+            style={{ flex: 1, accentColor: 'var(--text-primary)' }}
+            aria-label="Text size"
+          />
+          <span style={s.scaleValue}>{UI_SCALE_LABELS[uiScale]}</span>
         </div>
       </div>
     </div>
@@ -988,6 +990,19 @@ const s: Record<string, React.CSSProperties> = {
     background: 'var(--text-primary)',
     color: 'var(--bg-primary)',
     border: '0.5px solid var(--text-primary)',
+  },
+  scaleSlider: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+    maxWidth: 200,
+  },
+  scaleValue: {
+    fontSize: 12,
+    color: 'var(--text-secondary)',
+    minWidth: 36,
+    textAlign: 'right',
   },
   userList: {
     display: 'flex',
