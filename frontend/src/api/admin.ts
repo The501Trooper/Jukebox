@@ -87,6 +87,21 @@ export const apiTriggerEnrich = () =>
 export const apiEnrichStatus = () =>
   request<EnrichStatus>('/api/admin/enrich/status')
 
+// Metadata enrichment (genre/year)
+export interface EnrichMetadataStatus {
+  last_run: string | null
+  updated: number
+  skipped: number
+  failed: number
+  total_checked: number
+}
+
+export const apiTriggerEnrichMetadata = () =>
+  request<{ status: string }>('/api/admin/enrich-metadata', { method: 'POST' })
+
+export const apiEnrichMetadataStatus = () =>
+  request<EnrichMetadataStatus>('/api/admin/enrich-metadata/status')
+
 // Backup / restore
 export interface BackupEntry {
   filename: string
