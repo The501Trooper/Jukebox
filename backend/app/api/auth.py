@@ -185,7 +185,7 @@ async def list_users(
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_role("admin")),
 ):
-    result = await db.execute(select(User).order_by(User.username))
+    result = await db.execute(select(User).order_by(User.username.collate("NOCASE"), User.username))
     return result.scalars().all()
 
 
