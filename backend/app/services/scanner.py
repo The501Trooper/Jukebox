@@ -241,7 +241,7 @@ async def _process_audio(
 
     stem = Path(file_path).stem
     title = (_str_tag(tags, "title") or stem)
-    raw_artist = _str_tag(tags, "artist", "albumartist") or "Unknown Artist"
+    raw_artist = _str_tag(tags, "albumartist", "artist") or "Unknown Artist"
     artist_name = _first_artist(raw_artist)
     album_title = _str_tag(tags, "album")
     track_number = _int_tag(tags, "tracknumber")
@@ -293,8 +293,8 @@ async def _process_video(
     # Artist: prefer embedded tags, fall back to parent folder name
     fmt_tags = probe.get("format", {}).get("tags", {})
     raw_artist = (
-        fmt_tags.get("artist") or fmt_tags.get("ARTIST")
-        or fmt_tags.get("album_artist") or fmt_tags.get("ALBUM_ARTIST")
+        fmt_tags.get("album_artist") or fmt_tags.get("ALBUM_ARTIST")
+        or fmt_tags.get("artist") or fmt_tags.get("ARTIST")
     )
     if not raw_artist:
         # Use immediate parent directory name, unless it IS the media root
