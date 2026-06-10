@@ -399,7 +399,7 @@ Return the result of the last metadata enrichment run. Admin only.
 ## Smart Playlists
 
 ### GET /api/smart-playlists _(implemented)_
-List available smart playlists (`top_songs`, `rare_gems`). No auth required.
+List available smart playlists (`top_songs`, `rare_gems`, `unplayed`). No auth required.
 
 ---
 
