@@ -9,8 +9,8 @@ import {
 import {
   apiGetConfig, apiUpdateConfig,
   apiListMediaRoots, apiAddMediaRoot, apiDeleteMediaRoot, apiTriggerScan, apiScanStatus,
-  apiTriggerEnrich, apiEnrichStatus, apiMissingCount, apiPurgeMissing,
-  apiTriggerEnrichMetadata, apiEnrichMetadataStatus,
+  apiEnrichStatus, apiMissingCount, apiPurgeMissing,
+  apiEnrichMetadataStatus, apiTriggerUpdateMetadata,
   apiCreateBackup, apiListBackups, apiRestoreBackup, apiUploadBackup,
   type ScanStatus, type EnrichStatus, type EnrichMetadataStatus, type BackupEntry,
 } from '../api/admin'
@@ -552,10 +552,10 @@ function LibraryTab() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [scanning, setScanning] = useState<Record<number | 'all', boolean>>({} as Record<number | 'all', boolean>)
+  const [refreshing, setRefreshing] = useState<Record<number | 'all', boolean>>({} as Record<number | 'all', boolean>)
   const [deleteConfirm, setDeleteConfirm] = useState<Record<number, boolean>>({})
-  const [enriching, setEnriching] = useState(false)
+  const [updatingMetadata, setUpdatingMetadata] = useState(false)
   const [enrichStatus, setEnrichStatus] = useState<EnrichStatus | null>(null)
-  const [enrichingMeta, setEnrichingMeta] = useState(false)
   const [enrichMetaStatus, setEnrichMetaStatus] = useState<EnrichMetadataStatus | null>(null)
   const [missingCount, setMissingCount] = useState(0)
   const [purging, setPurging] = useState(false)
@@ -598,24 +598,13 @@ function LibraryTab() {
 
   useEffect(() => { load() }, [load])
 
-  async function handleEnrich() {
-    setEnriching(true)
-    try { await apiTriggerEnrich() } catch { /* silent */ }
-    // Refresh status after a delay to let enrichment begin
-    setTimeout(() => {
-      apiEnrichStatus().then(s => setEnrichStatus(s)).catch(() => {})
-      setEnriching(false)
-    }, 3000)
-  }
-
-  async function handleEnrichMetadata() {
-    setEnrichingMeta(true)
-    try { await apiTriggerEnrichMetadata() } catch { /* silent */ }
-    // Refresh status after a delay to let enrichment begin
-    setTimeout(() => {
-      apiEnrichMetadataStatus().then(s => setEnrichMetaStatus(s)).catch(() => {})
-      setEnrichingMeta(false)
-    }, 3000)
+  async function handleUpdateMetadata() {
+    setUpdatingMetadata(true)
+    try { await apiTriggerUpdateMetadata() } catch { /* silent */ }
+    // Revert button after 3s, refresh status after a longer delay since this
+    // chains a forced scan + two MusicBrainz enrichment passes
+    setTimeout(() => setUpdatingMetadata(false), 3000)
+    setTimeout(() => load(), 8000)
   }
 
   async function handlePurgeMissing() {
@@ -648,6 +637,17 @@ function LibraryTab() {
     } catch { /* silent */ }
     // Revert button after 3s, refresh status after 5s
     setTimeout(() => setScanning(s => ({ ...s, [key]: false })), 3000)
+    setTimeout(() => load(), 5000)
+  }
+
+  async function handleRefreshMetadata(rootId?: number) {
+    const key = rootId ?? 'all'
+    setRefreshing(s => ({ ...s, [key]: true }))
+    try {
+      await apiTriggerScan(rootId, true)
+    } catch { /* silent */ }
+    // Revert button after 3s, refresh status after 5s
+    setTimeout(() => setRefreshing(s => ({ ...s, [key]: false })), 3000)
     setTimeout(() => load(), 5000)
   }
 
@@ -697,20 +697,12 @@ function LibraryTab() {
             {scanning['all'] ? 'Scanning…' : 'Scan All'}
           </button>
           <button
-            style={{ ...s.smallBtn, ...(enriching ? { opacity: 0.6 } : {}) }}
-            onClick={handleEnrich}
-            disabled={enriching}
-            title="Fetch missing cover art from MusicBrainz"
+            style={{ ...s.smallBtn, ...(updatingMetadata ? { opacity: 0.6 } : {}) }}
+            onClick={handleUpdateMetadata}
+            disabled={updatingMetadata}
+            title="Re-read tags from files, then fill in missing genre/year and cover art from MusicBrainz"
           >
-            {enriching ? 'Enriching…' : 'Enrich Art'}
-          </button>
-          <button
-            style={{ ...s.smallBtn, ...(enrichingMeta ? { opacity: 0.6 } : {}) }}
-            onClick={handleEnrichMetadata}
-            disabled={enrichingMeta}
-            title="Fill in missing genre/year from MusicBrainz (database only, files are not modified)"
-          >
-            {enrichingMeta ? 'Enriching…' : 'Enrich Metadata'}
+            {updatingMetadata ? 'Updating…' : 'Update Metadata'}
           </button>
           <button
             style={{
@@ -745,6 +737,14 @@ function LibraryTab() {
                 disabled={!!scanning[row.root_id]}
               >
                 {scanning[row.root_id] ? 'Scanning…' : 'Scan'}
+              </button>
+              <button
+                style={{ ...s.smallBtn, ...(refreshing[row.root_id] ? { opacity: 0.6 } : {}) }}
+                onClick={() => handleRefreshMetadata(row.root_id)}
+                disabled={!!refreshing[row.root_id]}
+                title="Re-read tags from files and update title/artist/album/genre/year/track/duration (no file changes, no MusicBrainz lookups)"
+              >
+                {refreshing[row.root_id] ? 'Refreshing…' : 'Refresh'}
               </button>
               <button
                 style={{

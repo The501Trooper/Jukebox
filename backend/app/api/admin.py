@@ -90,7 +90,7 @@ async def delete_media_root(
 # Scan trigger + status
 # ---------------------------------------------------------------------------
 
-def _run_scan(root_id: int | None) -> None:
+def _run_scan(root_id: int | None, force: bool = False) -> None:
     import asyncio
     from app.config import settings
     from app.db.session import AsyncSessionLocal
@@ -100,9 +100,9 @@ def _run_scan(root_id: int | None) -> None:
             if root_id is not None:
                 root = await session.get(MediaRoot, root_id)
                 if root:
-                    await scanner_service.scan_root(session, root, settings.covers_dir)
+                    await scanner_service.scan_root(session, root, settings.covers_dir, force=force)
             else:
-                await scanner_service.scan_all(settings.covers_dir)
+                await scanner_service.scan_all(settings.covers_dir, force=force)
 
     asyncio.run(_task())
 
@@ -111,16 +111,21 @@ def _run_scan(root_id: int | None) -> None:
 async def trigger_scan(
     background_tasks: BackgroundTasks,
     root_id: int | None = None,
+    force: bool = False,
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_role("admin")),
 ):
-    """Trigger an async library scan. Pass ?root_id= to scan a single root."""
+    """Trigger an async library scan. Pass ?root_id= to scan a single root.
+
+    Pass ?force=true to re-extract metadata for every file, even if it
+    hasn't changed since the last scan (used by "Refresh Metadata").
+    """
     if root_id is not None:
         root = await db.get(MediaRoot, root_id)
         if root is None:
             raise HTTPException(status_code=404, detail="Media root not found")
-    background_tasks.add_task(_run_scan, root_id)
-    return {"status": "scan started", "root_id": root_id}
+    background_tasks.add_task(_run_scan, root_id, force)
+    return {"status": "scan started", "root_id": root_id, "force": force}
 
 
 @router.get("/missing-count")
@@ -297,6 +302,29 @@ async def trigger_enrich_metadata(
 async def enrich_metadata_status(_: User = Depends(require_role("admin"))):
     """Return the result of the last metadata enrichment run."""
     return await enrichment_service.get_enrich_metadata_status()
+
+
+def _run_update_metadata() -> None:
+    import asyncio
+    from app.config import settings
+
+    async def _task():
+        await scanner_service.scan_all(settings.covers_dir, force=True)
+        await enrichment_service.enrich_missing_metadata()
+        await enrichment_service.enrich_missing_art(settings.covers_dir)
+
+    asyncio.run(_task())
+
+
+@router.post("/update-metadata", status_code=202)
+async def trigger_update_metadata(
+    background_tasks: BackgroundTasks,
+    _: User = Depends(require_role("admin")),
+):
+    """Refresh metadata from files, then enrich missing genre/year and cover
+    art from MusicBrainz, in that order."""
+    background_tasks.add_task(_run_update_metadata)
+    return {"status": "metadata update started"}
 
 
 # ---------------------------------------------------------------------------

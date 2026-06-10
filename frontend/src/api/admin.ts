@@ -60,8 +60,13 @@ export const apiAddMediaRoot = (path: string, label: string, enabled = true) =>
 export const apiDeleteMediaRoot = (id: number) =>
   request<void>(`/api/admin/media-roots/${id}`, { method: 'DELETE' })
 
-export const apiTriggerScan = (rootId?: number) =>
-  request<{ status: string }>(`/api/admin/scan${rootId != null ? `?root_id=${rootId}` : ''}`, { method: 'POST' })
+export const apiTriggerScan = (rootId?: number, force?: boolean) => {
+  const params = [
+    rootId != null ? `root_id=${rootId}` : '',
+    force ? 'force=true' : '',
+  ].filter(Boolean).join('&')
+  return request<{ status: string }>(`/api/admin/scan${params ? `?${params}` : ''}`, { method: 'POST' })
+}
 
 export const apiScanStatus = () =>
   request<ScanStatus[]>('/api/admin/scan/status')
@@ -101,6 +106,9 @@ export const apiTriggerEnrichMetadata = () =>
 
 export const apiEnrichMetadataStatus = () =>
   request<EnrichMetadataStatus>('/api/admin/enrich-metadata/status')
+
+export const apiTriggerUpdateMetadata = () =>
+  request<{ status: string }>('/api/admin/update-metadata', { method: 'POST' })
 
 // Backup / restore
 export interface BackupEntry {
