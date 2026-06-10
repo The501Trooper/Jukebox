@@ -405,8 +405,12 @@ async def _fts_delete(session: AsyncSession, media_ids: list[int]) -> None:
 # Main scan logic
 # ---------------------------------------------------------------------------
 
-async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: str) -> int:
-    """Scan one media_root. Returns count of upserted files."""
+async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: str, force: bool = False) -> int:
+    """Scan one media_root. Returns count of upserted files.
+
+    If `force` is True, re-extract metadata for every file even if it has
+    not changed since the last scan (used by the "Refresh Metadata" action).
+    """
     root_path = Path(media_root.path)
     if not root_path.exists():
         logger.warning("Media root does not exist: %s", root_path)
@@ -441,7 +445,7 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
                 if result:
                     if result.is_missing:
                         result.is_missing = False
-                    if result.last_scanned_at:
+                    if result.last_scanned_at and not force:
                         try:
                             mtime = os.path.getmtime(full_path)
                             file_mtime = datetime.fromtimestamp(mtime, tz=timezone.utc)
@@ -597,7 +601,7 @@ async def repair_split_artists(session: AsyncSession, repairs: list[tuple[list[s
     await session.flush()
 
 
-async def scan_all(covers_dir: str | None = None) -> dict[int, int]:
+async def scan_all(covers_dir: str | None = None, force: bool = False) -> dict[int, int]:
     """Scan all enabled media_roots. Returns {root_id: files_upserted}."""
     from app.config import settings as cfg
     if covers_dir is None:
@@ -610,7 +614,7 @@ async def scan_all(covers_dir: str | None = None) -> dict[int, int]:
         roots = result.scalars().all()
         counts: dict[int, int] = {}
         for root in roots:
-            count = await scan_root(session, root, covers_dir)
+            count = await scan_root(session, root, covers_dir, force=force)
             counts[root.id] = count
             logger.info("Scanned root %s: %d files upserted", root.path, count)
             try:
