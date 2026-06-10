@@ -25,7 +25,7 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: 
         aria-checked={checked}
         aria-label={label}
       >
-        <div style={{ ...s.thumb, transform: checked ? 'translateX(16px)' : 'translateX(2px)' }} />
+        <div style={{ ...s.thumb, transform: checked ? 'translateX(16px)' : 'translateX(2px)', background: checked ? 'var(--bg-primary)' : 'var(--text-secondary)' }} />
       </div>
     </label>
   )
@@ -276,12 +276,13 @@ const s: Record<string, React.CSSProperties> = {
   },
   track: {
     width: 36, height: 20, borderRadius: 10, cursor: 'pointer',
+    border: '1px solid var(--border-secondary)',
     transition: 'background 0.2s', position: 'relative', flexShrink: 0,
   },
   thumb: {
     position: 'absolute', top: 2, width: 16, height: 16,
-    borderRadius: '50%', background: 'var(--bg-primary)',
-    transition: 'transform 0.2s',
+    borderRadius: '50%',
+    transition: 'transform 0.2s, background 0.2s',
   },
   previewHeader: { fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.6px', color: 'var(--text-tertiary)' },
   previewList: { display: 'flex', flexDirection: 'column', gap: 2, flex: 1, overflowY: 'auto' },
