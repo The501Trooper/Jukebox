@@ -54,6 +54,8 @@ class MediaResponse(BaseModel):
     track_number: int | None
     width: int | None
     height: int | None
+    genre: str | None
+    year: int | None
 
     model_config = {"from_attributes": True}
 
@@ -75,6 +77,8 @@ class SearchMediaResponse(BaseModel):
     type: str  # 'audio' or 'video' (lowercased for frontend consistency)
     duration_seconds: float | None
     track_number: int | None
+    genre: str | None
+    year: int | None
 
 
 class SearchResult(BaseModel):
@@ -264,6 +268,8 @@ async def search(
                 type=m.type.value.lower(),
                 duration_seconds=m.duration_seconds,
                 track_number=m.track_number,
+                genre=m.genre,
+                year=m.year,
             )
             for m, a in rows_sorted
         ]

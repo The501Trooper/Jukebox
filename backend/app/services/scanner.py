@@ -228,6 +228,7 @@ async def _process_audio(
     album_title = _str_tag(tags, "album")
     track_number = _int_tag(tags, "tracknumber")
     release_year = _int_tag(tags, "date", "year")
+    genre = _str_tag(tags, "genre")
 
     cover_rel = await asyncio.to_thread(_extract_cover_art, raw_tags, file_path, covers_dir)
 
@@ -255,6 +256,8 @@ async def _process_audio(
         media_root_id=media_root.id,
         duration_seconds=duration,
         track_number=track_number,
+        genre=genre,
+        year=release_year,
         last_scanned_at=datetime.now(timezone.utc),
     )
 
@@ -285,6 +288,14 @@ async def _process_video(
     if raw_artist:
         artist = await _get_or_create_artist(session, _first_artist(raw_artist))
 
+    genre = fmt_tags.get("genre") or fmt_tags.get("GENRE")
+    year_raw = (
+        fmt_tags.get("date") or fmt_tags.get("DATE")
+        or fmt_tags.get("year") or fmt_tags.get("YEAR")
+    )
+    year_match = re.match(r"(\d{4})", year_raw) if year_raw else None
+    year = int(year_match.group(1)) if year_match else None
+
     # Only extract thumbnail if the file actually has a video stream
     cover_art_path: str | None = None
     has_video_stream = any(
@@ -306,6 +317,8 @@ async def _process_video(
         width=width,
         height=height,
         cover_art_path=cover_art_path,
+        genre=genre,
+        year=year,
         last_scanned_at=datetime.now(timezone.utc),
     )
 
@@ -460,6 +473,8 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
                         existing_obj.track_number = new_media.track_number
                         existing_obj.width = new_media.width
                         existing_obj.height = new_media.height
+                        existing_obj.genre = new_media.genre
+                        existing_obj.year = new_media.year
                         existing_obj.last_scanned_at = new_media.last_scanned_at
                         # Only set cover_art_path if we got one and didn't have one before
                         if new_media.cover_art_path and not existing_obj.cover_art_path:
