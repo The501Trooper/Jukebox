@@ -422,5 +422,6 @@ Steps are sequential. Each must work end-to-end before proceeding:
 - YouTube Music Video Downloader (yt-dlp; Advanced/Admin only; two-step modal in Library panel; auto-scan after download; JUKEBOX_YTDLP_DOWNLOAD_PATH / COOKIES_PATH / ARCHIVE_PATH env vars)
 - Git branching strategy established (feature/ticket/bugfix/release/maintenance, versioned branches, no direct pushes to main)
 - Library search filters (2026-06-09): Genre category (raw genre tags pigeonholed into broad categories via backend/app/data/genre_map.yaml, media.genre_category column), Decade filter, and Search-scope (All/Title/Artist/Album); new GET /api/library/filters endpoint; collapsible "Filters" row in LibraryTree
+- Multi-path media dedup (2026-06-10): new `media_files` table (one row per physical file, FK to `media` + `media_roots`); `media` no longer has `file_path`/`media_root_id`; scanner dedupes new files against existing `media` rows by (artist, album, title, track number) and links them via `media_files` instead of creating duplicates; `media.is_missing` is now a denormalized cache (true only when all `media_files` rows are missing); playback uses `get_active_file_path()` to pick the first non-missing path ordered by `media_root_id`. See `docs/phases/multi-path-media-dedup-todo.md`.
 **Next up:** Awaiting new feature requests or tickets.
 **Blocker:** None.

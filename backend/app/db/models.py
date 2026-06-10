@@ -83,7 +83,7 @@ class MediaRoot(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     last_scanned_at: Mapped[datetime | None] = mapped_column(DateTime)
 
-    media: Mapped[list["Media"]] = relationship(back_populates="media_root")
+    media_files: Mapped[list["MediaFile"]] = relationship(back_populates="media_root")
 
 
 class Media(Base):
@@ -92,10 +92,8 @@ class Media(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     album_id: Mapped[int | None] = mapped_column(ForeignKey("albums.id", ondelete="SET NULL"), index=True)
     artist_id: Mapped[int | None] = mapped_column(ForeignKey("artists.id", ondelete="SET NULL"), index=True)
-    media_root_id: Mapped[int] = mapped_column(ForeignKey("media_roots.id", ondelete="CASCADE"), nullable=False, index=True)
 
     title: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
-    file_path: Mapped[str] = mapped_column(String(1024), nullable=False, unique=True, index=True)
     type: Mapped[MediaType] = mapped_column(Enum(MediaType), nullable=False)
 
     duration_seconds: Mapped[float | None] = mapped_column(Float)
@@ -108,12 +106,27 @@ class Media(Base):
     year: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     last_scanned_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
+    # True only when every associated MediaFile is also missing (see MediaFile.is_missing)
     is_missing: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     album: Mapped["Album | None"] = relationship(back_populates="media")
     artist: Mapped["Artist | None"] = relationship(back_populates="media")
-    media_root: Mapped["MediaRoot"] = relationship(back_populates="media")
+    files: Mapped[list["MediaFile"]] = relationship(back_populates="media", cascade="all, delete-orphan")
     queue_items: Mapped[list["QueueItem"]] = relationship(back_populates="media")
+
+
+class MediaFile(Base):
+    __tablename__ = "media_files"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    media_id: Mapped[int] = mapped_column(ForeignKey("media.id", ondelete="CASCADE"), nullable=False, index=True)
+    media_root_id: Mapped[int] = mapped_column(ForeignKey("media_roots.id", ondelete="CASCADE"), nullable=False, index=True)
+    file_path: Mapped[str] = mapped_column(String(1024), nullable=False, unique=True, index=True)
+    is_missing: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    last_scanned_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
+
+    media: Mapped["Media"] = relationship(back_populates="files")
+    media_root: Mapped["MediaRoot"] = relationship(back_populates="media_files")
 
 
 class QueueItem(Base):

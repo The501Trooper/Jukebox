@@ -49,7 +49,6 @@ class MediaResponse(BaseModel):
     album_id: int | None
     artist_id: int | None
     title: str
-    file_path: str
     type: MediaType
     duration_seconds: float | None
     track_number: int | None
