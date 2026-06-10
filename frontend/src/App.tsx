@@ -136,7 +136,7 @@ const styles: Record<string, React.CSSProperties> = {
   app: {
     display: 'flex',
     flexDirection: 'column',
-    height: '100vh',
+    height: '100dvh',
     maxWidth: 1100,
     margin: '0 auto',
     background: 'var(--bg-primary)',
