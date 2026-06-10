@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Album, Artist, Media, MediaType
 from app.db.session import get_db
+from app.services.genre_categorizer import CATEGORY_ORDER
 
 router = APIRouter(prefix="/api/library", tags=["library"])
 
@@ -55,6 +56,7 @@ class MediaResponse(BaseModel):
     width: int | None
     height: int | None
     genre: str | None
+    genre_category: str | None
     year: int | None
 
     model_config = {"from_attributes": True}
@@ -78,6 +80,7 @@ class SearchMediaResponse(BaseModel):
     duration_seconds: float | None
     track_number: int | None
     genre: str | None
+    genre_category: str | None
     year: int | None
 
 
@@ -85,6 +88,11 @@ class SearchResult(BaseModel):
     artists: list[ArtistResponse]
     albums: list[AlbumResponse]
     media: list[SearchMediaResponse]
+
+
+class LibraryFilters(BaseModel):
+    genres: list[str]
+    decades: list[int]
 
 
 # ---------------------------------------------------------------------------
@@ -188,12 +196,16 @@ async def list_videos(
     return Paginated(items=list(items), total=total, page=page, per_page=per_page)
 
 
-def _fts_query(q: str) -> str:
+_FTS_COLUMNS = {"title": "title", "artist": "artist_name", "album": "album_title"}
+
+
+def _fts_query(q: str, column: str | None = None) -> str:
     """Convert raw user input to an FTS5 prefix query.
 
     Each whitespace-separated token gets a trailing '*' for prefix matching.
     All tokens are AND-ed (FTS5 default). Special chars are stripped to avoid
-    syntax errors in the MATCH expression.
+    syntax errors in the MATCH expression. If `column` is given, the query is
+    restricted to that media_fts column.
     """
     import re as _re
     # Strip FTS5 special chars, then split on whitespace
@@ -201,21 +213,28 @@ def _fts_query(q: str) -> str:
     terms = [t for t in clean.strip().split() if t]
     if not terms:
         return '""'  # safe no-op that returns nothing
-    return " ".join(f"{t}*" for t in terms)
+    terms_q = " ".join(f"{t}*" for t in terms)
+    if column:
+        return f"{column}:({terms_q})"
+    return terms_q
 
 
 @router.get("/search", response_model=SearchResult)
 async def search(
-    q: str = Query(..., min_length=1),
+    q: str = Query(""),
     type: str = Query("all", pattern="^(audio|video|all)$"),
+    genre: str | None = Query(None),
+    decade: int | None = Query(None),
+    field: str = Query("all", pattern="^(all|title|artist|album)$"),
     db: AsyncSession = Depends(get_db),
 ):
+    q = q.strip()
     pattern = f"%{q}%"
 
     artists: list[Artist] = []
     albums: list[Album] = []
 
-    if type in ("audio", "all"):
+    if q and type in ("audio", "all") and field in ("all", "artist"):
         artist_res = await db.execute(
             select(Artist)
             .where(Artist.name.ilike(pattern))
@@ -224,6 +243,7 @@ async def search(
         )
         artists = list(artist_res.scalars().all())
 
+    if q and type in ("audio", "all") and field in ("all", "album"):
         album_res = await db.execute(
             select(Album)
             .where(Album.title.ilike(pattern))
@@ -232,49 +252,89 @@ async def search(
         )
         albums = list(album_res.scalars().all())
 
-    # FTS5 media search (ranked by relevance)
-    fts_q = _fts_query(q)
-    fts_result = await db.execute(
-        text("SELECT media_id FROM media_fts WHERE media_fts MATCH :q ORDER BY rank LIMIT 50"),
-        {"q": fts_q},
-    )
-    media_ids = [row.media_id for row in fts_result]
+    extra_filters = []
+    if type == "audio":
+        extra_filters.append(Media.type == MediaType.AUDIO)
+    elif type == "video":
+        extra_filters.append(Media.type == MediaType.VIDEO)
+    if genre:
+        extra_filters.append(Media.genre_category == genre)
+    if decade is not None:
+        extra_filters.append(Media.year >= decade)
+        extra_filters.append(Media.year < decade + 10)
 
     media: list[SearchMediaResponse] = []
-    if media_ids:
-        type_filter = []
-        if type == "audio":
-            type_filter = [Media.type == MediaType.AUDIO]
-        elif type == "video":
-            type_filter = [Media.type == MediaType.VIDEO]
+    rows: list = []
 
+    if q:
+        # FTS5 media search (ranked by relevance)
+        fts_q = _fts_query(q, _FTS_COLUMNS.get(field))
+        fts_result = await db.execute(
+            text("SELECT media_id FROM media_fts WHERE media_fts MATCH :q ORDER BY rank LIMIT 50"),
+            {"q": fts_q},
+        )
+        media_ids = [row.media_id for row in fts_result]
+
+        if media_ids:
+            unsorted_rows = (await db.execute(
+                select(Media, Artist)
+                .outerjoin(Artist, Media.artist_id == Artist.id)
+                .where(Media.id.in_(media_ids), Media.is_missing == False, *extra_filters)  # noqa: E712
+            )).all()
+
+            # Preserve FTS rank order
+            id_order = {mid: i for i, mid in enumerate(media_ids)}
+            rows = sorted(unsorted_rows, key=lambda r: id_order.get(r[0].id, 9999))
+    elif genre or decade is not None or type != "all":
+        # No text query — browse the library filtered by genre/decade/type only
         rows = (await db.execute(
             select(Media, Artist)
             .outerjoin(Artist, Media.artist_id == Artist.id)
-            .where(Media.id.in_(media_ids), Media.is_missing == False, *type_filter)  # noqa: E712
+            .where(Media.is_missing == False, *extra_filters)  # noqa: E712
+            .order_by(Media.title.collate("NOCASE"), Media.title)
+            .limit(200)
         )).all()
 
-        # Preserve FTS rank order
-        id_order = {mid: i for i, mid in enumerate(media_ids)}
-        rows_sorted = sorted(rows, key=lambda r: id_order.get(r[0].id, 9999))
-
-        media = [
-            SearchMediaResponse(
-                id=m.id,
-                album_id=m.album_id,
-                artist_id=m.artist_id,
-                artist_name=a.name if a else None,
-                title=m.title,
-                type=m.type.value.lower(),
-                duration_seconds=m.duration_seconds,
-                track_number=m.track_number,
-                genre=m.genre,
-                year=m.year,
-            )
-            for m, a in rows_sorted
-        ]
+    media = [
+        SearchMediaResponse(
+            id=m.id,
+            album_id=m.album_id,
+            artist_id=m.artist_id,
+            artist_name=a.name if a else None,
+            title=m.title,
+            type=m.type.value.lower(),
+            duration_seconds=m.duration_seconds,
+            track_number=m.track_number,
+            genre=m.genre,
+            genre_category=m.genre_category,
+            year=m.year,
+        )
+        for m, a in rows
+    ]
 
     return SearchResult(artists=artists, albums=albums, media=media)
+
+
+@router.get("/filters", response_model=LibraryFilters)
+async def get_filters(db: AsyncSession = Depends(get_db)):
+    """Return the available genre categories and decades present in the library,
+    for populating Library search filter dropdowns."""
+    genre_rows = (await db.execute(
+        select(Media.genre_category)
+        .where(Media.genre_category.is_not(None), Media.is_missing == False)  # noqa: E712
+        .distinct()
+    )).scalars().all()
+    present = set(genre_rows)
+    genres = [g for g in CATEGORY_ORDER if g in present]
+
+    year_rows = (await db.execute(
+        select(Media.year)
+        .where(Media.year.is_not(None), Media.is_missing == False)  # noqa: E712
+        .distinct()
+    )).scalars().all()
+    decades = sorted({(y // 10) * 10 for y in year_rows}, reverse=True)
+
+    return LibraryFilters(genres=genres, decades=decades)
 
 
 @router.get("/albums/{album_id}/cover")

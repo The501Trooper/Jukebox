@@ -99,10 +99,22 @@ export const getArtistVideos = (artist_id: number) =>
   request<import('./types').Media[]>(`/api/library/artists/${artist_id}/videos`)
 export const getUnattributedVideos = () =>
   request<import('./types').Media[]>('/api/library/videos/unattributed')
-export const searchLibrary = (q: string, type = 'all') =>
-  request<import('./types').SearchResult>(
-    `/api/library/search?q=${encodeURIComponent(q)}&type=${type}`,
-  )
+export interface SearchOptions {
+  genre?: string
+  decade?: number
+  field?: 'all' | 'title' | 'artist' | 'album'
+}
+
+export const searchLibrary = (q: string, type = 'all', opts: SearchOptions = {}) => {
+  const params = new URLSearchParams({ q, type })
+  if (opts.genre) params.set('genre', opts.genre)
+  if (opts.decade != null) params.set('decade', String(opts.decade))
+  if (opts.field) params.set('field', opts.field)
+  return request<import('./types').SearchResult>(`/api/library/search?${params.toString()}`)
+}
+
+export const getLibraryFilters = () =>
+  request<import('./types').LibraryFilters>('/api/library/filters')
 
 // yt-dlp video downloader
 export const downloadVideo = (url: string, artist: string, title: string) =>

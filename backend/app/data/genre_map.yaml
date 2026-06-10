@@ -1,0 +1,223 @@
+# Maps raw genre tags (from file metadata) to a small set of broad categories
+# for Library filtering. Categories are checked in order, top to bottom; the
+# first category with a matching keyword wins. More specific genres (Punk,
+# Metal) are listed before broader ones (Rock, Pop) so e.g. "Pop Punk" is
+# categorized as Punk rather than Pop.
+#
+# Matching is a case-insensitive substring match against the raw genre tag.
+# Genres that don't match anything fall back to "Other"; an empty/missing
+# genre tag stays uncategorized (null).
+#
+# To re-apply changes to existing library entries (without rescanning files),
+# trigger the "Update Metadata" admin action.
+
+categories:
+  - name: Punk
+    keywords:
+      - punk
+      - hardcore punk
+      - post-punk
+      - oi!
+      - skate punk
+      - horror punk
+      - crust
+      - anarcho
+
+  - name: Metal
+    keywords:
+      - metal
+      - djent
+      - grindcore
+      - thrash
+      - hardcore
+      - metalcore
+      - deathcore
+      - black metal
+      - death metal
+      - doom
+      - sludge
+      - groove metal
+      - power metal
+      - nu metal
+      - mathcore
+      - screamo
+
+  - name: Rock
+    keywords:
+      - rock
+      - grunge
+      - shoegaze
+      - emo
+      - indie
+      - britpop
+      - psychedelic
+      - garage
+      - post-rock
+      - hard rock
+      - alternative
+      - new wave
+      - surf
+      - prog
+
+  - name: Electronic
+    keywords:
+      - techno
+      - electronic
+      - electro
+      - house
+      - edm
+      - trance
+      - dubstep
+      - drum and bass
+      - drum & bass
+      - dnb
+      - synthwave
+      - ambient
+      - idm
+      - downtempo
+      - breakbeat
+      - breakcore
+      - hardstyle
+      - gabber
+      - garage  # NOTE: also under Rock; Rock is checked first, so "UK Garage" lands in Rock
+      - jungle
+      - glitch
+      - vaporwave
+      - chiptune
+      - eurodance
+      - trip hop
+      - big beat
+      - acid
+
+  - name: Hip-Hop/Rap
+    keywords:
+      - hip hop
+      - hip-hop
+      - hiphop
+      - rap
+      - trap
+      - grime
+      - boom bap
+      - drill
+      - gangsta
+      - crunk
+      - lo-fi hip hop
+
+  - name: R&B
+    keywords:
+      - r&b
+      - rnb
+      - r and b
+      - soul
+      - funk
+      - motown
+      - neo soul
+      - new jack swing
+      - quiet storm
+      - disco
+
+  - name: Pop
+    keywords:
+      - pop
+      - synth-pop
+      - synthpop
+      - dance-pop
+      - electropop
+      - k-pop
+      - j-pop
+      - power pop
+      - dream pop
+      - hyperpop
+      - bubblegum
+      - teen pop
+
+  - name: Classical
+    keywords:
+      - classical
+      - orchestra
+      - symphony
+      - opera
+      - baroque
+      - chamber music
+      - concerto
+      - sonata
+      - choral
+      - romantic
+      - minimalism
+      - contemporary classical
+      - early music
+      - cantata
+      - requiem
+
+  - name: Country
+    keywords:
+      - country
+      - bluegrass
+      - americana
+      - honky tonk
+      - outlaw country
+      - alt-country
+      - western
+      - rockabilly
+      - cajun
+
+  - name: Jazz
+    keywords:
+      - jazz
+      - bebop
+      - swing
+      - big band
+      - fusion
+      - dixieland
+      - hard bop
+      - cool jazz
+      - free jazz
+      - smooth jazz
+      - ragtime
+      - bossa nova
+
+  - name: Folk
+    keywords:
+      - folk
+      - acoustic
+      - singer-songwriter
+      - singer/songwriter
+      - celtic
+      - bluegrass folk
+      - traditional
+      - world
+      - flamenco
+      - indie folk
+      - freak folk
+
+  - name: Blues
+    keywords:
+      - blues
+      - delta blues
+      - chicago blues
+      - rhythm and blues
+      - boogie
+
+  - name: Reggae
+    keywords:
+      - reggae
+      - ska
+      - dub
+      - dancehall
+      - rocksteady
+      - roots
+      - ragga
+      - mento
+
+  - name: Soundtrack
+    keywords:
+      - soundtrack
+      - score
+      - musical
+      - theme
+      - film score
+      - video game
+      - chiptune  # NOTE: also under Electronic; Electronic is checked first
+      - ost
+      - incidental
+      - showtune

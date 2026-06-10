@@ -9,14 +9,17 @@ import {
   IconVideo,
   IconPlus,
   IconDownload,
+  IconAdjustments,
 } from '@tabler/icons-react'
 import { useLibraryStore } from '../store/libraryStore'
 import { usePlayerStore } from '../store/playerStore'
 import { useAuthStore } from '../store/authStore'
 import { useUiStore } from '../store/uiStore'
-import { enqueue, searchLibrary } from '../api/client'
-import type { Media, SearchMedia, SearchResult } from '../api/types'
+import { enqueue, searchLibrary, getLibraryFilters } from '../api/client'
+import type { Media, SearchMedia, SearchResult, LibraryFilters } from '../api/types'
 import CoverArt from './CoverArt'
+
+type FieldFilter = 'all' | 'title' | 'artist' | 'album'
 
 export interface LibraryTreeHandle {
   focusSearch(): void
@@ -148,6 +151,11 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
   const [searchResults, setSearchResults] = useState<SearchResult | null>(null)
   const [searching, setSearching] = useState(false)
   const [mediaFilter, setMediaFilter] = useState<'all' | 'audio' | 'video'>('all')
+  const [showFilters, setShowFilters] = useState(false)
+  const [genreFilter, setGenreFilter] = useState('')
+  const [decadeFilter, setDecadeFilter] = useState('')
+  const [fieldFilter, setFieldFilter] = useState<FieldFilter>('all')
+  const [filterOptions, setFilterOptions] = useState<LibraryFilters | null>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
 
   useImperativeHandle(ref, () => ({
@@ -158,11 +166,20 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
 
   useEffect(() => { loadArtists() }, [loadArtists])
   useEffect(() => { loadUnattributedVideos() }, [loadUnattributedVideos])
+  useEffect(() => {
+    getLibraryFilters().then(setFilterOptions).catch(() => setFilterOptions({ genres: [], decades: [] }))
+  }, [])
 
-  // Debounced search: 300 ms after the user stops typing
+  // Genre/decade can browse the library with no search text. The "Search in"
+  // field scope only applies to a text query, so it doesn't trigger browsing
+  // on its own.
+  const hasExtraFilters = !!genreFilter || !!decadeFilter
+
+  // Debounced search: 300 ms after the user stops typing (or immediately when
+  // genre/decade/search-scope filters change, even with an empty query)
   useEffect(() => {
     const q = query.trim()
-    if (!q) {
+    if (!q && !hasExtraFilters) {
       setSearchResults(null)
       setSearching(false)
       return
@@ -170,7 +187,11 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
     setSearching(true)
     const timer = setTimeout(async () => {
       try {
-        const results = await searchLibrary(q, mediaFilter)
+        const results = await searchLibrary(q, mediaFilter, {
+          genre: genreFilter || undefined,
+          decade: decadeFilter ? Number(decadeFilter) : undefined,
+          field: fieldFilter,
+        })
         setSearchResults(results)
       } catch {
         setSearchResults({ artists: [], albums: [], media: [] })
@@ -179,7 +200,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
       }
     }, 300)
     return () => clearTimeout(timer)
-  }, [query, mediaFilter])
+  }, [query, mediaFilter, genreFilter, decadeFilter, fieldFilter])
 
   // When switching to Video filter, eagerly load video metadata for all artists
   useEffect(() => {
@@ -220,7 +241,14 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
     }
   }
 
-  const isSearching = query.trim().length > 0
+  const isSearching = query.trim().length > 0 || hasExtraFilters
+
+  function resetExtraFilters() {
+    setGenreFilter('')
+    setDecadeFilter('')
+    setFieldFilter('all')
+    setShowFilters(false)
+  }
 
   return (
     <div style={styles.tree} data-testid="library-tree">
@@ -273,7 +301,63 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
             {f.charAt(0).toUpperCase() + f.slice(1)}
           </button>
         ))}
+        <button
+          style={{ ...styles.filterPill, ...(showFilters ? styles.filterPillActive : {}), flex: '0 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, padding: '5px 10px' }}
+          onClick={() => setShowFilters((v) => !v)}
+          aria-pressed={showFilters}
+          aria-label="More filters"
+          title="More filters"
+        >
+          <IconAdjustments size={14} aria-hidden="true" />
+        </button>
       </div>
+
+      {/* Extra filters: Genre / Decade / Search-in scope */}
+      {showFilters && (
+        <div style={styles.extraFilterRow}>
+          <select
+            style={styles.filterSelect}
+            value={genreFilter}
+            onChange={(e) => setGenreFilter(e.target.value)}
+            aria-label="Filter by genre"
+          >
+            <option value="">All Genres</option>
+            {filterOptions?.genres.map((g) => (
+              <option key={g} value={g}>{g}</option>
+            ))}
+          </select>
+          <select
+            style={styles.filterSelect}
+            value={decadeFilter}
+            onChange={(e) => setDecadeFilter(e.target.value)}
+            aria-label="Filter by decade"
+          >
+            <option value="">All Years</option>
+            {filterOptions?.decades.map((d) => (
+              <option key={d} value={d}>{d}s</option>
+            ))}
+          </select>
+          <select
+            style={styles.filterSelect}
+            value={fieldFilter}
+            onChange={(e) => setFieldFilter(e.target.value as FieldFilter)}
+            aria-label="Search in"
+          >
+            <option value="all">Search: All</option>
+            <option value="title">Search: Title</option>
+            <option value="artist">Search: Artist</option>
+            <option value="album">Search: Album</option>
+          </select>
+          <button
+            style={styles.clearSearch}
+            onClick={resetExtraFilters}
+            aria-label="Reset filters"
+            title="Reset filters"
+          >
+            <IconX size={14} aria-hidden="true" />
+          </button>
+        </div>
+      )}
 
       {/* Search results OR normal tree */}
       {isSearching ? (
@@ -613,6 +697,24 @@ const styles: Record<string, React.CSSProperties> = {
     background: 'var(--text-primary)',
     color: 'var(--bg-primary)',
     border: '0.5px solid transparent',
+  },
+  extraFilterRow: {
+    display: 'flex',
+    gap: 6,
+    marginBottom: 10,
+  },
+  filterSelect: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: 500,
+    padding: '5px 6px',
+    borderRadius: 'var(--radius-md)',
+    border: '0.5px solid var(--border-secondary)',
+    background: 'var(--bg-secondary)',
+    color: 'var(--text-secondary)',
+    cursor: 'pointer',
+    fontFamily: 'inherit',
+    minWidth: 0,
   },
   emptyState: {
     display: 'flex',

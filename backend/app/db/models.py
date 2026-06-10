@@ -104,6 +104,7 @@ class Media(Base):
     height: Mapped[int | None] = mapped_column(Integer)
     cover_art_path: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
     genre: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    genre_category: Mapped[str | None] = mapped_column(String(50), nullable=True, index=True)
     year: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     last_scanned_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())

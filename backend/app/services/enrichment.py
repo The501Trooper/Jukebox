@@ -26,6 +26,7 @@ from sqlalchemy.orm import selectinload
 
 from app.db.models import Album, AppConfig, Artist, Media, MediaType
 from app.db.session import AsyncSessionLocal
+from app.services.genre_categorizer import categorize as categorize_genre
 
 logger = logging.getLogger(__name__)
 
@@ -313,6 +314,7 @@ async def enrich_missing_metadata() -> dict:
                 if obj:
                     if genre is not None and obj.genre is None:
                         obj.genre = genre
+                        obj.genre_category = categorize_genre(genre)
                     if year is not None and obj.year is None:
                         obj.year = year
                     if album_year is not None and obj.album_id is not None:

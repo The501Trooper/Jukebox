@@ -48,12 +48,20 @@ export interface SearchMedia {
   type: 'audio' | 'video'
   duration_seconds: number | null
   track_number: number | null
+  genre: string | null
+  genre_category: string | null
+  year: number | null
 }
 
 export interface SearchResult {
   artists: Artist[]
   albums: Album[]
   media: SearchMedia[]
+}
+
+export interface LibraryFilters {
+  genres: string[]
+  decades: number[]
 }
 
 export interface NowPlaying {
