@@ -66,6 +66,12 @@ export const apiTriggerScan = (rootId?: number) =>
 export const apiScanStatus = () =>
   request<ScanStatus[]>('/api/admin/scan/status')
 
+export const apiMissingCount = () =>
+  request<{ count: number }>('/api/admin/missing-count')
+
+export const apiPurgeMissing = () =>
+  request<{ removed: number }>('/api/admin/missing/purge', { method: 'POST' })
+
 // Enrichment
 export interface EnrichStatus {
   last_run: string | null

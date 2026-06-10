@@ -315,6 +315,26 @@ Current scan status and last-scan metadata per root.
 
 ---
 
+### GET /api/admin/missing-count _(implemented)_
+Number of media rows currently flagged `is_missing=True` (files no longer found on disk during the last scan). Admin only.
+
+**Response**
+```json
+{ "count": 3 }
+```
+
+---
+
+### POST /api/admin/missing/purge _(implemented)_
+Permanently delete all media rows flagged `is_missing=True`, along with their queue entries and play history. Admin only. Irreversible.
+
+**Response**
+```json
+{ "removed": 3 }
+```
+
+---
+
 ## Internal (not exposed publicly)
 
 ### POST /api/internal/track-ended _(implemented — Phase 7)_
