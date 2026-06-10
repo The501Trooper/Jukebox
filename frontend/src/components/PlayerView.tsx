@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { IconMusic, IconVolume } from '@tabler/icons-react'
+import { useEffect, useRef, useState } from 'react'
+import { IconMusic, IconVolume, IconArrowsMaximize, IconArrowsMinimize, IconRefresh } from '@tabler/icons-react'
 import { usePlayerStore } from '../store/playerStore'
 import { useUiStore } from '../store/uiStore'
 import type { NowPlaying } from '../api/types'
@@ -28,6 +28,7 @@ export default function PlayerView() {
     return (
       <>
         <VideoOverlay nowPlaying={displayedTrack} />
+        <TopControls />
         {audioLocked && <AudioLockedOverlay />}
       </>
     )
@@ -65,7 +66,74 @@ export default function PlayerView() {
         )}
       </div>
 
+      <TopControls />
       {audioLocked && displayedTrack && <AudioLockedOverlay />}
+    </div>
+  )
+}
+
+const AUTO_HIDE_DELAY_MS = 5000
+
+function TopControls() {
+  const [visible, setVisible] = useState(true)
+  const [isFullscreen, setIsFullscreen] = useState(() => !!document.fullscreenElement)
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  useEffect(() => {
+    const showAndScheduleHide = () => {
+      setVisible(true)
+      if (hideTimer.current) clearTimeout(hideTimer.current)
+      hideTimer.current = setTimeout(() => setVisible(false), AUTO_HIDE_DELAY_MS)
+    }
+
+    showAndScheduleHide()
+
+    window.addEventListener('mousemove', showAndScheduleHide)
+    window.addEventListener('touchstart', showAndScheduleHide)
+    return () => {
+      window.removeEventListener('mousemove', showAndScheduleHide)
+      window.removeEventListener('touchstart', showAndScheduleHide)
+      if (hideTimer.current) clearTimeout(hideTimer.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    const onFullscreenChange = () => setIsFullscreen(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', onFullscreenChange)
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange)
+  }, [])
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen()
+    } else {
+      document.documentElement.requestFullscreen()
+    }
+  }
+
+  const refresh = () => {
+    window.location.reload()
+  }
+
+  return (
+    <div style={{ ...styles.topControls, opacity: visible ? 1 : 0, pointerEvents: visible ? 'auto' : 'none' }}>
+      <button
+        style={styles.iconBtn}
+        aria-label="Toggle fullscreen"
+        onClick={toggleFullscreen}
+      >
+        {isFullscreen
+          ? <IconArrowsMinimize size={20} aria-hidden="true" />
+          : <IconArrowsMaximize size={20} aria-hidden="true" />
+        }
+      </button>
+      <button
+        style={styles.iconBtn}
+        aria-label="Refresh page"
+        onClick={refresh}
+      >
+        <IconRefresh size={20} aria-hidden="true" />
+      </button>
     </div>
   )
 }
@@ -213,5 +281,29 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 14,
     fontWeight: 500,
     color: 'rgba(255,255,255,0.85)',
+  },
+  /* ---- Top-right controls (fullscreen / refresh) ---- */
+  topControls: {
+    position: 'fixed',
+    top: 'clamp(12px, 2vh, 24px)',
+    right: 'clamp(12px, 2vw, 24px)',
+    zIndex: 10,
+    display: 'flex',
+    gap: 10,
+    transition: 'opacity 0.8s ease',
+  },
+  iconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: '50%',
+    background: 'rgba(0,0,0,0.45)',
+    backdropFilter: 'blur(6px)',
+    border: 'none',
+    color: '#fff',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    cursor: 'pointer',
+    padding: 0,
   },
 }
