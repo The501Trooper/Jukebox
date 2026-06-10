@@ -335,6 +335,46 @@ Permanently delete all media rows flagged `is_missing=True`, along with their qu
 
 ---
 
+### POST /api/admin/enrich _(implemented)_
+Trigger a background MusicBrainz + Cover Art Archive lookup for albums with no cover art. Admin only. Returns immediately; progress is reported via `GET /api/admin/enrich/status` and the `enrichment_complete` WebSocket event.
+
+**Response:** `202 Accepted`
+```json
+{ "status": "enrichment started" }
+```
+
+---
+
+### GET /api/admin/enrich/status _(implemented)_
+Return the result of the last cover-art enrichment run. Admin only.
+
+**Response**
+```json
+{ "last_run": "2026-06-09T12:00:00+00:00", "found": 4, "skipped": 1, "failed": 2, "total_checked": 7 }
+```
+
+---
+
+### POST /api/admin/enrich-metadata _(implemented)_
+Trigger a background MusicBrainz lookup to fill in missing `genre`/`year` on media and `release_year` on albums. Only `NULL` fields are written — existing values are never overwritten, and nothing is written back to the media files. Admin only. Returns immediately; progress is reported via `GET /api/admin/enrich-metadata/status` and the `metadata_enrichment_complete` WebSocket event.
+
+**Response:** `202 Accepted`
+```json
+{ "status": "metadata enrichment started" }
+```
+
+---
+
+### GET /api/admin/enrich-metadata/status _(implemented)_
+Return the result of the last metadata enrichment run. Admin only.
+
+**Response**
+```json
+{ "last_run": "2026-06-09T12:00:00+00:00", "updated": 12, "skipped": 1, "failed": 5, "total_checked": 18 }
+```
+
+---
+
 ## Internal (not exposed publicly)
 
 ### POST /api/internal/track-ended _(implemented — Phase 7)_
@@ -382,4 +422,14 @@ Clients should re-fetch `GET /api/queue` on receiving this.
 **library_scan_complete** — fired when a scan finishes
 ```json
 { "event": "library_scan_complete", "root_id": 1, "added": 42, "removed": 3, "total": 1243 }
+```
+
+**enrichment_complete** — fired when a cover-art enrichment run finishes
+```json
+{ "event": "enrichment_complete", "found": 4, "skipped": 1, "failed": 2 }
+```
+
+**metadata_enrichment_complete** — fired when a genre/year metadata enrichment run finishes
+```json
+{ "event": "metadata_enrichment_complete", "updated": 12, "skipped": 1, "failed": 5 }
 ```

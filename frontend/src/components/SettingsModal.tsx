@@ -10,8 +10,9 @@ import {
   apiGetConfig, apiUpdateConfig,
   apiListMediaRoots, apiAddMediaRoot, apiDeleteMediaRoot, apiTriggerScan, apiScanStatus,
   apiTriggerEnrich, apiEnrichStatus, apiMissingCount, apiPurgeMissing,
+  apiTriggerEnrichMetadata, apiEnrichMetadataStatus,
   apiCreateBackup, apiListBackups, apiRestoreBackup, apiUploadBackup,
-  type ScanStatus, type EnrichStatus, type BackupEntry,
+  type ScanStatus, type EnrichStatus, type EnrichMetadataStatus, type BackupEntry,
 } from '../api/admin'
 
 type Theme = 'light' | 'dark' | 'auto'
@@ -554,6 +555,8 @@ function LibraryTab() {
   const [deleteConfirm, setDeleteConfirm] = useState<Record<number, boolean>>({})
   const [enriching, setEnriching] = useState(false)
   const [enrichStatus, setEnrichStatus] = useState<EnrichStatus | null>(null)
+  const [enrichingMeta, setEnrichingMeta] = useState(false)
+  const [enrichMetaStatus, setEnrichMetaStatus] = useState<EnrichMetadataStatus | null>(null)
   const [missingCount, setMissingCount] = useState(0)
   const [purging, setPurging] = useState(false)
   const [purgeConfirm, setPurgeConfirm] = useState(false)
@@ -568,8 +571,9 @@ function LibraryTab() {
     setLoading(true)
     setError('')
     try {
-      const [roots, statuses, es, mc] = await Promise.all([
+      const [roots, statuses, es, ems, mc] = await Promise.all([
         apiListMediaRoots(), apiScanStatus(), apiEnrichStatus().catch(() => null),
+        apiEnrichMetadataStatus().catch(() => null),
         apiMissingCount().catch(() => null),
       ])
       const statusMap = Object.fromEntries(statuses.map(s => [s.root_id, s]))
@@ -583,6 +587,7 @@ function LibraryTab() {
         video_count: statusMap[r.id]?.video_count ?? 0,
       })))
       if (es) setEnrichStatus(es)
+      if (ems) setEnrichMetaStatus(ems)
       if (mc) setMissingCount(mc.count)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load library roots')
@@ -600,6 +605,16 @@ function LibraryTab() {
     setTimeout(() => {
       apiEnrichStatus().then(s => setEnrichStatus(s)).catch(() => {})
       setEnriching(false)
+    }, 3000)
+  }
+
+  async function handleEnrichMetadata() {
+    setEnrichingMeta(true)
+    try { await apiTriggerEnrichMetadata() } catch { /* silent */ }
+    // Refresh status after a delay to let enrichment begin
+    setTimeout(() => {
+      apiEnrichMetadataStatus().then(s => setEnrichMetaStatus(s)).catch(() => {})
+      setEnrichingMeta(false)
     }, 3000)
   }
 
@@ -690,6 +705,14 @@ function LibraryTab() {
             {enriching ? 'Enriching…' : 'Enrich Art'}
           </button>
           <button
+            style={{ ...s.smallBtn, ...(enrichingMeta ? { opacity: 0.6 } : {}) }}
+            onClick={handleEnrichMetadata}
+            disabled={enrichingMeta}
+            title="Fill in missing genre/year from MusicBrainz (database only, files are not modified)"
+          >
+            {enrichingMeta ? 'Enriching…' : 'Enrich Metadata'}
+          </button>
+          <button
             style={{
               ...s.smallBtn,
               ...(purging || missingCount === 0 ? { opacity: 0.6 } : {}),
@@ -742,6 +765,13 @@ function LibraryTab() {
         <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 8 }}>
           Last enrichment: {enrichStatus.found} found · {enrichStatus.failed} not found · {enrichStatus.skipped} skipped
           {' · '}{formatRelativeTime(enrichStatus.last_run)}
+        </div>
+      )}
+
+      {enrichMetaStatus?.last_run && (
+        <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 8 }}>
+          Last metadata enrichment: {enrichMetaStatus.updated} updated · {enrichMetaStatus.failed} not found · {enrichMetaStatus.skipped} skipped
+          {' · '}{formatRelativeTime(enrichMetaStatus.last_run)}
         </div>
       )}
 

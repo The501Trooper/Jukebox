@@ -392,6 +392,9 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
 - [x] **Add-to-queue with + button** — replace tap-anywhere-to-add with an explicit `+` button on the right of each track row; clicking outside the button does nothing (prevents accidental queue adds while scrolling on mobile); `+` is always visible on mobile, hover-revealed on desktop
 - [x] **Accessibility: larger text & tap targets** — increase font size and row height on all library tree rows (artist, album, track); minimum ~44 px tap target on mobile; no structural layout changes needed
 
+#### Library Metadata
+- [x] **MusicBrainz metadata enrichment (genre/year)** — admin-triggered background task (Settings → Library tab, "Enrich Metadata" button) that looks up media on MusicBrainz and fills in missing `genre`/`year` (and `albums.release_year`); only fills `NULL` fields, never overwrites existing tag data, and writes to the database only — never back to media files
+
 ### Explicitly out of scope
 - ~~Media Session API~~ — no need for lock-screen controls or headphone buttons
 - ~~Crossfade / gapless playback~~ — brief silence between tracks is acceptable
