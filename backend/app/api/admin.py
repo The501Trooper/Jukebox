@@ -2,12 +2,12 @@ from datetime import datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_role
 from app.config import settings
-from app.db.models import AppConfig, Media, MediaRoot, MediaType, User
+from app.db.models import AppConfig, Media, MediaRoot, MediaType, PlayHistory, QueueItem, User
 from app.db.session import get_db
 from app.services import backup_service
 from app.services import enrichment as enrichment_service
@@ -121,6 +121,37 @@ async def trigger_scan(
             raise HTTPException(status_code=404, detail="Media root not found")
     background_tasks.add_task(_run_scan, root_id)
     return {"status": "scan started", "root_id": root_id}
+
+
+@router.get("/missing-count")
+async def missing_count(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role("admin")),
+):
+    """Return the number of media rows currently flagged as missing from disk."""
+    count = (
+        await db.execute(select(func.count()).where(Media.is_missing == True))  # noqa: E712
+    ).scalar_one()
+    return {"count": count}
+
+
+@router.post("/missing/purge")
+async def purge_missing(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role("admin")),
+):
+    """Permanently remove all media rows flagged as missing, along with their queue and play history entries."""
+    ids = (
+        await db.execute(select(Media.id).where(Media.is_missing == True))  # noqa: E712
+    ).scalars().all()
+    if not ids:
+        return {"removed": 0}
+
+    await db.execute(delete(QueueItem).where(QueueItem.media_id.in_(ids)))
+    await db.execute(delete(PlayHistory).where(PlayHistory.media_id.in_(ids)))
+    await db.execute(delete(Media).where(Media.id.in_(ids)))
+    await db.commit()
+    return {"removed": len(ids)}
 
 
 @router.get("/scan/status", response_model=list[ScanStatusEntry])

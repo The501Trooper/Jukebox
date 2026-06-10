@@ -9,7 +9,7 @@ import {
 import {
   apiGetConfig, apiUpdateConfig,
   apiListMediaRoots, apiAddMediaRoot, apiDeleteMediaRoot, apiTriggerScan, apiScanStatus,
-  apiTriggerEnrich, apiEnrichStatus,
+  apiTriggerEnrich, apiEnrichStatus, apiMissingCount, apiPurgeMissing,
   apiCreateBackup, apiListBackups, apiRestoreBackup, apiUploadBackup,
   type ScanStatus, type EnrichStatus, type BackupEntry,
 } from '../api/admin'
@@ -554,6 +554,9 @@ function LibraryTab() {
   const [deleteConfirm, setDeleteConfirm] = useState<Record<number, boolean>>({})
   const [enriching, setEnriching] = useState(false)
   const [enrichStatus, setEnrichStatus] = useState<EnrichStatus | null>(null)
+  const [missingCount, setMissingCount] = useState(0)
+  const [purging, setPurging] = useState(false)
+  const [purgeConfirm, setPurgeConfirm] = useState(false)
 
   // Add-root form
   const [newPath, setNewPath] = useState('')
@@ -565,8 +568,9 @@ function LibraryTab() {
     setLoading(true)
     setError('')
     try {
-      const [roots, statuses, es] = await Promise.all([
+      const [roots, statuses, es, mc] = await Promise.all([
         apiListMediaRoots(), apiScanStatus(), apiEnrichStatus().catch(() => null),
+        apiMissingCount().catch(() => null),
       ])
       const statusMap = Object.fromEntries(statuses.map(s => [s.root_id, s]))
       setRows(roots.map(r => ({
@@ -579,6 +583,7 @@ function LibraryTab() {
         video_count: statusMap[r.id]?.video_count ?? 0,
       })))
       if (es) setEnrichStatus(es)
+      if (mc) setMissingCount(mc.count)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load library roots')
     } finally {
@@ -596,6 +601,21 @@ function LibraryTab() {
       apiEnrichStatus().then(s => setEnrichStatus(s)).catch(() => {})
       setEnriching(false)
     }, 3000)
+  }
+
+  async function handlePurgeMissing() {
+    if (!purgeConfirm) {
+      setPurgeConfirm(true)
+      return
+    }
+    setPurging(true)
+    try {
+      await apiPurgeMissing()
+      await load()
+    } catch { /* silent */ } finally {
+      setPurging(false)
+      setPurgeConfirm(false)
+    }
   }
 
   // Auto-fill label from path
@@ -668,6 +688,18 @@ function LibraryTab() {
             title="Fetch missing cover art from MusicBrainz"
           >
             {enriching ? 'Enriching…' : 'Enrich Art'}
+          </button>
+          <button
+            style={{
+              ...s.smallBtn,
+              ...(purging || missingCount === 0 ? { opacity: 0.6 } : {}),
+              ...(purgeConfirm ? { color: 'var(--text-danger)', borderColor: 'var(--text-danger)' } : {}),
+            }}
+            onClick={handlePurgeMissing}
+            disabled={purging || missingCount === 0}
+            title="Permanently remove media that is no longer found on disk"
+          >
+            {purging ? 'Removing…' : purgeConfirm ? 'Confirm?' : `Remove Missing (${missingCount})`}
           </button>
         </div>
       </div>
