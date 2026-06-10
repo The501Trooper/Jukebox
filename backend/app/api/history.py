@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_optional_user, require_role
-from app.db.models import Album, Artist, Media, PlayHistory, User
+from app.db.models import Album, Artist, Media, MediaType, PlayHistory, User
 from app.db.session import get_db
 from app.services import queue_manager
 from app.ws.state import manager as ws_manager
@@ -139,7 +139,15 @@ class EnqueueSmartPlaylistRequest(BaseModel):
     shuffle: bool = False
 
 
-async def _query_top_songs(db: AsyncSession, count: int) -> list[tuple]:
+def _media_type_filter(media_type: str) -> list:
+    if media_type == "audio":
+        return [Media.type == MediaType.AUDIO]
+    if media_type == "video":
+        return [Media.type == MediaType.VIDEO]
+    return []
+
+
+async def _query_top_songs(db: AsyncSession, count: int, media_type: str = "all") -> list[tuple]:
     """Global: tracks ordered by total play count descending."""
     subq = (
         select(
@@ -154,12 +162,13 @@ async def _query_top_songs(db: AsyncSession, count: int) -> list[tuple]:
         select(Media, Artist, subq.c.play_count, subq.c.last_played_at)
         .join(subq, Media.id == subq.c.media_id)
         .outerjoin(Artist, Media.artist_id == Artist.id)
+        .where(*_media_type_filter(media_type))
         .order_by(subq.c.play_count.desc(), subq.c.last_played_at.desc())
         .limit(count)
     )).all()
 
 
-async def _query_rare_gems(db: AsyncSession, count: int) -> list[tuple]:
+async def _query_rare_gems(db: AsyncSession, count: int, media_type: str = "all") -> list[tuple]:
     """Global: tracks played before but not in the last 30 days, oldest first."""
     cutoff = datetime.now(timezone.utc) - timedelta(days=30)
     subq = (
@@ -176,6 +185,7 @@ async def _query_rare_gems(db: AsyncSession, count: int) -> list[tuple]:
         select(Media, Artist, subq.c.play_count, subq.c.last_played_at)
         .join(subq, Media.id == subq.c.media_id)
         .outerjoin(Artist, Media.artist_id == Artist.id)
+        .where(*_media_type_filter(media_type))
         .order_by(subq.c.last_played_at.asc())
         .limit(count)
     )).all()
@@ -214,6 +224,7 @@ async def list_smart_playlists():
 async def preview_smart_playlist(
     playlist_id: str,
     count: int = Query(10),
+    type: str = Query("all", pattern="^(audio|video|all)$"),
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_role("basic")),
 ):
@@ -221,7 +232,7 @@ async def preview_smart_playlist(
         raise HTTPException(404, "Smart playlist not found")
     if count not in _VALID_COUNTS:
         raise HTTPException(422, f"count must be one of {sorted(_VALID_COUNTS)}")
-    rows = await _QUERY_MAP[playlist_id](db, count)
+    rows = await _QUERY_MAP[playlist_id](db, count, type)
     return _rows_to_entries(rows)
 
 
@@ -229,6 +240,7 @@ async def preview_smart_playlist(
 async def enqueue_smart_playlist(
     playlist_id: str,
     body: EnqueueSmartPlaylistRequest,
+    type: str = Query("all", pattern="^(audio|video|all)$"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("basic")),
 ):
@@ -237,7 +249,7 @@ async def enqueue_smart_playlist(
     if body.count not in _VALID_COUNTS:
         raise HTTPException(422, f"count must be one of {sorted(_VALID_COUNTS)}")
 
-    rows = await _QUERY_MAP[playlist_id](db, body.count)
+    rows = await _QUERY_MAP[playlist_id](db, body.count, type)
     media_ids = [media.id for media, *_ in rows]
 
     if body.shuffle:

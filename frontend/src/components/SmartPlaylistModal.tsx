@@ -5,11 +5,17 @@ import { useAuthStore } from '../store/authStore'
 import { useQueueStore } from '../store/queueStore'
 import {
   apiGetSmartPlaylists, apiPreviewSmartPlaylist, apiEnqueueSmartPlaylist,
-  type SmartPlaylist, type SmartPlaylistEntry,
+  type SmartPlaylist, type SmartPlaylistEntry, type SmartPlaylistMediaType,
 } from '../api/smartplaylists'
 
 const COUNT_OPTIONS = [5, 10, 15, 25, 50] as const
 type Count = typeof COUNT_OPTIONS[number]
+
+const TYPE_OPTIONS: { value: SmartPlaylistMediaType; label: string }[] = [
+  { value: 'all', label: 'Both' },
+  { value: 'audio', label: 'Audio' },
+  { value: 'video', label: 'Video' },
+]
 
 // ---------------------------------------------------------------------------
 // Toggle switch
@@ -42,6 +48,7 @@ export default function SmartPlaylistModal() {
   const [playlists, setPlaylists] = useState<SmartPlaylist[]>([])
   const [selected, setSelected] = useState<SmartPlaylist | null>(null)
   const [count, setCount] = useState<Count>(10)
+  const [mediaType, setMediaType] = useState<SmartPlaylistMediaType>('all')
   const [shuffle, setShuffle] = useState(false)
   const [preview, setPreview] = useState<SmartPlaylistEntry[]>([])
   const [loadingPreview, setLoadingPreview] = useState(false)
@@ -57,12 +64,12 @@ export default function SmartPlaylistModal() {
     return () => document.removeEventListener('keydown', handleEsc)
   }, [setSmartPlaylistOpen])
 
-  const loadPreview = useCallback(async (playlist: SmartPlaylist, n: Count) => {
+  const loadPreview = useCallback(async (playlist: SmartPlaylist, n: Count, type: SmartPlaylistMediaType) => {
     if (!user) return
     setLoadingPreview(true)
     setPreview([])
     try {
-      setPreview(await apiPreviewSmartPlaylist(playlist.id, n))
+      setPreview(await apiPreviewSmartPlaylist(playlist.id, n, type))
     } catch { /* silent */ }
     finally { setLoadingPreview(false) }
   }, [user])
@@ -70,19 +77,24 @@ export default function SmartPlaylistModal() {
   function selectPlaylist(pl: SmartPlaylist) {
     setSelected(pl)
     setDoneMsg('')
-    loadPreview(pl, count)
+    loadPreview(pl, count, mediaType)
   }
 
   function handleCountChange(n: Count) {
     setCount(n)
-    if (selected) loadPreview(selected, n)
+    if (selected) loadPreview(selected, n, mediaType)
+  }
+
+  function handleMediaTypeChange(type: SmartPlaylistMediaType) {
+    setMediaType(type)
+    if (selected) loadPreview(selected, count, type)
   }
 
   async function handleEnqueue() {
     if (!selected || !user) return
     setEnqueueing(true)
     try {
-      const result = await apiEnqueueSmartPlaylist(selected.id, count, shuffle)
+      const result = await apiEnqueueSmartPlaylist(selected.id, count, shuffle, mediaType)
       await refetch()
       setDoneMsg(`Added ${result.enqueued} tracks to the queue.`)
       setTimeout(() => setSmartPlaylistOpen(false), 1200)
@@ -154,6 +166,22 @@ export default function SmartPlaylistModal() {
                       onClick={() => handleCountChange(n)}
                     >
                       {n}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Media type selector */}
+              <div style={s.configRow}>
+                <span style={s.configLabel}>Type</span>
+                <div style={s.countGroup}>
+                  {TYPE_OPTIONS.map(({ value, label }) => (
+                    <button
+                      key={value}
+                      style={{ ...s.countBtn, ...(mediaType === value ? s.countBtnActive : {}) }}
+                      onClick={() => handleMediaTypeChange(value)}
+                    >
+                      {label}
                     </button>
                   ))}
                 </div>

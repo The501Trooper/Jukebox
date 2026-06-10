@@ -32,11 +32,13 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 export const apiGetSmartPlaylists = () =>
   request<SmartPlaylist[]>('/api/smart-playlists')
 
-export const apiPreviewSmartPlaylist = (id: string, count: number) =>
-  request<SmartPlaylistEntry[]>(`/api/smart-playlists/${id}/preview?count=${count}`)
+export type SmartPlaylistMediaType = 'all' | 'audio' | 'video'
 
-export const apiEnqueueSmartPlaylist = (id: string, count: number, shuffle: boolean) =>
-  request<{ enqueued: number }>(`/api/smart-playlists/${id}/enqueue`, {
+export const apiPreviewSmartPlaylist = (id: string, count: number, mediaType: SmartPlaylistMediaType) =>
+  request<SmartPlaylistEntry[]>(`/api/smart-playlists/${id}/preview?count=${count}&type=${mediaType}`)
+
+export const apiEnqueueSmartPlaylist = (id: string, count: number, shuffle: boolean, mediaType: SmartPlaylistMediaType) =>
+  request<{ enqueued: number }>(`/api/smart-playlists/${id}/enqueue?type=${mediaType}`, {
     method: 'POST',
     body: JSON.stringify({ count, shuffle }),
   })
