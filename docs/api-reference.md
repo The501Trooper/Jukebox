@@ -375,6 +375,40 @@ Return the result of the last metadata enrichment run. Admin only.
 
 ---
 
+## Smart Playlists
+
+### GET /api/smart-playlists _(implemented)_
+List available smart playlists (`top_songs`, `rare_gems`). No auth required.
+
+---
+
+### GET /api/smart-playlists/{playlist_id}/preview _(implemented)_
+Preview the tracks a smart playlist would enqueue. Requires Basic role or higher.
+
+**Query params**
+- `count` — one of `5, 10, 15, 25, 50` (default `10`)
+- `type` — `audio`, `video`, or `all` (default `all`) — restricts results to `Media.type`
+
+---
+
+### POST /api/smart-playlists/{playlist_id}/enqueue _(implemented)_
+Enqueue the smart playlist's tracks. Requires Basic role or higher.
+
+**Query params**
+- `type` — `audio`, `video`, or `all` (default `all`) — restricts results to `Media.type`
+
+**Body**
+```json
+{ "count": 10, "shuffle": false }
+```
+
+**Response**
+```json
+{ "enqueued": 10 }
+```
+
+---
+
 ## Internal (not exposed publicly)
 
 ### POST /api/internal/track-ended _(implemented — Phase 7)_

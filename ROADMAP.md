@@ -395,6 +395,9 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
 #### Library Metadata
 - [x] **MusicBrainz metadata enrichment (genre/year)** — admin-triggered background task (Settings → Library tab, "Enrich Metadata" button) that looks up media on MusicBrainz and fills in missing `genre`/`year` (and `albums.release_year`); only fills `NULL` fields, never overwrites existing tag data, and writes to the database only — never back to media files
 
+#### Smart Playlists
+- [x] **Smart Playlist media type filter** — "Top Songs" and "Rare Gems" can be scoped to Audio, Video, or Both via a `type=audio|video|all` query param on the preview/enqueue endpoints, matching the existing library search filter pattern; modal adds a Both/Audio/Video selector alongside the song-count picker
+
 ### Explicitly out of scope
 - ~~Media Session API~~ — no need for lock-screen controls or headphone buttons
 - ~~Crossfade / gapless playback~~ — brief silence between tracks is acceptable
