@@ -209,10 +209,14 @@ All video files not associated with an album. Alphabetical.
 
 ---
 
-### GET /api/library/search _(implemented — Phase 6, enriched Phase 11)_
+### GET /api/library/search _(implemented — Phase 6, enriched Phase 11, filters added 2026-06)_
 Full-text search across artists, albums, and media titles.
 
-**Query params:** `?q=pink+floyd&type=audio` (`type`: `audio`, `video`, `all`)
+**Query params:** `?q=pink+floyd&type=audio&genre=Rock&decade=1990&field=title`
+- `type`: `audio`, `video`, `all` (default `all`)
+- `genre`: optional broad genre category (see `GET /api/library/filters`), filters media by `genre_category`
+- `decade`: optional 4-digit decade start year (e.g. `1990`), filters media by `year` in `[decade, decade+10)`
+- `field`: `all`, `title`, `artist`, `album` (default `all`) — restricts the search to a single field. When `field` is `artist` or `album`, the corresponding quick-match section (`artists`/`albums`) is the only one populated alongside `media`.
 
 **Response**
 ```json
@@ -220,12 +224,29 @@ Full-text search across artists, albums, and media titles.
   "artists": [{ "id": 1, "name": "Pink Floyd" }],
   "albums": [{ "id": 5, "title": "The Dark Side of the Moon", "cover_url": "/api/library/albums/5/cover" }],
   "media": [
-    { "id": 101, "title": "Money", "type": "audio", "artist_name": "Pink Floyd", "duration_seconds": 382, "track_number": 7, "album_id": 5, "artist_id": 1 },
-    { "id": 200, "title": "Concert Clip", "type": "video", "artist_name": null, "duration_seconds": 240, "track_number": null, "album_id": null, "artist_id": null }
+    { "id": 101, "title": "Money", "type": "audio", "artist_name": "Pink Floyd", "duration_seconds": 382, "track_number": 7, "album_id": 5, "artist_id": 1, "genre": "Progressive Rock", "genre_category": "Rock", "year": 1973 },
+    { "id": 200, "title": "Concert Clip", "type": "video", "artist_name": null, "duration_seconds": 240, "track_number": null, "album_id": null, "artist_id": null, "genre": null, "genre_category": null, "year": null }
   ]
 }
 ```
 Media items are returned in a single `media` array (not split into `tracks`/`videos`) — the frontend filters by `type` field for grouping.
+
+---
+
+### GET /api/library/filters _(implemented — 2026-06)_
+Returns the genre categories and decades currently present in the library, for
+populating the Library search filter dropdowns.
+
+**Response**
+```json
+{
+  "genres": ["Rock", "Pop", "Electronic"],
+  "decades": [2020, 2010, 2000, 1990]
+}
+```
+`genres` is ordered per the broad-category ordering in `backend/app/data/genre_map.yaml`
+(raw genre tags are pigeonholed into these categories — see that file to adjust mappings).
+`decades` is descending, derived from `media.year`.
 
 ---
 

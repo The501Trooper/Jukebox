@@ -421,5 +421,6 @@ Steps are sequential. Each must work end-to-end before proceeding:
 - Queue "Added By" attribution (enqueue_source column, first_name/Guest/Jukebox/Smart Playlist shown in queue rows)
 - YouTube Music Video Downloader (yt-dlp; Advanced/Admin only; two-step modal in Library panel; auto-scan after download; JUKEBOX_YTDLP_DOWNLOAD_PATH / COOKIES_PATH / ARCHIVE_PATH env vars)
 - Git branching strategy established (feature/ticket/bugfix/release/maintenance, versioned branches, no direct pushes to main)
+- Library search filters (2026-06-09): Genre category (raw genre tags pigeonholed into broad categories via backend/app/data/genre_map.yaml, media.genre_category column), Decade filter, and Search-scope (All/Title/Artist/Album); new GET /api/library/filters endpoint; collapsible "Filters" row in LibraryTree
 **Next up:** Awaiting new feature requests or tickets.
 **Blocker:** None.

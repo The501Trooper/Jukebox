@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Album, Artist, Media, MediaRoot, MediaType
 from app.db.session import AsyncSessionLocal
+from app.services.genre_categorizer import categorize as categorize_genre
 
 logger = logging.getLogger(__name__)
 
@@ -257,6 +258,7 @@ async def _process_audio(
         duration_seconds=duration,
         track_number=track_number,
         genre=genre,
+        genre_category=categorize_genre(genre),
         year=release_year,
         last_scanned_at=datetime.now(timezone.utc),
     )
@@ -318,6 +320,7 @@ async def _process_video(
         height=height,
         cover_art_path=cover_art_path,
         genre=genre,
+        genre_category=categorize_genre(genre),
         year=year,
         last_scanned_at=datetime.now(timezone.utc),
     )
@@ -478,6 +481,7 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
                         existing_obj.width = new_media.width
                         existing_obj.height = new_media.height
                         existing_obj.genre = new_media.genre
+                        existing_obj.genre_category = new_media.genre_category
                         existing_obj.year = new_media.year
                         existing_obj.last_scanned_at = new_media.last_scanned_at
                         # Only set cover_art_path if we got one and didn't have one before

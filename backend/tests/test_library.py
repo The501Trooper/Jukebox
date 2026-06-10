@@ -174,7 +174,97 @@ async def test_search_no_results(client, db_session):
 @pytest.mark.asyncio
 async def test_search_missing_q(client):
     r = await client.get("/api/library/search")
-    assert r.status_code == 422
+    assert r.status_code == 200
+    body = r.json()
+    assert body == {"artists": [], "albums": [], "media": []}
+
+
+@pytest.mark.asyncio
+async def test_search_filter_only_no_query(client, db_session):
+    seed = await seed_library(db_session)
+    track_one, track_two = seed["audio"][0], seed["audio"][1]
+    track_one.genre = "Classic Rock"
+    track_one.genre_category = "Rock"
+    track_one.year = 1995
+    track_two.genre = "Synthpop"
+    track_two.genre_category = "Pop"
+    track_two.year = 2005
+    await db_session.commit()
+
+    r = await client.get("/api/library/search?genre=Rock")
+    body = r.json()
+    assert {m["title"] for m in body["media"]} == {"Track One"}
+    assert body["artists"] == []
+    assert body["albums"] == []
+
+    r = await client.get("/api/library/search?type=video")
+    body = r.json()
+    assert all(m["type"] == "video" for m in body["media"])
+    assert len(body["media"]) == 3
+
+
+@pytest.mark.asyncio
+async def test_search_genre_and_decade_filters(client, db_session):
+    seed = await seed_library(db_session)
+    track_one, track_two = seed["audio"][0], seed["audio"][1]
+    track_one.genre = "Classic Rock"
+    track_one.genre_category = "Rock"
+    track_one.year = 1995
+    track_two.genre = "Synthpop"
+    track_two.genre_category = "Pop"
+    track_two.year = 2005
+    await db_session.commit()
+
+    r = await client.get("/api/library/search?q=Track&genre=Rock")
+    body = r.json()
+    assert {m["title"] for m in body["media"]} == {"Track One"}
+
+    r = await client.get("/api/library/search?q=Track&decade=2000")
+    body = r.json()
+    assert {m["title"] for m in body["media"]} == {"Track Two"}
+
+    r = await client.get("/api/library/search?q=Track&genre=Rock&decade=2000")
+    body = r.json()
+    assert body["media"] == []
+
+
+@pytest.mark.asyncio
+async def test_search_field_scope(client, db_session):
+    await seed_library(db_session)
+
+    r = await client.get("/api/library/search?q=Alpha&field=artist")
+    body = r.json()
+    assert any(a["name"] == "Alpha Band" for a in body["artists"])
+    assert body["albums"] == []
+
+    r = await client.get("/api/library/search?q=Second&field=album")
+    body = r.json()
+    assert body["artists"] == []
+    assert any(a["title"] == "Second Album" for a in body["albums"])
+
+    r = await client.get("/api/library/search?q=Track&field=title")
+    body = r.json()
+    assert len(body["media"]) >= 3
+    assert body["artists"] == []
+    assert body["albums"] == []
+
+
+@pytest.mark.asyncio
+async def test_library_filters(client, db_session):
+    seed = await seed_library(db_session)
+    track_one, track_two = seed["audio"][0], seed["audio"][1]
+    track_one.genre_category = "Rock"
+    track_one.year = 1995
+    track_two.genre_category = "Pop"
+    track_two.year = 2005
+    await db_session.commit()
+
+    r = await client.get("/api/library/filters")
+    assert r.status_code == 200
+    body = r.json()
+    # Rock comes before Pop in genre_map.yaml's category order
+    assert body["genres"] == ["Rock", "Pop"]
+    assert body["decades"] == [2000, 1990]
 
 
 # ---------------------------------------------------------------------------
