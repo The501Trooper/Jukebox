@@ -761,17 +761,12 @@ function LibraryTab() {
         </div>
       )}
 
-      {enrichStatus?.last_run && (
+      {(enrichStatus?.last_run || enrichMetaStatus?.last_run) && (
         <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 8 }}>
-          Last enrichment: {enrichStatus.found} found · {enrichStatus.failed} not found · {enrichStatus.skipped} skipped
-          {' · '}{formatRelativeTime(enrichStatus.last_run)}
-        </div>
-      )}
-
-      {enrichMetaStatus?.last_run && (
-        <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 8 }}>
-          Last metadata enrichment: {enrichMetaStatus.updated} updated · {enrichMetaStatus.failed} not found · {enrichMetaStatus.skipped} skipped
-          {' · '}{formatRelativeTime(enrichMetaStatus.last_run)}
+          Last "Update Metadata" run ({formatRelativeTime(enrichStatus?.last_run ?? enrichMetaStatus?.last_run ?? null)}):{' '}
+          {enrichMetaStatus?.updated ?? 0} genre/year filled · {enrichStatus?.found ?? 0} cover art found{' · '}
+          {(enrichStatus?.failed ?? 0) + (enrichMetaStatus?.failed ?? 0)} not found{' · '}
+          {(enrichStatus?.skipped ?? 0) + (enrichMetaStatus?.skipped ?? 0)} skipped
         </div>
       )}
 
