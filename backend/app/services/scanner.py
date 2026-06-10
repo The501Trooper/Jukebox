@@ -124,7 +124,7 @@ def _guess_image_ext(data: bytes) -> str:
 # Ordered by specificity — longer patterns before shorter ones so "; " beats ";".
 _ARTIST_SPLIT_RE = re.compile(
     r"\s*;\s*"                  # semicolons:   "A; B; C"
-    r"|\s*/\s*"                 # slash:        "A / B"
+    r"|\s+/\s+"                 # slash:        "A / B"  (NOT "AC/DC" — needs surrounding spaces)
     r"|\s+feat(?:\.|uring)\s+"  # feat.:        "A feat. B" / "A featuring B"
     r"|\s+ft\.\s+",             # ft.:          "A ft. B"
     re.IGNORECASE,
@@ -493,6 +493,60 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
     return upserted
 
 
+async def _merge_artist_into(session: AsyncSession, source: Artist, target_name: str) -> None:
+    """Move all media/albums from `source` to an artist named `target_name`
+    (creating it if needed), then delete `source`."""
+    # Find or create the target artist
+    target = (await session.execute(
+        select(Artist).where(Artist.name == target_name)
+    )).scalar_one_or_none()
+
+    if target is None:
+        target = Artist(name=target_name, image_path=source.image_path)
+        session.add(target)
+        await session.flush()
+
+    logger.info(
+        "Merging artist '%s' → '%s' (id %d → %d)",
+        source.name, target.name, source.id, target.id,
+    )
+
+    # Re-attribute media rows
+    media_rows = (await session.execute(
+        select(Media).where(Media.artist_id == source.id)
+    )).scalars().all()
+    for m in media_rows:
+        m.artist_id = target.id
+
+    # Re-attribute albums (update artist_id; merge if title already exists under target)
+    album_rows = (await session.execute(
+        select(Album).where(Album.artist_id == source.id)
+    )).scalars().all()
+    for alb in album_rows:
+        existing_target_album = (await session.execute(
+            select(Album).where(Album.artist_id == target.id, Album.title == alb.title)
+        )).scalar_one_or_none()
+
+        if existing_target_album is None:
+            alb.artist_id = target.id
+        else:
+            # Move media from this album to the target album, then delete
+            dup_media = (await session.execute(
+                select(Media).where(Media.album_id == alb.id)
+            )).scalars().all()
+            for m in dup_media:
+                m.album_id = existing_target_album.id
+                m.artist_id = target.id
+            if not existing_target_album.cover_art_path and alb.cover_art_path:
+                existing_target_album.cover_art_path = alb.cover_art_path
+            await session.flush()
+            await session.delete(alb)
+
+    await session.flush()
+    # Delete the now-empty source artist
+    await session.delete(source)
+
+
 async def _cleanup_compound_artists(session: AsyncSession) -> None:
     """Re-attribute media from compound-name artists to single-name artists.
 
@@ -508,58 +562,22 @@ async def _cleanup_compound_artists(session: AsyncSession) -> None:
         if first == artist.name:
             continue  # not compound — nothing to do
 
-        # Find or create the target single-name artist
-        target = (await session.execute(
-            select(Artist).where(Artist.name == first)
-        )).scalar_one_or_none()
+        await _merge_artist_into(session, artist, first)
 
-        if target is None:
-            target = Artist(name=first, image_path=artist.image_path)
-            session.add(target)
-            await session.flush()
+    await session.flush()
 
-        logger.info(
-            "Merging compound artist '%s' → '%s' (id %d → %d)",
-            artist.name, target.name, artist.id, target.id,
-        )
 
-        # Re-attribute media rows
-        media_rows = (await session.execute(
-            select(Media).where(Media.artist_id == artist.id)
-        )).scalars().all()
-        for m in media_rows:
-            m.artist_id = target.id
+async def repair_split_artists(session: AsyncSession, repairs: list[tuple[list[str], str]]) -> None:
+    """Merge artists that were previously incorrectly split (e.g. "AC" + "DC")
+    back into a single correctly-named artist (e.g. "AC/DC").
 
-        # Re-attribute albums (update artist_id; merge if title already exists under target)
-        album_rows = (await session.execute(
-            select(Album).where(Album.artist_id == artist.id)
-        )).scalars().all()
-        for alb in album_rows:
-            existing_target_album = (await session.execute(
-                select(Album).where(Album.artist_id == target.id, Album.title == alb.title)
-            )).scalar_one_or_none()
-
-            if existing_target_album is None:
-                alb.artist_id = target.id
-            else:
-                # Move media from this album to the target album, then delete
-                await session.execute(
-                    select(Media).where(Media.album_id == alb.id)
-                )
-                dup_media = (await session.execute(
-                    select(Media).where(Media.album_id == alb.id)
-                )).scalars().all()
-                for m in dup_media:
-                    m.album_id = existing_target_album.id
-                    m.artist_id = target.id
-                if not existing_target_album.cover_art_path and alb.cover_art_path:
-                    existing_target_album.cover_art_path = alb.cover_art_path
-                await session.flush()
-                await session.delete(alb)
-
-        await session.flush()
-        # Delete the now-empty compound artist
-        await session.delete(artist)
+    `repairs` is a list of (wrong_names, correct_name) pairs. Any Artist row
+    whose name is in `wrong_names` is merged into `correct_name`.
+    """
+    for wrong_names, correct_name in repairs:
+        result = await session.execute(select(Artist).where(Artist.name.in_(wrong_names)))
+        for artist in result.scalars().all():
+            await _merge_artist_into(session, artist, correct_name)
 
     await session.flush()
 
