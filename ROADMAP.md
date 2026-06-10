@@ -400,6 +400,7 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
 
 #### Smart Playlists
 - [x] **Smart Playlist media type filter** — "Top Songs" and "Rare Gems" can be scoped to Audio, Video, or Both via a `type=audio|video|all` query param on the preview/enqueue endpoints, matching the existing library search filter pattern; modal adds a Both/Audio/Video selector alongside the song-count picker
+- [x] **"Unplayed" smart playlist** — new playlist that surfaces tracks with zero `play_history` rows, returned in random order (`ORDER BY random()`) so results aren't always in artist/album order; supports the existing preview/enqueue/shuffle/type-filter machinery automatically
 
 ### Explicitly out of scope
 - ~~Media Session API~~ — no need for lock-screen controls or headphone buttons

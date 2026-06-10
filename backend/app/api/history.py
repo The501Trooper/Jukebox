@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_optional_user, require_role
@@ -116,6 +116,10 @@ SMART_PLAYLISTS: dict[str, dict] = {
         "name": "Rare Gems",
         "description": "Songs that have been played here before, but not heard in over 30 days.",
     },
+    "unplayed": {
+        "name": "Unplayed",
+        "description": "Tracks that haven't been played yet, in random order.",
+    },
 }
 
 
@@ -191,9 +195,22 @@ async def _query_rare_gems(db: AsyncSession, count: int, media_type: str = "all"
     )).all()
 
 
+async def _query_unplayed(db: AsyncSession, count: int, media_type: str = "all") -> list[tuple]:
+    """Global: tracks with no play history at all, in random order."""
+    return (await db.execute(
+        select(Media, Artist, literal(0).label("play_count"), literal(None).label("last_played_at"))
+        .outerjoin(PlayHistory, Media.id == PlayHistory.media_id)
+        .outerjoin(Artist, Media.artist_id == Artist.id)
+        .where(PlayHistory.media_id.is_(None), *_media_type_filter(media_type))
+        .order_by(func.random())
+        .limit(count)
+    )).all()
+
+
 _QUERY_MAP = {
     "top_songs": _query_top_songs,
     "rare_gems": _query_rare_gems,
+    "unplayed": _query_unplayed,
 }
 
 
