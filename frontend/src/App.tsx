@@ -14,6 +14,7 @@ import ProfileModal from './components/ProfileModal'
 import LoginModal from './components/LoginModal'
 import SmartPlaylistModal from './components/SmartPlaylistModal'
 import DownloadVideoModal from './components/DownloadVideoModal'
+import Toast from './components/Toast'
 import { useUiStore } from './store/uiStore'
 import { usePlayerStore } from './store/playerStore'
 import { useAuthStore } from './store/authStore'
@@ -77,6 +78,7 @@ export default function App() {
       {loginOpen && <LoginModal />}
       {smartPlaylistOpen && <SmartPlaylistModal />}
       {downloadVideoOpen && <DownloadVideoModal />}
+      <Toast />
     </>
   )
 

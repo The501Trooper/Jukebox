@@ -141,7 +141,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
   } = useLibraryStore()
   const nowPlaying = usePlayerStore((s) => s.nowPlaying)
   const user = useAuthStore((s) => s.user)
-  const { setDownloadVideoOpen } = useUiStore()
+  const { setDownloadVideoOpen, showToast } = useUiStore()
   const canDownload = user?.role === 'admin' || user?.role === 'advanced'
 
   const [query, setQuery] = useState('')
@@ -212,7 +212,12 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
   }
 
   async function handleTrackClick(media: Media | SearchMedia) {
-    try { await enqueue(media.id) } catch { /* ignore */ }
+    try {
+      await enqueue(media.id)
+      showToast(`Added "${media.title}" to queue`, 'success')
+    } catch {
+      showToast('Failed to add to queue', 'error')
+    }
   }
 
   const isSearching = query.trim().length > 0
