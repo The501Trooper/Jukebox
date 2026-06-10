@@ -1,4 +1,5 @@
-import { IconHeadphones, IconUser } from '@tabler/icons-react'
+import { IconHeadphones, IconUser, IconDeviceTv } from '@tabler/icons-react'
+import { navigate } from '../router'
 import { useUiStore } from '../store/uiStore'
 import UserMenu from './UserMenu'
 
@@ -11,16 +12,25 @@ export default function AppHeader() {
         <IconHeadphones size={20} aria-hidden="true" />
         <span>Jukebox</span>
       </div>
-      <div style={{ position: 'relative' }}>
+      <div style={styles.actions}>
         <button
           style={styles.userBtn}
-          aria-label="User menu"
-          aria-expanded={userMenuOpen}
-          onClick={() => setUserMenuOpen(!userMenuOpen)}
+          aria-label="Open player view"
+          onClick={() => navigate('/player')}
         >
-          <IconUser size={16} aria-hidden="true" />
+          <IconDeviceTv size={16} aria-hidden="true" />
         </button>
-        {userMenuOpen && <UserMenu />}
+        <div style={{ position: 'relative' }}>
+          <button
+            style={styles.userBtn}
+            aria-label="User menu"
+            aria-expanded={userMenuOpen}
+            onClick={() => setUserMenuOpen(!userMenuOpen)}
+          >
+            <IconUser size={16} aria-hidden="true" />
+          </button>
+          {userMenuOpen && <UserMenu />}
+        </div>
       </div>
     </header>
   )
@@ -43,6 +53,11 @@ const styles: Record<string, React.CSSProperties> = {
     gap: 8,
     fontWeight: 500,
     fontSize: 15,
+  },
+  actions: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
   },
   userBtn: {
     background: 'transparent',

@@ -1,11 +1,9 @@
 import { useState } from 'react'
-import { navigate } from '../router'
 import {
   IconPlayerSkipForward,
   IconPlayerPlay,
   IconPlayerPause,
   IconVolume,
-  IconArrowsMaximize,
 } from '@tabler/icons-react'
 import { usePlayerStore, hlsRef, videoElRef } from '../store/playerStore'
 import { useAuthStore } from '../store/authStore'
@@ -76,15 +74,6 @@ export default function NowPlayingBar() {
             size={72}
             radius="var(--radius-md)"
           />
-          {nowPlaying && (
-            <button
-              style={styles.expandBtn}
-              aria-label="Open media viewer"
-              onClick={() => navigate('/player')}
-            >
-              <IconArrowsMaximize size={12} aria-hidden="true" />
-            </button>
-          )}
         </div>
 
         <div style={styles.info}>
@@ -228,21 +217,5 @@ const styles: Record<string, React.CSSProperties> = {
     background: 'var(--text-primary)',
     borderRadius: 2,
     transition: 'width 1s linear',
-  },
-  expandBtn: {
-    position: 'absolute',
-    bottom: -4,
-    right: -4,
-    width: 18,
-    height: 18,
-    borderRadius: '50%',
-    background: 'var(--bg-primary)',
-    border: '0.5px solid var(--border-tertiary)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    cursor: 'pointer',
-    color: 'var(--text-secondary)',
-    padding: 0,
   },
 }
