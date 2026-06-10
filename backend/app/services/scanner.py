@@ -408,7 +408,7 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
     upserted = 0
 
     for dirpath, _dirs, filenames in os.walk(root_path):
-        for filename in sorted(filenames):
+        for filename in sorted(filenames, key=str.lower):
             suffix = Path(filename).suffix.lower()
             full_path = str(Path(dirpath) / filename)
 

@@ -98,7 +98,11 @@ async def list_artists(
     total = (await db.execute(select(func.count()).select_from(Artist).where(has_available))).scalar_one()
     items = (
         await db.execute(
-            select(Artist).where(has_available).order_by(Artist.name).offset(offset).limit(per_page)
+            select(Artist)
+            .where(has_available)
+            .order_by(Artist.name.collate("NOCASE"), Artist.name)
+            .offset(offset)
+            .limit(per_page)
         )
     ).scalars().all()
     return Paginated(items=list(items), total=total, page=page, per_page=per_page)
@@ -113,7 +117,7 @@ async def list_artist_albums(artist_id: int, db: AsyncSession = Depends(get_db))
     result = await db.execute(
         select(Album)
         .where(Album.artist_id == artist_id, has_available)
-        .order_by(Album.release_year, Album.title)
+        .order_by(Album.release_year, Album.title.collate("NOCASE"), Album.title)
     )
     return result.scalars().all()
 
@@ -126,7 +130,7 @@ async def list_album_media(album_id: int, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         select(Media)
         .where(Media.album_id == album_id, Media.is_missing == False)  # noqa: E712
-        .order_by(Media.track_number, Media.title)
+        .order_by(Media.track_number, Media.title.collate("NOCASE"), Media.title)
     )
     return result.scalars().all()
 
@@ -140,7 +144,7 @@ async def list_artist_videos(artist_id: int, db: AsyncSession = Depends(get_db))
     result = await db.execute(
         select(Media)
         .where(Media.artist_id == artist_id, Media.type == MediaType.VIDEO, Media.is_missing == False)  # noqa: E712
-        .order_by(Media.title)
+        .order_by(Media.title.collate("NOCASE"), Media.title)
     )
     return result.scalars().all()
 
@@ -151,7 +155,7 @@ async def list_unattributed_videos(db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         select(Media)
         .where(Media.artist_id.is_(None), Media.type == MediaType.VIDEO, Media.is_missing == False)  # noqa: E712
-        .order_by(Media.title)
+        .order_by(Media.title.collate("NOCASE"), Media.title)
     )
     return result.scalars().all()
 
@@ -172,7 +176,7 @@ async def list_videos(
         await db.execute(
             select(Media)
             .where(Media.type == MediaType.VIDEO, Media.is_missing == False)  # noqa: E712
-            .order_by(Media.title)
+            .order_by(Media.title.collate("NOCASE"), Media.title)
             .offset(offset)
             .limit(per_page)
         )
@@ -209,12 +213,18 @@ async def search(
 
     if type in ("audio", "all"):
         artist_res = await db.execute(
-            select(Artist).where(Artist.name.ilike(pattern)).order_by(Artist.name).limit(20)
+            select(Artist)
+            .where(Artist.name.ilike(pattern))
+            .order_by(Artist.name.collate("NOCASE"), Artist.name)
+            .limit(20)
         )
         artists = list(artist_res.scalars().all())
 
         album_res = await db.execute(
-            select(Album).where(Album.title.ilike(pattern)).order_by(Album.title).limit(20)
+            select(Album)
+            .where(Album.title.ilike(pattern))
+            .order_by(Album.title.collate("NOCASE"), Album.title)
+            .limit(20)
         )
         albums = list(album_res.scalars().all())
 
