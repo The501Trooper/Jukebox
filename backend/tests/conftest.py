@@ -11,7 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.auth import core as auth_core
-from app.db.models import Base, Artist, Album, Media, MediaRoot, MediaType, User, UserRole
+from app.db.models import Base, Artist, Album, Media, MediaFile, MediaRoot, MediaType, User, UserRole
 from app.db.session import get_db
 from app.main import app
 
@@ -122,29 +122,40 @@ async def seed_library(session: AsyncSession) -> dict:
     await session.flush()
 
     audio_tracks = [
-        Media(title="Track One", file_path="/media/music/a1t1.mp3", type=MediaType.AUDIO,
-              artist_id=artist1.id, album_id=album1.id, media_root_id=root.id,
+        Media(title="Track One", type=MediaType.AUDIO,
+              artist_id=artist1.id, album_id=album1.id,
               track_number=1, duration_seconds=210.0),
-        Media(title="Track Two", file_path="/media/music/a1t2.mp3", type=MediaType.AUDIO,
-              artist_id=artist1.id, album_id=album1.id, media_root_id=root.id,
+        Media(title="Track Two", type=MediaType.AUDIO,
+              artist_id=artist1.id, album_id=album1.id,
               track_number=2, duration_seconds=185.0),
-        Media(title="Track Three", file_path="/media/music/a2t1.mp3", type=MediaType.AUDIO,
-              artist_id=artist2.id, album_id=album2.id, media_root_id=root.id,
+        Media(title="Track Three", type=MediaType.AUDIO,
+              artist_id=artist2.id, album_id=album2.id,
               track_number=1, duration_seconds=300.0),
-        Media(title="Standalone Audio", file_path="/media/music/standalone.mp3", type=MediaType.AUDIO,
-              artist_id=artist1.id, album_id=None, media_root_id=root.id, duration_seconds=120.0),
-        Media(title="Orphan Track", file_path="/media/music/orphan.mp3", type=MediaType.AUDIO,
-              media_root_id=root.id, duration_seconds=99.0),
+        Media(title="Standalone Audio", type=MediaType.AUDIO,
+              artist_id=artist1.id, album_id=None, duration_seconds=120.0),
+        Media(title="Orphan Track", type=MediaType.AUDIO,
+              duration_seconds=99.0),
     ]
     video_tracks = [
-        Media(title="Video Alpha", file_path="/media/music/va.mp4", type=MediaType.VIDEO,
-              media_root_id=root.id, duration_seconds=600.0, width=1280, height=720),
-        Media(title="Video Beta", file_path="/media/music/vb.mp4", type=MediaType.VIDEO,
-              media_root_id=root.id, duration_seconds=900.0, width=1920, height=1080),
-        Media(title="Video Gamma", file_path="/media/music/vc.mp4", type=MediaType.VIDEO,
-              media_root_id=root.id, duration_seconds=450.0, width=720, height=1280),
+        Media(title="Video Alpha", type=MediaType.VIDEO,
+              duration_seconds=600.0, width=1280, height=720),
+        Media(title="Video Beta", type=MediaType.VIDEO,
+              duration_seconds=900.0, width=1920, height=1080),
+        Media(title="Video Gamma", type=MediaType.VIDEO,
+              duration_seconds=450.0, width=720, height=1280),
     ]
     session.add_all(audio_tracks + video_tracks)
+    await session.flush()
+
+    file_names = {
+        "Track One": "a1t1.mp3", "Track Two": "a1t2.mp3", "Track Three": "a2t1.mp3",
+        "Standalone Audio": "standalone.mp3", "Orphan Track": "orphan.mp3",
+        "Video Alpha": "va.mp4", "Video Beta": "vb.mp4", "Video Gamma": "vc.mp4",
+    }
+    session.add_all([
+        MediaFile(media_id=track.id, media_root_id=root.id, file_path=f"/media/music/{file_names[track.title]}")
+        for track in audio_tracks + video_tracks
+    ])
     await session.flush()
 
     # Populate FTS5 index for all inserted media

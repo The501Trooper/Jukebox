@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_role
 from app.config import settings
-from app.db.models import AppConfig, Media, MediaRoot, MediaType, PlayHistory, QueueItem, User
+from app.db.models import AppConfig, Media, MediaFile, MediaRoot, MediaType, PlayHistory, QueueItem, User
 from app.db.session import get_db
 from app.services import backup_service
 from app.services import enrichment as enrichment_service
@@ -168,16 +168,18 @@ async def scan_status(db: AsyncSession = Depends(get_db)):
     for root in roots:
         audio_count = (
             await db.execute(
-                select(func.count()).where(
-                    Media.media_root_id == root.id, Media.type == MediaType.AUDIO
-                )
+                select(func.count())
+                .select_from(MediaFile)
+                .join(Media, MediaFile.media_id == Media.id)
+                .where(MediaFile.media_root_id == root.id, Media.type == MediaType.AUDIO)
             )
         ).scalar_one()
         video_count = (
             await db.execute(
-                select(func.count()).where(
-                    Media.media_root_id == root.id, Media.type == MediaType.VIDEO
-                )
+                select(func.count())
+                .select_from(MediaFile)
+                .join(Media, MediaFile.media_id == Media.id)
+                .where(MediaFile.media_root_id == root.id, Media.type == MediaType.VIDEO)
             )
         ).scalar_one()
         entries.append(

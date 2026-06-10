@@ -51,8 +51,16 @@ async def _playback_loop() -> None:
         queue_item, media, album, artist = row
 
         # Skip queue items whose file has gone missing
+        active_file_path: str | None = None
         if media.is_missing:
-            logger.warning("Skipping missing file: %s", media.file_path)
+            logger.warning("Skipping missing media: %s", media.title)
+        else:
+            async with AsyncSessionLocal() as session:
+                active_file_path = await scanner_service.get_active_file_path(session, media.id)
+            if active_file_path is None:
+                logger.warning("No available file for media: %s", media.title)
+
+        if active_file_path is None:
             async with AsyncSessionLocal() as session:
                 item = await session.get(QueueItem, queue_item.id)
                 if item is not None:
@@ -93,7 +101,7 @@ async def _playback_loop() -> None:
         completed = await ffmpeg_player.run_track(
             queue_item_id=queue_item.id,
             media_id=media.id,
-            file_path=media.file_path,
+            file_path=active_file_path,
             media_type=media.type.value,
             cover_art_path=cover_art_path,
             duration=media.duration_seconds or 0.0,

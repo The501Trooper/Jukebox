@@ -27,11 +27,24 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   expanded: new Set(),
 
   loadArtists: async () => {
+    let first
     try {
-      const data = await getArtists(1, 200)
-      set({ artists: data.items })
+      first = await getArtists(1, 200)
     } catch {
-      // silently ignore
+      return
+    }
+    const perPage = 200
+    const items = [...first.items]
+    set({ artists: items })
+    const totalPages = Math.ceil(first.total / perPage)
+    for (let page = 2; page <= totalPages; page++) {
+      try {
+        const data = await getArtists(page, perPage)
+        items.push(...data.items)
+        set({ artists: [...items] })
+      } catch {
+        break
+      }
     }
   },
 

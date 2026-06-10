@@ -56,9 +56,16 @@ Jukebox-v2 is a single-container LAN jukebox. One Docker container runs all serv
 - Queue manager — advances the queue on track-end, notifies Liquidsoap
 
 ### SQLite (via SQLAlchemy + aiosqlite)
-- Stores all persistent state: artists, albums, media, media_roots, queue, app_config
+- Stores all persistent state: artists, albums, media, media_files, media_roots, queue, app_config
 - Single file, lives in a named Docker volume
 - Alembic manages schema migrations
+- **Multi-path media dedup**: a `media` row represents one logical song/video, independent of
+  which media root(s) it's found in. Each physical file on disk is a row in `media_files`
+  (`media_id`, `media_root_id`, `file_path`, `is_missing`). When the scanner finds a file that
+  matches an existing `media` row on `(artist_id, album_id, title, track_number)`, it adds a new
+  `media_files` row instead of creating a duplicate `media` row. Playback picks the first
+  non-missing `media_files` row ordered by `media_root_id`. `media.is_missing` is a denormalized
+  cache that is `True` only when *all* of its `media_files` rows are missing.
 
 ### React + Vite (frontend)
 - SPA served by Nginx

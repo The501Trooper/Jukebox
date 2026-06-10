@@ -395,6 +395,9 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
 #### Library Metadata
 - [x] **MusicBrainz metadata enrichment (genre/year)** — admin-triggered background task (Settings → Library tab, "Enrich Metadata" button) that looks up media on MusicBrainz and fills in missing `genre`/`year` (and `albums.release_year`); only fills `NULL` fields, never overwrites existing tag data, and writes to the database only — never back to media files
 
+#### Library Metadata
+- [x] **Multi-path media dedup** — when the same song exists under more than one media root, store it as a single `media` row with multiple `media_files` rows (one per physical path); dedupe match key is (artist, album, title, track number); playback picks the first non-missing path ordered by `media_root_id`. See `docs/phases/multi-path-media-dedup-todo.md`.
+
 #### Smart Playlists
 - [x] **Smart Playlist media type filter** — "Top Songs" and "Rare Gems" can be scoped to Audio, Video, or Both via a `type=audio|video|all` query param on the preview/enqueue endpoints, matching the existing library search filter pattern; modal adds a Both/Audio/Video selector alongside the song-count picker
 
