@@ -1,4 +1,4 @@
-import { IconHeadphones, IconUser, IconDeviceTv } from '@tabler/icons-react'
+import { IconHeadphones, IconUser, IconMusic } from '@tabler/icons-react'
 import { navigate } from '../router'
 import { useUiStore } from '../store/uiStore'
 import UserMenu from './UserMenu'
@@ -18,7 +18,7 @@ export default function AppHeader() {
           aria-label="Open player view"
           onClick={() => navigate('/player')}
         >
-          <IconDeviceTv size={16} aria-hidden="true" />
+          <IconMusic size={16} aria-hidden="true" />
         </button>
         <div style={{ position: 'relative' }}>
           <button
