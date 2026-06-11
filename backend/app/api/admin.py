@@ -83,6 +83,32 @@ async def delete_media_root(
     root = await db.get(MediaRoot, root_id)
     if root is None:
         raise HTTPException(status_code=404, detail="Media root not found")
+
+    # media_files.media_root_id is NOT NULL, so the rows belonging to this
+    # root must be removed before the root itself — otherwise SQLAlchemy's
+    # default "set FK to NULL" cascade violates the NOT NULL constraint.
+    affected_media_ids = (await db.execute(
+        select(MediaFile.media_id).where(MediaFile.media_root_id == root_id).distinct()
+    )).scalars().all()
+
+    await db.execute(delete(MediaFile).where(MediaFile.media_root_id == root_id))
+
+    for media_id in affected_media_ids:
+        remaining = (await db.execute(
+            select(func.count()).select_from(MediaFile).where(MediaFile.media_id == media_id)
+        )).scalar_one()
+        if remaining == 0:
+            # No files left anywhere for this media item — flag it as
+            # missing (existing is_missing/purge workflow cleans these up)
+            # rather than deleting the row, which would orphan queue and
+            # play-history entries.
+            media_obj = await db.get(Media, media_id)
+            if media_obj is not None and not media_obj.is_missing:
+                media_obj.is_missing = True
+                await scanner_service._fts_delete(db, [media_id])
+        else:
+            await scanner_service._recompute_missing(db, media_id)
+
     await db.delete(root)
     await db.commit()
 
