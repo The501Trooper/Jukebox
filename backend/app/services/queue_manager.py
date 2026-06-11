@@ -120,6 +120,7 @@ async def reorder(session: AsyncSession, item_id: int, new_sort_order: float) ->
     if await _needs_renorm(session):
         await renormalize(session)
         await session.refresh(item)
+    _queue_event.set()
     return item
 
 
