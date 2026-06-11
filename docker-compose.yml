@@ -22,7 +22,6 @@ services:
       # Set LIBRARY_PATH_1 in .env. For network drives see the notes in
       # .env.example and the named-volume CIFS block at the bottom of this file.
       - ${LIBRARY_PATH_1}:/media/library1:ro
-      - nas_music:/media/library2:ro
       # Additional libraries: uncomment a line per extra folder and add the
       # matching container path to MEDIA_PATHS in the environment section below.
       # - ${LIBRARY_PATH_2}:/media/library2:ro
@@ -78,7 +77,9 @@ volumes:
 # Linux/Mac only. Lets Docker mount the NAS directly — no host-side pre-mount.
 # Steps:
 #   1. Set NAS_USER and NAS_PASS in .env
-#   2. Uncomment the nas_music block below
+#   2. Uncomment the "volumes:" line and the nas_music block below (un-indent
+#      the block so "nas_music:" lines up under "volumes:" with the other
+#      named volumes above)
 #   3. Replace 192.168.1.x/Music with your NAS IP and share name
 #   4. In the jukebox service volumes section, replace:
 #        - ${LIBRARY_PATH_1}:/media/library1:ro
@@ -86,9 +87,10 @@ volumes:
 #        - nas_music:/media/library1:ro
 #   5. Remove LIBRARY_PATH_1 from .env (it is no longer needed)
 #
-  nas_music:
-    driver: local
-    driver_opts:
-      type: cifs
-      o: "username=${NAS_USER},password=${NAS_PASS},vers=3.0,ro"
-      device: "//NAS_IP/Media"
+# volumes:
+#   nas_music:
+#     driver: local
+#     driver_opts:
+#       type: cifs
+#       o: "username=${NAS_USER},password=${NAS_PASS},vers=3.0,ro"
+#       device: "//192.168.1.x/Music"
