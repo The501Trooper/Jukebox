@@ -14,6 +14,7 @@ import {
   apiCreateBackup, apiListBackups, apiRestoreBackup, apiUploadBackup,
   type ScanStatus, type EnrichStatus, type EnrichMetadataStatus, type BackupEntry,
 } from '../api/admin'
+import DirectoryBrowserModal from './DirectoryBrowserModal'
 
 type Theme = 'light' | 'dark' | 'auto'
 type Tab = 'appearance' | 'users' | 'app' | 'library'
@@ -568,6 +569,7 @@ function LibraryTab() {
   const [newLabel, setNewLabel] = useState('')
   const [adding, setAdding] = useState(false)
   const [addError, setAddError] = useState('')
+  const [browserOpen, setBrowserOpen] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -791,6 +793,14 @@ function LibraryTab() {
           disabled={adding}
         />
         <button
+          type="button"
+          style={{ ...s.smallBtn, flexShrink: 0 }}
+          onClick={() => setBrowserOpen(true)}
+          disabled={adding}
+        >
+          Browse…
+        </button>
+        <button
           type="submit"
           style={{
             ...s.smallBtn,
@@ -805,6 +815,14 @@ function LibraryTab() {
         </button>
       </form>
       {addError && <div style={{ ...s.errorText, marginTop: 6 }}>{addError}</div>}
+
+      {browserOpen && (
+        <DirectoryBrowserModal
+          initialPath={newPath || undefined}
+          onSelect={handlePathChange}
+          onClose={() => setBrowserOpen(false)}
+        />
+      )}
     </div>
   )
 }

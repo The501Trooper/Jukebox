@@ -1,3 +1,4 @@
+import os
 from datetime import datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File
@@ -82,8 +83,89 @@ async def delete_media_root(
     root = await db.get(MediaRoot, root_id)
     if root is None:
         raise HTTPException(status_code=404, detail="Media root not found")
+
+    # media_files.media_root_id is NOT NULL, so the rows belonging to this
+    # root must be removed before the root itself — otherwise SQLAlchemy's
+    # default "set FK to NULL" cascade violates the NOT NULL constraint.
+    affected_media_ids = (await db.execute(
+        select(MediaFile.media_id).where(MediaFile.media_root_id == root_id).distinct()
+    )).scalars().all()
+
+    await db.execute(delete(MediaFile).where(MediaFile.media_root_id == root_id))
+
+    for media_id in affected_media_ids:
+        remaining = (await db.execute(
+            select(func.count()).select_from(MediaFile).where(MediaFile.media_id == media_id)
+        )).scalar_one()
+        if remaining == 0:
+            # No files left anywhere for this media item — flag it as
+            # missing (existing is_missing/purge workflow cleans these up)
+            # rather than deleting the row, which would orphan queue and
+            # play-history entries.
+            media_obj = await db.get(Media, media_id)
+            if media_obj is not None and not media_obj.is_missing:
+                media_obj.is_missing = True
+                await scanner_service._fts_delete(db, [media_id])
+        else:
+            await scanner_service._recompute_missing(db, media_id)
+
     await db.delete(root)
     await db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Directory browser (for the Add Root folder picker)
+# ---------------------------------------------------------------------------
+
+class BrowseEntry(BaseModel):
+    name: str
+    path: str
+
+
+class BrowseResult(BaseModel):
+    path: str
+    parent: str | None
+    directories: list[BrowseEntry]
+
+
+@router.get("/browse-directories", response_model=BrowseResult)
+async def browse_directories(
+    path: str | None = None,
+    _: User = Depends(require_role("admin")),
+):
+    """List subdirectories under JUKEBOX_MEDIA_BROWSE_ROOT (default /media).
+
+    Used by the Settings → Library "Add Root" folder picker so admins can
+    navigate the paths actually mounted via docker-compose instead of typing
+    a container path by hand.
+    """
+    browse_root = os.path.realpath(settings.media_browse_root)
+    target = os.path.realpath(path) if path else browse_root
+
+    if target != browse_root and not target.startswith(browse_root + os.sep):
+        raise HTTPException(status_code=400, detail="Path is outside the allowed browse root")
+
+    if not os.path.isdir(target):
+        raise HTTPException(status_code=404, detail="Directory not found")
+
+    directories = []
+    with os.scandir(target) as entries:
+        for entry in entries:
+            if entry.name.startswith("."):
+                continue
+            if entry.is_dir(follow_symlinks=True):
+                # Network shares (e.g. CIFS) can surface filenames with bytes
+                # that aren't valid UTF-8; os.scandir decodes those with
+                # surrogateescape, which can't be JSON-serialized. Replace
+                # any unencodable characters so the listing doesn't 500.
+                name = entry.name.encode("utf-8", "replace").decode("utf-8")
+                entry_path = os.path.join(target, entry.name).encode("utf-8", "replace").decode("utf-8")
+                directories.append(BrowseEntry(name=name, path=entry_path))
+    directories.sort(key=lambda d: d.name.lower())
+
+    parent = None if target == browse_root else os.path.dirname(target)
+
+    return BrowseResult(path=target, parent=parent, directories=directories)
 
 
 # ---------------------------------------------------------------------------

@@ -306,6 +306,29 @@ Remove a media root. Does not delete scanned media records immediately; they wil
 
 ---
 
+### GET /api/admin/browse-directories _(implemented — post-v1)_
+List subdirectories under `JUKEBOX_MEDIA_BROWSE_ROOT` (default `/media`), for the
+"Add Root" folder picker in Settings → Library. Admin only.
+
+**Query params:** `?path=/media/library1` (optional — defaults to the browse root)
+
+**Response**
+```json
+{
+  "path": "/media/library1",
+  "parent": "/media",
+  "directories": [
+    { "name": "Soundtracks", "path": "/media/library1/Soundtracks" }
+  ]
+}
+```
+
+`parent` is `null` when `path` is the browse root itself (navigation can't go
+higher). Returns `400` if `path` resolves outside the browse root, `404` if
+it doesn't exist or isn't a directory.
+
+---
+
 ### POST /api/admin/scan _(implemented — Phase 5)_
 Trigger a library rescan as a background task.
 

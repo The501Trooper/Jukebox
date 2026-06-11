@@ -22,6 +22,7 @@ services:
       # Set LIBRARY_PATH_1 in .env. For network drives see the notes in
       # .env.example and the named-volume CIFS block at the bottom of this file.
       - ${LIBRARY_PATH_1}:/media/library1:ro
+      - nas_music:/media/library2:ro
       # Additional libraries: uncomment a line per extra folder and add the
       # matching container path to MEDIA_PATHS in the environment section below.
       # - ${LIBRARY_PATH_2}:/media/library2:ro
@@ -59,6 +60,8 @@ services:
       - JUKEBOX_HLS_DIR=/var/www/hls
       - JUKEBOX_COVERS_DIR=/data/covers
       - JUKEBOX_BACKUP_PATH=/data/backups
+      # Root directory the Settings → Library "Add Root" folder picker can browse
+      - JUKEBOX_MEDIA_BROWSE_ROOT=/media
 
       # Admin credentials from .env (optional — only read on first boot)
       - JUKEBOX_ADMIN_USERNAME=${JUKEBOX_ADMIN_USERNAME:-}
@@ -83,9 +86,9 @@ volumes:
 #        - nas_music:/media/library1:ro
 #   5. Remove LIBRARY_PATH_1 from .env (it is no longer needed)
 #
-# nas_music:
-#   driver: local
-#   driver_opts:
-#     type: cifs
-#     o: "username=${NAS_USER},password=${NAS_PASS},vers=3.0,ro"
-#     device: "//192.168.1.x/Music"
+  nas_music:
+    driver: local
+    driver_opts:
+      type: cifs
+      o: "username=${NAS_USER},password=${NAS_PASS},vers=3.0,ro"
+      device: "//NAS_IP/Media"
