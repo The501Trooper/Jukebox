@@ -501,14 +501,16 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
     If `force` is True, re-extract metadata for every file even if it has
     not changed since the last scan (used by the "Refresh Metadata" action).
     """
-    root_path = Path(media_root.path)
+    root_id = media_root.id
+    root_path_str = media_root.path
+    root_path = Path(root_path_str)
     if not root_path.exists():
         logger.warning("Media root does not exist: %s", root_path)
         return 0
 
     # Collect all known MediaFile rows for this root (for removal detection)
     existing = await session.execute(
-        select(MediaFile).where(MediaFile.media_root_id == media_root.id)
+        select(MediaFile).where(MediaFile.media_root_id == root_id)
     )
     existing_map: dict[str, MediaFile] = {mf.file_path: mf for mf in existing.scalars().all()}
     seen_paths: set[str] = set()
@@ -625,6 +627,26 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
 
             except Exception as exc:
                 logger.error("Error processing %s: %s", full_path, exc, exc_info=True)
+                # A failed flush/commit (e.g. a filename with bytes that
+                # can't be encoded as UTF-8 for SQLite, common on CIFS/NAS
+                # shares) leaves the session in a "pending rollback" state.
+                # Without rolling back here, every subsequent file in this
+                # scan would fail with PendingRollbackError, silently
+                # truncating the scan at whatever file triggered the first
+                # error.
+                await session.rollback()
+                # rollback() expires every object in the session; refresh
+                # media_root so subsequent attribute access (media_root.id,
+                # media_root.path, etc.) doesn't trigger an unawaited lazy
+                # load ("greenlet_spawn has not been called").
+                await session.refresh(media_root)
+                # Re-sync in-memory state with the now-rolled-back session:
+                # any not-yet-committed MediaFile rows added since the last
+                # commit were discarded, so drop them from existing_map too.
+                existing = await session.execute(
+                    select(MediaFile).where(MediaFile.media_root_id == root_id)
+                )
+                existing_map = {mf.file_path: mf for mf in existing.scalars().all()}
 
     # Mark MediaFile rows for files no longer on disk as missing (soft-delete)
     stale_files = [mf for path, mf in existing_map.items() if path not in seen_paths]
