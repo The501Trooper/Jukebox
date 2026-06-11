@@ -60,6 +60,20 @@ export const apiAddMediaRoot = (path: string, label: string, enabled = true) =>
 export const apiDeleteMediaRoot = (id: number) =>
   request<void>(`/api/admin/media-roots/${id}`, { method: 'DELETE' })
 
+export interface BrowseEntry {
+  name: string
+  path: string
+}
+
+export interface BrowseResult {
+  path: string
+  parent: string | null
+  directories: BrowseEntry[]
+}
+
+export const apiBrowseDirectories = (path?: string) =>
+  request<BrowseResult>(`/api/admin/browse-directories${path ? `?path=${encodeURIComponent(path)}` : ''}`)
+
 export const apiTriggerScan = (rootId?: number, force?: boolean) => {
   const params = [
     rootId != null ? `root_id=${rootId}` : '',

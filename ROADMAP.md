@@ -402,6 +402,9 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
 - [x] **Smart Playlist media type filter** — "Top Songs" and "Rare Gems" can be scoped to Audio, Video, or Both via a `type=audio|video|all` query param on the preview/enqueue endpoints, matching the existing library search filter pattern; modal adds a Both/Audio/Video selector alongside the song-count picker
 - [x] **"Unplayed" smart playlist** — new playlist that surfaces tracks with zero `play_history` rows, returned in random order (`ORDER BY random()`) so results aren't always in artist/album order; supports the existing preview/enqueue/shuffle/type-filter machinery automatically
 
+#### Admin Settings
+- [x] **Media root directory browser** — "Browse…" folder picker in Settings → Library "Add Root" form; new admin-only `GET /api/admin/browse-directories` endpoint lists subdirectories under `JUKEBOX_MEDIA_BROWSE_ROOT` (default `/media`, restricted to that subtree); lets admins pick a path that's actually mounted via docker-compose instead of typing it by hand
+
 #### Playback / Ambience
 - [ ] **Bumper videos** — optional MTV/Adult-Swim-style interstitial clips
   inserted into the queue every N songs; configurable media root

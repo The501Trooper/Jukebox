@@ -614,6 +614,15 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
 
                 upserted += 1
 
+                # Commit periodically so a large scan doesn't hold a single
+                # write transaction open for its entire duration — that
+                # would block other writers (e.g. login's last_login_at
+                # update) with "database is locked" until the scan finishes.
+                # Every 100 files was still tens of seconds on a slow NAS,
+                # exceeding the 10s busy_timeout; commit more frequently.
+                if upserted % 10 == 0:
+                    await session.commit()
+
             except Exception as exc:
                 logger.error("Error processing %s: %s", full_path, exc, exc_info=True)
 
