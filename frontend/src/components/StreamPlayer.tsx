@@ -81,6 +81,13 @@ export default function StreamPlayer({
 
       hls.on(Hls.Events.ERROR, (_evt, data) => {
         if (!data.fatal) return
+        // TEMP DIAGNOSTICS: log every fatal hls.js error, including ones
+        // suppressed below during a track-change reset window.
+        console.warn('[StreamPlayer] fatal hls.js error', {
+          type: data.type,
+          details: data.details,
+          resetting: resettingRef.current,
+        })
         // A deliberate track-change reset is in progress — let it finish.
         // Its Phase 2 reconnect will handle recovering the pipeline; firing
         // a competing reconnect here would race and likely reconnect to the
@@ -160,6 +167,16 @@ export default function StreamPlayer({
 
     const resumingFromIdle = !isInitialMount && nowPlayingId !== null && prevIdRef.current === null
     const normalTrackChange = nowPlayingId !== null && prevIdRef.current !== null && prevIdRef.current !== nowPlayingId
+
+    // TEMP DIAGNOSTICS: log every nowPlayingId transition and whether it
+    // triggers a pipeline reset.
+    console.debug('[StreamPlayer] nowPlayingId transition', {
+      prevId: prevIdRef.current,
+      nowPlayingId,
+      isInitialMount,
+      resumingFromIdle,
+      normalTrackChange,
+    })
 
     if (resumingFromIdle || normalTrackChange) {
       const hls = hlsRef.current as {

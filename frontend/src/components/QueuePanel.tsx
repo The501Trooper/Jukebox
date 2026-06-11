@@ -9,6 +9,7 @@ import {
 import type { DragEndEvent } from '@dnd-kit/core'
 import {
   SortableContext,
+  arrayMove,
   useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
@@ -124,8 +125,10 @@ export default function QueuePanel() {
     const overIdx = activeItems.findIndex((i) => i.id === over.id)
     if (activeIdx === -1 || overIdx === -1) return
 
-    const before = activeItems[overIdx - 1]?.sort_order ?? 0
-    const after = activeItems[overIdx]?.sort_order
+    const reordered = arrayMove(activeItems, activeIdx, overIdx)
+    const newIdx = reordered.findIndex((i) => i.id === active.id)
+    const before = reordered[newIdx - 1]?.sort_order ?? 0
+    const after = reordered[newIdx + 1]?.sort_order
     const newOrder = after != null ? (before + after) / 2 : before + 1
 
     try {
