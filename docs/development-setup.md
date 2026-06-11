@@ -2,6 +2,17 @@
 
 _Updated as each phase adds new components._
 
+## Standard Workflow (current)
+
+The project has moved past per-phase PoCs. **`docker compose up --build`** is now the
+standard way to run and test the app — it's the closest thing to production and is
+what should be used for verifying changes.
+
+The local `backend/jukebox.db` SQLite file and the bare `uvicorn --reload` workflow
+are no longer used. All persistent data (including the database, on the
+`jukebox-db` volume) lives inside Docker. The sections below for individual phases
+are kept for historical reference.
+
 ## Prerequisites
 
 Install these before starting:
