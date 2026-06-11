@@ -1,14 +1,26 @@
+import enum
 import os
 from datetime import datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File
 from pydantic import BaseModel
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_role
 from app.config import settings
-from app.db.models import AppConfig, Media, MediaFile, MediaRoot, MediaType, PlayHistory, QueueItem, User
+from app.db.models import (
+    Album,
+    AppConfig,
+    Artist,
+    Media,
+    MediaFile,
+    MediaRoot,
+    MediaType,
+    PlayHistory,
+    QueueItem,
+    User,
+)
 from app.db.session import get_db
 from app.services import backup_service
 from app.services import enrichment as enrichment_service
@@ -504,3 +516,129 @@ async def upload_backup(
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
     return result
+
+
+# ---------------------------------------------------------------------------
+# Data management (clear tables)
+# ---------------------------------------------------------------------------
+#
+# Mirrors scripts/reset-db.sh: wipes all rows from a table while keeping the
+# schema intact. Listed here in dependency order (children before the
+# parents they reference) so that POST /api/admin/data/clear-all leaves the
+# database in a fully consistent empty state.
+
+class TableName(str, enum.Enum):
+    play_history = "play_history"
+    queue = "queue"
+    media_files = "media_files"
+    media = "media"
+    albums = "albums"
+    artists = "artists"
+    media_roots = "media_roots"
+    app_config = "app_config"
+    users = "users"
+
+
+_TABLE_MODELS: dict[TableName, type] = {
+    TableName.play_history: PlayHistory,
+    TableName.queue: QueueItem,
+    TableName.media_files: MediaFile,
+    TableName.media: Media,
+    TableName.albums: Album,
+    TableName.artists: Artist,
+    TableName.media_roots: MediaRoot,
+    TableName.app_config: AppConfig,
+    TableName.users: User,
+}
+
+
+class TableCount(BaseModel):
+    table: TableName
+    row_count: int
+
+
+class ClearTableResult(BaseModel):
+    table: TableName
+    rows_deleted: int
+
+
+async def _clear_table(db: AsyncSession, table: TableName) -> int:
+    """Delete all rows from `table` and reset its autoincrement counter.
+
+    Returns the number of rows deleted. Does not commit — callers commit
+    once after one or more tables have been cleared.
+    """
+    model = _TABLE_MODELS[table]
+    result = await db.execute(delete(model))
+
+    has_sequence = (await db.execute(
+        text("SELECT name FROM sqlite_master WHERE type='table' AND name='sqlite_sequence'")
+    )).first()
+    if has_sequence:
+        await db.execute(text("DELETE FROM sqlite_sequence WHERE name = :name"), {"name": table.value})
+
+    return result.rowcount or 0
+
+
+@router.get("/data", response_model=list[TableCount])
+async def list_table_counts(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role("admin")),
+):
+    """Return the current row count for every clearable table."""
+    counts: list[TableCount] = []
+    for table, model in _TABLE_MODELS.items():
+        row_count = (await db.execute(select(func.count()).select_from(model))).scalar_one()
+        counts.append(TableCount(table=table, row_count=row_count))
+    return counts
+
+
+@router.delete("/data/{table}", response_model=ClearTableResult)
+async def clear_table(
+    table: TableName,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role("admin")),
+):
+    """Delete all rows from a single table, keeping its schema intact.
+
+    This only clears the selected table — it does not cascade to dependent
+    tables (e.g. clearing `artists` will not touch `albums` or `media`).
+    SQLite foreign-key enforcement is disabled for this app, so clearing a
+    parent table out of order will not raise an error, but it can leave
+    orphaned rows in dependent tables. To fully reset the database, either
+    clear tables in this order — play_history, queue, media_files, media,
+    albums, artists, media_roots, app_config, users — or use
+    POST /api/admin/data/clear-all.
+
+    WARNING: clearing `users` deletes all accounts, including the one used
+    to make this request. You will be logged out, and no one will be able
+    to log in until a new account is created (via self-registration) or the
+    database is restored from a backup.
+    """
+    rows_deleted = await _clear_table(db, table)
+    await db.commit()
+    return ClearTableResult(table=table, rows_deleted=rows_deleted)
+
+
+@router.post("/data/clear-all", response_model=list[ClearTableResult])
+async def clear_all_tables(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role("admin")),
+):
+    """Delete all rows from every table, keeping the schema intact.
+
+    Clears tables in dependency order (play_history, queue, media_files,
+    media, albums, artists, media_roots, app_config, users) — equivalent to
+    `scripts/reset-db.sh --with-users`.
+
+    WARNING: this deletes all user accounts, including the one used to make
+    this request. You will be logged out, and no one will be able to log in
+    until a new account is created (via self-registration) or the database
+    is restored from a backup.
+    """
+    results: list[ClearTableResult] = []
+    for table in TableName:
+        rows_deleted = await _clear_table(db, table)
+        results.append(ClearTableResult(table=table, rows_deleted=rows_deleted))
+    await db.commit()
+    return results
