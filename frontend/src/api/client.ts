@@ -52,6 +52,10 @@ export const clearQueue = async () => {
 }
 
 // Playback
+export const reportIssue = async (mediaId: number) => {
+  await request<void>(`/api/media/${mediaId}/report-issue`, { method: 'POST' })
+}
+
 export const skip = async () => {
   await request<void>('/api/playback/skip', { method: 'POST' })
   // Verify sync after skip to ensure frontend matches backend

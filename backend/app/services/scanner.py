@@ -418,11 +418,15 @@ async def _fts_delete(session: AsyncSession, media_ids: list[int]) -> None:
 
 
 async def get_active_file_path(session: AsyncSession, media_id: int) -> str | None:
-    """Return the file path to play for a media row: the first non-missing
-    MediaFile, ordered by media_root_id (root-add order)."""
+    """Return the file path to play for a media row: the first non-missing,
+    non-problematic MediaFile, ordered by media_root_id (root-add order)."""
     return (await session.execute(
         select(MediaFile.file_path)
-        .where(MediaFile.media_id == media_id, MediaFile.is_missing == False)  # noqa: E712
+        .where(
+            MediaFile.media_id == media_id,
+            MediaFile.is_missing == False,  # noqa: E712
+            MediaFile.has_issue == False,  # noqa: E712
+        )
         .order_by(MediaFile.media_root_id)
         .limit(1)
     )).scalar_one_or_none()
@@ -472,15 +476,17 @@ def _apply_metadata(media_obj: Media, meta: MediaMetadata, overwrite: bool) -> N
 
 
 async def _recompute_missing(session: AsyncSession, media_id: int) -> None:
-    """Recompute Media.is_missing as True iff every MediaFile is missing,
-    and keep the FTS index in sync with the result."""
+    """Recompute Media.is_missing as True iff every MediaFile is unusable
+    (missing from disk or flagged as having an issue), and keep the FTS
+    index in sync with the result."""
     media_obj = await session.get(Media, media_id)
     if media_obj is None:
         return
 
-    file_flags = (await session.execute(
-        select(MediaFile.is_missing).where(MediaFile.media_id == media_id)
-    )).scalars().all()
+    rows = (await session.execute(
+        select(MediaFile.is_missing, MediaFile.has_issue).where(MediaFile.media_id == media_id)
+    )).all()
+    file_flags = [is_missing or has_issue for is_missing, has_issue in rows]
     new_missing = bool(file_flags) and all(file_flags)
 
     if new_missing == media_obj.is_missing:
