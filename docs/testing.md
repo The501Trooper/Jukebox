@@ -129,6 +129,7 @@ Test files to maintain:
 - `tests/test_playback.py` — skip/pause/resume/volume
 - `tests/test_admin.py` — media-roots CRUD + scan trigger
 - `tests/test_websocket.py` — WebSocket event broadcasts
+- `tests/test_ffmpeg_watchdog.py` — FFmpegPlayer stall watchdog (kills a wedged FFmpeg process when no new HLS segment is written within `STALL_TIMEOUT`)
 
 Use `httpx.AsyncClient` with FastAPI's `TestClient` for async endpoint tests. Use an in-memory SQLite database (`sqlite+aiosqlite:///:memory:`) for test isolation.
 
