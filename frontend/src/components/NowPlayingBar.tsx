@@ -1,13 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   IconPlayerSkipForward,
   IconPlayerPlay,
   IconPlayerPause,
   IconVolume,
+  IconAlertTriangle,
 } from '@tabler/icons-react'
 import { usePlayerStore, hlsRef, videoElRef } from '../store/playerStore'
 import { useAuthStore } from '../store/authStore'
-import { skip, pause, resume, setVolume as apiSetVolume } from '../api/client'
+import { useUiStore } from '../store/uiStore'
+import { skip, pause, resume, setVolume as apiSetVolume, reportIssue } from '../api/client'
 import CoverArt from './CoverArt'
 
 function fmtTime(s: number) {
@@ -19,10 +21,21 @@ function fmtTime(s: number) {
 export default function NowPlayingBar() {
   const { nowPlaying, status, position, duration, volume, setStatus, setVolume } = usePlayerStore()
   const { user } = useAuthStore()
+  const { showToast } = useUiStore()
   const [showVolume, setShowVolume] = useState(false)
+  const [reportConfirm, setReportConfirm] = useState(false)
+  const reportConfirmTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Only admin and advanced roles can control playback
   const canControl = user?.role === 'admin' || user?.role === 'advanced'
+  // Any logged-in user (basic/advanced/admin/kiosk) can report a problem file; guests cannot
+  const canReport = !!user
+
+  useEffect(() => {
+    return () => {
+      if (reportConfirmTimeout.current) clearTimeout(reportConfirmTimeout.current)
+    }
+  }, [])
 
   async function handlePlayPause() {
     try {
@@ -52,6 +65,23 @@ export default function NowPlayingBar() {
         }, 600)
       }
     } catch { /* ignore */ }
+  }
+
+  async function handleReportIssue() {
+    if (!nowPlaying) return
+    if (!reportConfirm) {
+      setReportConfirm(true)
+      reportConfirmTimeout.current = setTimeout(() => setReportConfirm(false), 4000)
+      return
+    }
+    if (reportConfirmTimeout.current) clearTimeout(reportConfirmTimeout.current)
+    setReportConfirm(false)
+    try {
+      await reportIssue(nowPlaying.media_id)
+      showToast('Issue reported — skipping track')
+    } catch {
+      showToast('Failed to report issue', 'error')
+    }
   }
 
   async function handleVolume(e: React.ChangeEvent<HTMLInputElement>) {
@@ -135,6 +165,7 @@ export default function NowPlayingBar() {
             </div>
           </>
         )}
+
       </div>
 
       <div style={styles.progressRow}>
@@ -143,6 +174,21 @@ export default function NowPlayingBar() {
           <div style={{ ...styles.progressFill, width: `${progress}%` }} />
         </div>
         <span style={styles.time}>{fmtTime(duration)}</span>
+        {canReport && (
+          <button
+            style={{
+              ...styles.ctrlSmall,
+              ...(nowPlaying ? {} : styles.ctrlDisabled),
+              ...(reportConfirm ? { color: 'var(--text-danger)' } : {}),
+            }}
+            aria-label={reportConfirm ? 'Confirm report problem' : 'Report problem with this file'}
+            title={reportConfirm ? 'Click again to confirm' : 'Report problem with this file'}
+            disabled={!nowPlaying}
+            onClick={handleReportIssue}
+          >
+            <IconAlertTriangle size={14} aria-hidden="true" />
+          </button>
+        )}
       </div>
     </div>
   )
@@ -171,6 +217,18 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  ctrlSmall: {
+    background: 'transparent',
+    border: 'none',
+    padding: 2,
+    borderRadius: 4,
+    cursor: 'pointer',
+    color: 'var(--text-tertiary)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   ctrlPrimary: {
     background: 'var(--text-primary)',

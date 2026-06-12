@@ -123,6 +123,8 @@ class MediaFile(Base):
     media_root_id: Mapped[int] = mapped_column(ForeignKey("media_roots.id", ondelete="CASCADE"), nullable=False, index=True)
     file_path: Mapped[str] = mapped_column(String(1024), nullable=False, unique=True, index=True)
     is_missing: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    has_issue: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    issue_reported_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     last_scanned_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
 
     media: Mapped["Media"] = relationship(back_populates="files")

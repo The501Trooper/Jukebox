@@ -30,7 +30,7 @@ interface UiState {
   wsConnected: boolean
   audioLocked: boolean
   settingsOpen: boolean
-  settingsTab: 'appearance' | 'users' | 'app' | 'library'
+  settingsTab: 'appearance' | 'users' | 'app' | 'library' | 'issues'
   profileOpen: boolean
   loginOpen: boolean
   smartPlaylistOpen: boolean
@@ -45,7 +45,7 @@ interface UiState {
   setWsConnected: (connected: boolean) => void
   setAudioLocked: (locked: boolean) => void
   setSettingsOpen: (open: boolean) => void
-  setSettingsTab: (tab: 'appearance' | 'users' | 'app' | 'library') => void
+  setSettingsTab: (tab: 'appearance' | 'users' | 'app' | 'library' | 'issues') => void
   setProfileOpen: (open: boolean) => void
   setLoginOpen: (open: boolean) => void
   setSmartPlaylistOpen: (open: boolean) => void

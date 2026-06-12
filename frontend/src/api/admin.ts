@@ -91,6 +91,24 @@ export const apiMissingCount = () =>
 export const apiPurgeMissing = () =>
   request<{ removed: number }>('/api/admin/missing/purge', { method: 'POST' })
 
+// Problem files
+export interface ProblemFile {
+  media_file_id: number
+  media_id: number
+  file_path: string
+  title: string
+  artist_name: string | null
+  album_title: string | null
+  type: 'audio' | 'video'
+  reported_at: string | null
+}
+
+export const apiListProblemFiles = () =>
+  request<ProblemFile[]>('/api/admin/problem-files')
+
+export const apiClearProblemFile = (mediaFileId: number) =>
+  request<void>(`/api/admin/problem-files/${mediaFileId}`, { method: 'DELETE' })
+
 // Enrichment
 export interface EnrichStatus {
   last_run: string | null

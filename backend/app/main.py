@@ -11,6 +11,7 @@ from starlette.websockets import WebSocketDisconnect
 from app.api.admin import router as admin_router
 from app.api.auth import router as auth_router
 from app.api.history import router as history_router
+from app.api.issues import router as issues_router
 from app.api.library import router as library_router
 from app.api.playback import router as playback_router
 from app.api.queue import router as queue_router
@@ -290,6 +291,7 @@ app = FastAPI(title="Jukebox", lifespan=lifespan)
 
 app.include_router(auth_router)
 app.include_router(history_router)
+app.include_router(issues_router)
 app.include_router(playback_router)
 app.include_router(admin_router)
 app.include_router(library_router)

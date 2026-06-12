@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
-import { IconX, IconTrash, IconCheck } from '@tabler/icons-react'
+import { IconX, IconTrash, IconCheck, IconChevronDown, IconChevronRight } from '@tabler/icons-react'
 import { useUiStore, UI_SCALE_OPTIONS, UI_SCALE_LABELS } from '../store/uiStore'
 import { useAuthStore } from '../store/authStore'
 import {
@@ -12,12 +12,13 @@ import {
   apiEnrichStatus, apiMissingCount, apiPurgeMissing,
   apiEnrichMetadataStatus, apiTriggerUpdateMetadata,
   apiCreateBackup, apiListBackups, apiRestoreBackup, apiUploadBackup,
-  type ScanStatus, type EnrichStatus, type EnrichMetadataStatus, type BackupEntry,
+  apiListProblemFiles, apiClearProblemFile,
+  type ScanStatus, type EnrichStatus, type EnrichMetadataStatus, type BackupEntry, type ProblemFile,
 } from '../api/admin'
 import DirectoryBrowserModal from './DirectoryBrowserModal'
 
 type Theme = 'light' | 'dark' | 'auto'
-type Tab = 'appearance' | 'users' | 'app' | 'library'
+type Tab = 'appearance' | 'users' | 'app' | 'library' | 'issues'
 
 const THEME_OPTIONS: { value: Theme; label: string }[] = [
   { value: 'auto', label: 'Auto' },
@@ -828,6 +829,94 @@ function LibraryTab() {
 }
 
 // ---------------------------------------------------------------------------
+// Issues tab
+// ---------------------------------------------------------------------------
+function IssuesTab() {
+  const [files, setFiles] = useState<ProblemFile[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [expanded, setExpanded] = useState(false)
+  const [removeConfirm, setRemoveConfirm] = useState<Record<number, boolean>>({})
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      setFiles(await apiListProblemFiles())
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load problem files')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { load() }, [load])
+
+  async function handleRemoveStatus(mediaFileId: number) {
+    if (!removeConfirm[mediaFileId]) {
+      setRemoveConfirm(c => ({ ...c, [mediaFileId]: true }))
+      return
+    }
+    try {
+      await apiClearProblemFile(mediaFileId)
+      setFiles(f => f.filter(x => x.media_file_id !== mediaFileId))
+    } catch { /* silent */ } finally {
+      setRemoveConfirm(c => { const n = { ...c }; delete n[mediaFileId]; return n })
+    }
+  }
+
+  if (loading) return <div style={s.dimText}>Loading…</div>
+  if (error) return <div style={s.errorText}>{error}</div>
+
+  return (
+    <div>
+      <div style={s.section}>
+        <button
+          style={{ ...s.smallBtn, justifyContent: 'space-between', width: '100%' }}
+          onClick={() => setExpanded(e => !e)}
+          aria-expanded={expanded}
+        >
+          <span>Problem Files ({files.length})</span>
+          {expanded ? <IconChevronDown size={13} /> : <IconChevronRight size={13} />}
+        </button>
+
+        {expanded && (
+          files.length === 0 ? (
+            <div style={{ ...s.dimText, marginTop: 8 }}>No problem files reported.</div>
+          ) : (
+            <div style={{ ...s.rootList, marginTop: 8, maxHeight: 240, overflowY: 'auto' }}>
+              {files.map(f => (
+                <div key={f.media_file_id} style={s.rootRow}>
+                  <div style={s.rootInfo}>
+                    <div style={s.rootPath}>{f.title}</div>
+                    <div style={s.rootMeta}>
+                      {[f.artist_name, f.album_title].filter(Boolean).join(' — ')}
+                    </div>
+                    <div style={{ ...s.rootMeta, fontFamily: 'monospace' }}>
+                      {f.file_path}
+                    </div>
+                  </div>
+                  <button
+                    style={{
+                      ...s.smallBtn,
+                      color: removeConfirm[f.media_file_id] ? 'var(--text-danger)' : undefined,
+                      borderColor: removeConfirm[f.media_file_id] ? 'var(--text-danger)' : undefined,
+                    }}
+                    onClick={() => handleRemoveStatus(f.media_file_id)}
+                  >
+                    {removeConfirm[f.media_file_id] ? 'Remove Status?' : <IconX size={13} />}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Main modal
 // ---------------------------------------------------------------------------
 export default function SettingsModal() {
@@ -841,6 +930,7 @@ export default function SettingsModal() {
       { id: 'users' as Tab, label: 'Users' },
       { id: 'app' as Tab, label: 'App' },
       { id: 'library' as Tab, label: 'Library' },
+      { id: 'issues' as Tab, label: 'Issues' },
     ] : []),
   ]
 
@@ -890,6 +980,7 @@ export default function SettingsModal() {
           {settingsTab === 'users' && isAdmin && <UsersTab currentUserId={user!.id} />}
           {settingsTab === 'app' && isAdmin && <AppTab />}
           {settingsTab === 'library' && isAdmin && <LibraryTab />}
+          {settingsTab === 'issues' && isAdmin && <IssuesTab />}
         </div>
       </div>
     </div>
