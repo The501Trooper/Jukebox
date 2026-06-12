@@ -96,6 +96,54 @@ async def test_watchdog_does_not_fire_while_segments_are_fresh(player, monkeypat
         await proc.wait()
 
 
+@pytest.mark.asyncio
+async def test_watchdog_does_not_fire_while_paused(player, monkeypatch):
+    """No segments written and stall timeout exceeded, but player is paused -> no kill."""
+    monkeypatch.setattr(ffmpeg_player_module, "STALL_GRACE_PERIOD", 0.0)
+    monkeypatch.setattr(ffmpeg_player_module, "STALL_TIMEOUT", 0.1)
+    monkeypatch.setattr(ffmpeg_player_module, "STALL_CHECK_INTERVAL", 0.05)
+
+    proc = await _spawn_sleeper()
+    player._process = proc
+    player._paused = True
+
+    try:
+        watchdog_task = asyncio.create_task(player._watchdog(time.time()))
+        await asyncio.sleep(0.3)
+        assert not watchdog_task.done()
+        assert not player._stall_event.is_set()
+        assert proc.returncode is None
+    finally:
+        watchdog_task.cancel()
+        proc.kill()
+        await proc.wait()
+
+
+@pytest.mark.asyncio
+async def test_watchdog_grace_period_after_resume(player, monkeypatch):
+    """After resume, a stale pre-pause segment mtime shouldn't immediately trigger a stall."""
+    monkeypatch.setattr(ffmpeg_player_module, "STALL_GRACE_PERIOD", 0.2)
+    monkeypatch.setattr(ffmpeg_player_module, "STALL_TIMEOUT", 0.1)
+    monkeypatch.setattr(ffmpeg_player_module, "STALL_CHECK_INTERVAL", 0.05)
+
+    proc = await _spawn_sleeper()
+    player._process = proc
+
+    # Simulate: track started long ago, was paused, just resumed.
+    started_at = time.time() - 100
+    player._resumed_at = time.time()
+
+    try:
+        watchdog_task = asyncio.create_task(player._watchdog(started_at))
+        await asyncio.sleep(0.1)  # within the fresh post-resume grace period
+        assert not player._stall_event.is_set()
+        assert proc.returncode is None
+    finally:
+        watchdog_task.cancel()
+        proc.kill()
+        await proc.wait()
+
+
 def test_latest_segment_mtime_empty(player):
     assert player._latest_segment_mtime() is None
 

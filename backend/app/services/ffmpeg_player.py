@@ -7,6 +7,8 @@ a continuous stream despite the per-track subprocess boundary.
 """
 import asyncio
 import logging
+import os
+import signal
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,6 +27,15 @@ Path(settings.hls_dir).mkdir(parents=True, exist_ok=True)
 STALL_TIMEOUT = 20.0       # seconds without a new segment before declaring a stall
 STALL_GRACE_PERIOD = 20.0  # seconds to allow FFmpeg to produce its first segment
 STALL_CHECK_INTERVAL = 5.0 # how often the watchdog checks
+
+# SIGSTOP/SIGCONT are POSIX-only (used to truly suspend/resume the FFmpeg
+# subprocess for pause/resume). They don't exist in the `signal` module on
+# native Windows. The production container is always Linux, but the test
+# suite may run natively on Windows during development — fall back to `None`
+# so `_send_signal` becomes a harmless no-op there instead of raising
+# AttributeError on attribute access.
+SIGSTOP = getattr(signal, "SIGSTOP", None)
+SIGCONT = getattr(signal, "SIGCONT", None)
 
 
 @dataclass
@@ -45,6 +56,7 @@ class FFmpegPlayer:
         self._paused: bool = False
         self._paused_at: Optional[float] = None
         self._cumulative_paused_duration: float = 0.0
+        self._resumed_at: Optional[float] = None
 
     @property
     def now_playing(self) -> Optional[TrackInfo]:
@@ -60,15 +72,34 @@ class FFmpegPlayer:
             return  # No state change
 
         if value:
-            # Transitioning to paused: record when pause started
+            # Transitioning to paused: suspend FFmpeg (SIGSTOP) so it stops
+            # reading input and writing HLS segments entirely, then record
+            # when the pause started for position bookkeeping.
+            self._send_signal(SIGSTOP)
             self._paused_at = time.monotonic()
         else:
-            # Transitioning to resumed: add paused duration to cumulative
+            # Transitioning to resumed: continue FFmpeg (SIGCONT) exactly
+            # where it left off, then add the paused duration to cumulative.
+            self._send_signal(SIGCONT)
             if self._paused_at is not None:
                 self._cumulative_paused_duration += time.monotonic() - self._paused_at
                 self._paused_at = None
+            # Reset the watchdog's "last activity" reference so a stale
+            # pre-pause segment mtime doesn't immediately look like a stall.
+            self._resumed_at = time.time()
 
         self._paused = value
+
+    def _send_signal(self, sig: Optional[int]) -> None:
+        """Send a signal to the current FFmpeg process, if any and still alive."""
+        if sig is None:
+            return  # SIGSTOP/SIGCONT unavailable on this platform (e.g. native Windows)
+        if self._process is None or self._process.returncode is not None:
+            return
+        try:
+            os.kill(self._process.pid, sig)
+        except ProcessLookupError:
+            pass
 
     def get_position(self) -> Optional[float]:
         """Estimate playback position from elapsed wall-clock time, accounting for pause duration."""
@@ -91,6 +122,10 @@ class FFmpegPlayer:
         self._skip_event.set()
         if self._process is not None and self._process.returncode is None:
             try:
+                if self._paused and SIGCONT is not None:
+                    # A SIGSTOPped process won't respond to SIGTERM until
+                    # continued. Resume it first so terminate() takes effect.
+                    os.kill(self._process.pid, SIGCONT)
                 self._process.terminate()
             except ProcessLookupError:
                 pass
@@ -113,6 +148,7 @@ class FFmpegPlayer:
         self._paused = False
         self._paused_at = None
         self._cumulative_paused_duration = 0.0
+        self._resumed_at = None
         self._current = TrackInfo(
             queue_item_id=queue_item_id,
             media_id=media_id,
@@ -173,6 +209,10 @@ class FFmpegPlayer:
                     # process object's returncode hasn't been reaped yet.
                     self._process.kill()
                 else:
+                    if self._paused:
+                        # A SIGSTOPped process won't respond to SIGTERM until
+                        # continued.
+                        self._send_signal(SIGCONT)
                     self._process.terminate()
                 await asyncio.wait_for(self._process.wait(), timeout=5.0)
             except (ProcessLookupError, asyncio.TimeoutError):
@@ -214,12 +254,28 @@ class FFmpegPlayer:
             if self._process is None or self._process.returncode is not None:
                 return
 
+            if self._paused:
+                # FFmpeg is SIGSTOPped — it's expected to write no segments
+                # while paused. Don't treat this as a stall.
+                continue
+
             now = time.time()
-            if now - started_at < STALL_GRACE_PERIOD:
+
+            # If we just resumed, treat that moment as the new activity
+            # reference and give FFmpeg a fresh grace period to write its
+            # first post-resume segment — otherwise a stale pre-pause
+            # segment mtime could immediately look like a stall.
+            effective_reference_start = started_at
+            if self._resumed_at is not None:
+                effective_reference_start = max(started_at, self._resumed_at)
+                if now - self._resumed_at < STALL_GRACE_PERIOD:
+                    continue
+
+            if now - effective_reference_start < STALL_GRACE_PERIOD:
                 continue
 
             latest = self._latest_segment_mtime()
-            reference = latest if latest is not None else started_at
+            reference = latest if latest is not None else effective_reference_start
             if now - reference > STALL_TIMEOUT:
                 self._stall_event.set()
                 try:

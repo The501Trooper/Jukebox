@@ -56,7 +56,7 @@ async def skip(_: User = Depends(require_role("advanced"))):
 
 @router.post("/playback/pause", status_code=204)
 async def pause(_: User = Depends(require_role("advanced"))):
-    """Notify all clients to pause local playback. Stream keeps flowing."""
+    """Suspend the FFmpeg subprocess (SIGSTOP) and notify clients to pause locally."""
     ffmpeg_player.paused = True
     logger.info("Broadcasting playback_paused event")
     await ws_manager.broadcast({"event": "playback_paused"})
@@ -65,7 +65,7 @@ async def pause(_: User = Depends(require_role("advanced"))):
 
 @router.post("/playback/resume", status_code=204)
 async def resume(_: User = Depends(require_role("advanced"))):
-    """Notify all clients to resume local playback."""
+    """Resume the FFmpeg subprocess (SIGCONT) and notify clients to resume locally."""
     ffmpeg_player.paused = False
     logger.info("Broadcasting playback_resumed event")
     await ws_manager.broadcast({"event": "playback_resumed"})

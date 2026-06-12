@@ -1,6 +1,13 @@
 """
 Tests for /api/now-playing and /api/playback/* endpoints.
 """
+import asyncio
+import os
+import signal
+import sys
+import time
+from unittest.mock import MagicMock
+
 import pytest
 
 from app.db.models import QueueItem, QueueStatus
@@ -134,3 +141,111 @@ async def test_set_volume_bounds(advanced_client):
 
     r_ok_max = await advanced_client.post("/api/playback/volume", json={"level": 100})
     assert r_ok_max.status_code == 204
+
+
+# ---------------------------------------------------------------------------
+# True pause: SIGSTOP/SIGCONT (FFmpegPlayer.paused setter)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGSTOP/SIGCONT are POSIX-only")
+class TestTruePause:
+    def test_pause_sends_sigstop(self, monkeypatch):
+        mock_proc = MagicMock()
+        mock_proc.returncode = None
+        mock_proc.pid = 12345
+        ffmpeg_player._process = mock_proc
+
+        sent = []
+        monkeypatch.setattr(os, "kill", lambda pid, sig: sent.append((pid, sig)))
+
+        try:
+            ffmpeg_player.paused = True
+            assert sent == [(12345, signal.SIGSTOP)]
+            assert ffmpeg_player.paused is True
+        finally:
+            ffmpeg_player._process = None
+
+    def test_resume_sends_sigcont(self, monkeypatch):
+        mock_proc = MagicMock()
+        mock_proc.returncode = None
+        mock_proc.pid = 12345
+        ffmpeg_player._process = mock_proc
+        ffmpeg_player._paused = True
+        ffmpeg_player._paused_at = time.monotonic()
+
+        sent = []
+        monkeypatch.setattr(os, "kill", lambda pid, sig: sent.append((pid, sig)))
+
+        try:
+            ffmpeg_player.paused = False
+            assert sent == [(12345, signal.SIGCONT)]
+            assert ffmpeg_player.paused is False
+            assert ffmpeg_player._resumed_at is not None
+        finally:
+            ffmpeg_player._process = None
+            ffmpeg_player._resumed_at = None
+
+    def test_pause_noop_when_no_process(self, monkeypatch):
+        ffmpeg_player._process = None
+        sent = []
+        monkeypatch.setattr(os, "kill", lambda pid, sig: sent.append((pid, sig)))
+
+        ffmpeg_player.paused = True  # should not raise
+        assert sent == []
+        assert ffmpeg_player.paused is True
+
+    def test_pause_noop_when_process_exited(self, monkeypatch):
+        mock_proc = MagicMock()
+        mock_proc.returncode = 0  # already exited
+        mock_proc.pid = 12345
+        ffmpeg_player._process = mock_proc
+
+        sent = []
+        monkeypatch.setattr(os, "kill", lambda pid, sig: sent.append((pid, sig)))
+
+        try:
+            ffmpeg_player.paused = True
+            assert sent == []
+        finally:
+            ffmpeg_player._process = None
+
+    def test_pause_handles_process_lookup_error(self, monkeypatch):
+        mock_proc = MagicMock()
+        mock_proc.returncode = None
+        mock_proc.pid = 12345
+        ffmpeg_player._process = mock_proc
+
+        def _raise(pid, sig):
+            raise ProcessLookupError()
+
+        monkeypatch.setattr(os, "kill", _raise)
+
+        try:
+            ffmpeg_player.paused = True  # should not raise
+            assert ffmpeg_player.paused is True
+        finally:
+            ffmpeg_player._process = None
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGSTOP/SIGCONT are POSIX-only")
+@pytest.mark.asyncio
+async def test_skip_while_paused_terminates_process():
+    """A SIGSTOPped process must still be terminated by skip()."""
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", "import time; time.sleep(10)",
+    )
+    ffmpeg_player._process = proc
+    ffmpeg_player._paused = True
+    os.kill(proc.pid, signal.SIGSTOP)
+
+    try:
+        await ffmpeg_player.skip()
+        await asyncio.wait_for(proc.wait(), timeout=2.0)
+        assert proc.returncode is not None
+    finally:
+        ffmpeg_player._process = None
+        ffmpeg_player._paused = False
+        ffmpeg_player._skip_event.clear()
+        if proc.returncode is None:
+            proc.kill()
+            await proc.wait()
