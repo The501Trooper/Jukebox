@@ -272,6 +272,48 @@ export default function StreamPlayer({
     }
   }, [wsConnected])
 
+  // --- Stall watchdog ---
+  //
+  // hls.js's non-fatal `bufferStalledError` (logged above) means the video
+  // element's `waiting` event fired and playback stopped advancing. hls.js's
+  // own gap-jumping doesn't always recover (e.g. the live edge itself hasn't
+  // produced the next segment yet, or the buffered ranges are desynced from
+  // the manifest). If the element is still stalled a few seconds later, force
+  // a full pipeline reconnect at the live edge — the same recovery already
+  // used for track changes, fatal errors, and WS reconnects.
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+
+    let stallTimer: ReturnType<typeof setTimeout> | null = null
+
+    const onWaiting = () => {
+      if (resettingRef.current || stallTimer) return
+      stallTimer = setTimeout(() => {
+        stallTimer = null
+        if (resettingRef.current) return
+        resettingRef.current = true
+        resetHlsPipeline('stalled playback')
+        resettingRef.current = false
+      }, 4000)
+    }
+
+    const onPlaying = () => {
+      if (stallTimer) {
+        clearTimeout(stallTimer)
+        stallTimer = null
+      }
+    }
+
+    video.addEventListener('waiting', onWaiting)
+    video.addEventListener('playing', onPlaying)
+    return () => {
+      if (stallTimer) clearTimeout(stallTimer)
+      video.removeEventListener('waiting', onWaiting)
+      video.removeEventListener('playing', onPlaying)
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   // --- Reactive mute/unmute on SPA navigation (/ ↔ /player) ---
   useEffect(() => {
     // Always keep the ref in sync with the prop
