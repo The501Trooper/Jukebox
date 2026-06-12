@@ -82,6 +82,7 @@ See [`docs/architecture.md`](docs/architecture.md) for full component detail and
 | [`docs/architecture.md`](docs/architecture.md) | System design, component responsibilities, key decisions |
 | [`docs/development-setup.md`](docs/development-setup.md) | Local dev environment setup and per-service run commands |
 | [`docs/api-reference.md`](docs/api-reference.md) | Complete REST and WebSocket API reference |
+| [`docs/environment-variables.md`](docs/environment-variables.md) | Reference for every `.env` and `JUKEBOX_*` environment variable |
 | [`docs/testing.md`](docs/testing.md) | Testing strategy, commands, and Playwright setup |
 | [`docs/docker.md`](docs/docker.md) | Docker Desktop guide — build, run, debug, logs |
 | [`docs/git-workflow.md`](docs/git-workflow.md) | Branch naming convention and merge strategy |
@@ -143,6 +144,10 @@ For PostgreSQL instead of SQLite (optional):
 JUKEBOX_DB_URL=postgresql+asyncpg://user:pass@host/db
 ```
 
+See [`docs/environment-variables.md`](docs/environment-variables.md) for the
+full reference, including the distinction between these host-side `.env`
+values and the `JUKEBOX_*` variables read by the app inside the container.
+
 ---
 
 ## Git Workflow
@@ -155,4 +160,6 @@ See [`docs/git-workflow.md`](docs/git-workflow.md) for the full convention and e
 
 ## Status
 
-MVP — private repository. All planned v1 features are complete. See [`ROADMAP.md`](ROADMAP.md) for the full history.
+**v1.0** — private repository. All planned v1 features are complete and the
+project has expanded test coverage across backend and frontend. See
+[`ROADMAP.md`](ROADMAP.md) for the full history.

@@ -59,6 +59,8 @@ function SortableItem({ item }: { item: QueueItem }) {
     <div
       ref={setNodeRef}
       style={style}
+      data-testid="queue-item"
+      data-status={item.status}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
@@ -74,7 +76,7 @@ function SortableItem({ item }: { item: QueueItem }) {
       <CoverArt url={item.cover_url} type={item.type} size={32} radius={4} />
 
       <div style={styles.meta}>
-        <div style={styles.metaTitle}>{item.title}</div>
+        <div style={styles.metaTitle} data-testid="queue-item-title">{item.title}</div>
         <div style={styles.metaSub}>
           {item.artist_name ?? ''}
           {item.artist_name && item.duration_seconds ? ' · ' : ''}

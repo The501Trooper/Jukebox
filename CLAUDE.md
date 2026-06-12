@@ -400,6 +400,10 @@ Steps are sequential. Each must work end-to-end before proceeding:
 
 ## Current Status
 
+**Release:** v1.0 (2026-06-11) — all planned v1 features complete, plus an
+environment-variables reference doc and expanded backend/frontend test
+coverage (auth, playback, history/smart playlists, admin, and core UI flows).
+
 **Active step:** Awaiting new tasks. Project is on GitHub; all future work goes on named branches (see Git Branching Strategy section).
 **Completed:** Phases 1–11 (2026-05-23/24) + post-v1 backlog (2026-06-06) + 2026-06-08 + 2026-06-09:
 - Auth system (username+PIN, JWT httpOnly cookie, 4 roles, Guest queue rate-limit)
@@ -427,5 +431,6 @@ Steps are sequential. Each must work end-to-end before proceeding:
 - Media root directory browser (2026-06-10): new admin-only `GET /api/admin/browse-directories` endpoint lists subdirectories under `JUKEBOX_MEDIA_BROWSE_ROOT` (default `/media`, restricted to that subtree); new `DirectoryBrowserModal.tsx` + "Browse…" button in Settings → Library "Add Root" form let admins pick a folder that's actually mounted via docker-compose instead of typing a container path by hand.
 - Scanner "database is locked" fix (2026-06-10): large library scans (e.g. NAS-mounted roots with thousands of files) were holding a single write transaction open long enough to block other writers (e.g. login's `last_login_at` update) past SQLite's `busy_timeout`. `session.py` now sets `PRAGMA journal_mode=WAL` and `PRAGMA busy_timeout=10000` on connect; `scanner.py`'s `scan_root` now commits every 10 upserted files instead of once at the end.
 - Directory browser non-UTF8 filename fix (2026-06-10): `browse-directories` now sanitizes directory names/paths with `.encode("utf-8", "replace").decode("utf-8")` before returning them — CIFS/NAS-mounted shares can contain filenames with bytes that aren't valid UTF-8, which `os.scandir` decodes with surrogateescape and Pydantic/JSON can't serialize, causing a 500.
+- Playwright E2E suite (2026-06-12): `frontend/tests/global-setup.ts` seeds an `e2eadmin`/`123456` admin user + a small fixture library (`backend/scripts/seed_e2e_data.py` + generated `tests/fixtures/media/*`) against the dev backend; 5 new spec files (auth/library/queue/playback/settings) cover login, registration, guest/kiosk mode, library browsing/search/filters, queue enqueue/drag-reorder/remove/clear, pause/resume/volume/skip, and theme switching. 24/24 passing alongside the existing smoke tests.
 **Next up:** Awaiting new feature requests or tickets.
 **Blocker:** None.

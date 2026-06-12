@@ -101,6 +101,47 @@ async def admin_client(db_engine):
     app.dependency_overrides.clear()
 
 
+async def _make_role_client(db_engine, username: str, role: UserRole, pin_hash: str = "x"):
+    """Shared helper: create an authenticated AsyncClient for a given role."""
+    factory = async_sessionmaker(db_engine, expire_on_commit=False)
+
+    async def override_get_db():
+        async with factory() as session:
+            yield session
+
+    async with factory() as session:
+        user = User(username=username, first_name="Test", pin_hash=pin_hash, role=role, is_active=True)
+        session.add(user)
+        await session.commit()
+        await session.refresh(user)
+        token = auth_core.create_token(user.id, user.role.value)
+        user_id = user.id
+
+    app.dependency_overrides[get_db] = override_get_db
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        cookies={"jukebox_token": token},
+    ) as ac:
+        ac.user_id = user_id  # type: ignore[attr-defined]
+        yield ac
+    app.dependency_overrides.clear()
+
+
+@pytest_asyncio.fixture(scope="function")
+async def advanced_client(db_engine):
+    """Authenticated client with advanced role."""
+    async for ac in _make_role_client(db_engine, "testadvanced", UserRole.advanced):
+        yield ac
+
+
+@pytest_asyncio.fixture(scope="function")
+async def basic_client(db_engine):
+    """Authenticated client with basic role."""
+    async for ac in _make_role_client(db_engine, "testbasic", UserRole.basic):
+        yield ac
+
+
 # ---------------------------------------------------------------------------
 # Seed helpers
 # ---------------------------------------------------------------------------
