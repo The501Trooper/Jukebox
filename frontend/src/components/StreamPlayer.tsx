@@ -71,10 +71,16 @@ export default function StreamPlayer({
     if (Hls.isSupported()) {
       const hls = new Hls({
         enableWorker: true,
-        // Low-latency tuning: sync to 1 segment behind live edge, allow up to
-        // 3 segments of drift before resyncing.
-        liveSyncDurationCount: 1,
-        liveMaxLatencyDurationCount: 3,
+        // Sync to 3 segments (~1.5 s) behind live edge, allow up to 6 segments
+        // of drift before resyncing. With 0.5 s segments and FFmpeg encoding
+        // in real time (-re), a tighter sync target (previously 1 segment)
+        // left almost no buffer cushion after the post-track-change pipeline
+        // reset below — playback would catch up to FFmpeg's real-time encode
+        // pace within ~1 s and stall for ~0.5 s waiting for the next segment.
+        // The extra ~1 s of latency is an acceptable tradeoff to avoid that
+        // stutter at the start of every track.
+        liveSyncDurationCount: 3,
+        liveMaxLatencyDurationCount: 6,
         // Keep only 6 s of forward buffer.
         maxBufferLength: 6,
         maxMaxBufferLength: 12,

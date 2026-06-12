@@ -414,7 +414,8 @@ coverage (auth, playback, history/smart playlists, admin, and core UI flows).
 - Auto video thumbnails (ffmpeg poster frame extraction during scan)
 - PWA web manifest (install to home screen on Android/iOS)
 - MusicBrainz enrichment (fetch missing album art from MB + Cover Art Archive)
-- Reduced-latency HLS (1 s segments, hls.js liveSyncDurationCount=2, ~3–5 s latency)
+- Reduced-latency HLS (0.5 s segments, hls.js liveSyncDurationCount=3/liveMaxLatencyDurationCount=6, ~2-3 s latency)
+- Track-transition stutter fix (2026-06-12): every track previously played ~1s then stuttered for ~0.5s before continuing cleanly. Cause: `StreamPlayer.tsx`'s post-track-change pipeline reset reconnected only 1 segment (0.5s) behind the live edge, so playback caught up to FFmpeg's real-time (`-re`) encode pace within ~1s and stalled ~0.5s waiting for the next segment. Fixed by increasing `liveSyncDurationCount` 1→3 and `liveMaxLatencyDurationCount` 3→6 (adds ~1s latency, eliminates the stutter).
 - PostgreSQL migration path (JUKEBOX_DB_URL env var, pip install .[postgres])
 - Nginx HTTPS (self-signed cert, HTTP/2 on 443, HTTP on 80)
 - Backup/restore scripts (scripts/backup.sh, scripts/restore.sh)
