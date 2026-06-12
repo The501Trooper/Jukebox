@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { IconDisc, IconVideo } from '@tabler/icons-react'
 
 interface CoverArtProps {
@@ -16,6 +16,10 @@ interface CoverArtProps {
  */
 export default function CoverArt({ url, size, type, radius = 4, style }: CoverArtProps) {
   const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    setFailed(false)
+  }, [url])
 
   const containerStyle: React.CSSProperties = {
     width: size,
