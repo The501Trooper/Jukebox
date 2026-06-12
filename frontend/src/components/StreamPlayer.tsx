@@ -10,11 +10,27 @@ type HlsLike = {
   loadSource(src: string): void
 }
 
+// Minimum buffer ahead of currentTime (seconds) before resuming playback
+// after a pipeline reset — see resetHlsPipeline below.
+const RESUME_BUFFER_TARGET = 1.5
+// Safety cap: resume even if the buffer target was never reached.
+const RESUME_BUFFER_TIMEOUT_MS = 4000
+
 /**
- * Full hls.js pipeline reset: detach → loadSource → attach, then play on
- * canplay. Used after a track change, a fatal network error, or a WS
- * reconnect (any of which can leave the MediaSource/SourceBuffers in a
- * stale or stuck state even though segment requests keep returning 200).
+ * Full hls.js pipeline reset: detach → loadSource → attach, then resume
+ * playback once enough data is buffered. Used after a track change, a fatal
+ * network error, or a WS reconnect (any of which can leave the
+ * MediaSource/SourceBuffers in a stale or stuck state even though segment
+ * requests keep returning 200).
+ *
+ * attachMedia() creates a brand-new, empty MediaSource — hls.js's stall
+ * poller fires a `bufferStalledError` (non-fatal) almost immediately because
+ * there is zero buffer at that instant. Calling play() on the very first
+ * `canplay` (as soon as a sliver of data lands) resumes into that near-empty
+ * buffer and visibly stutters ~0.5s later when playback catches back up to
+ * it. Instead, wait for ~RESUME_BUFFER_TARGET seconds of buffer ahead of
+ * currentTime (roughly the liveSyncDurationCount cushion) before calling
+ * play(), so playback starts with enough of a runway to avoid that stutter.
  */
 function resetHlsPipeline(label: string) {
   const hls = hlsRef.current as HlsLike | null
@@ -24,7 +40,32 @@ function resetHlsPipeline(label: string) {
   hls.detachMedia()
   hls.loadSource('/stream.m3u8')
   hls.attachMedia(video)
-  video.addEventListener('canplay', () => { video.play().catch(() => {}) }, { once: true })
+
+  const deadline = Date.now() + RESUME_BUFFER_TIMEOUT_MS
+  let pollTimer: ReturnType<typeof setTimeout> | null = null
+
+  const bufferedAhead = (): number => {
+    const buf = video.buffered
+    for (let i = 0; i < buf.length; i++) {
+      if (buf.start(i) <= video.currentTime && buf.end(i) >= video.currentTime) {
+        return buf.end(i) - video.currentTime
+      }
+    }
+    return 0
+  }
+
+  const tryResume = () => {
+    if (bufferedAhead() >= RESUME_BUFFER_TARGET || Date.now() >= deadline) {
+      video.play().catch(() => {})
+      return
+    }
+    pollTimer = setTimeout(tryResume, 150)
+  }
+
+  video.addEventListener('canplay', () => {
+    if (pollTimer) clearTimeout(pollTimer)
+    tryResume()
+  }, { once: true })
 }
 
 /**
@@ -71,10 +112,16 @@ export default function StreamPlayer({
     if (Hls.isSupported()) {
       const hls = new Hls({
         enableWorker: true,
-        // Low-latency tuning: sync to 1 segment behind live edge, allow up to
-        // 3 segments of drift before resyncing.
-        liveSyncDurationCount: 1,
-        liveMaxLatencyDurationCount: 3,
+        // Sync to 3 segments (~1.5 s) behind live edge, allow up to 6 segments
+        // of drift before resyncing. With 0.5 s segments and FFmpeg encoding
+        // in real time (-re), a tighter sync target (previously 1 segment)
+        // left almost no buffer cushion after the post-track-change pipeline
+        // reset below — playback would catch up to FFmpeg's real-time encode
+        // pace within ~1 s and stall for ~0.5 s waiting for the next segment.
+        // The extra ~1 s of latency is an acceptable tradeoff to avoid that
+        // stutter at the start of every track.
+        liveSyncDurationCount: 3,
+        liveMaxLatencyDurationCount: 6,
         // Keep only 6 s of forward buffer.
         maxBufferLength: 6,
         maxMaxBufferLength: 12,
