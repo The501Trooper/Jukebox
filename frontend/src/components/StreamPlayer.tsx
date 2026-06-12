@@ -286,16 +286,29 @@ export default function StreamPlayer({
     if (!video) return
 
     let stallTimer: ReturnType<typeof setTimeout> | null = null
+    let recoveredTimer: ReturnType<typeof setTimeout> | null = null
+    // Exponential backoff (4s, 8s, 16s, capped at 30s) so that if the live
+    // edge genuinely isn't advancing (e.g. FFmpeg is starved of CPU/IO by a
+    // concurrent library scan), resetting doesn't just re-buffer the same
+    // few stagnant segments on a tight loop — which sounds like the same
+    // 1-2s of audio repeating with silence in between.
+    let consecutiveStalls = 0
 
     const onWaiting = () => {
       if (resettingRef.current || stallTimer) return
+      if (recoveredTimer) {
+        clearTimeout(recoveredTimer)
+        recoveredTimer = null
+      }
+      const delay = Math.min(4000 * 2 ** consecutiveStalls, 30000)
       stallTimer = setTimeout(() => {
         stallTimer = null
         if (resettingRef.current) return
+        consecutiveStalls += 1
         resettingRef.current = true
-        resetHlsPipeline('stalled playback')
+        resetHlsPipeline(`stalled playback (attempt ${consecutiveStalls})`)
         resettingRef.current = false
-      }, 4000)
+      }, delay)
     }
 
     const onPlaying = () => {
@@ -303,12 +316,21 @@ export default function StreamPlayer({
         clearTimeout(stallTimer)
         stallTimer = null
       }
+      // Only clear the backoff after a sustained run of real playback —
+      // a stream stuck replaying the same segments would otherwise fire
+      // `playing` on every loop and never back off.
+      if (recoveredTimer) clearTimeout(recoveredTimer)
+      recoveredTimer = setTimeout(() => {
+        recoveredTimer = null
+        consecutiveStalls = 0
+      }, 8000)
     }
 
     video.addEventListener('waiting', onWaiting)
     video.addEventListener('playing', onPlaying)
     return () => {
       if (stallTimer) clearTimeout(stallTimer)
+      if (recoveredTimer) clearTimeout(recoveredTimer)
       video.removeEventListener('waiting', onWaiting)
       video.removeEventListener('playing', onPlaying)
     }
