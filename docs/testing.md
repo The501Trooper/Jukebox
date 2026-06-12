@@ -129,6 +129,7 @@ Test files to maintain:
 - `tests/test_playback.py` — skip/pause/resume/volume
 - `tests/test_admin.py` — media-roots CRUD + scan trigger
 - `tests/test_websocket.py` — WebSocket event broadcasts
+- `tests/test_ffmpeg_watchdog.py` — FFmpegPlayer stall watchdog (kills a wedged FFmpeg process when no new HLS segment is written within `STALL_TIMEOUT`)
 
 Use `httpx.AsyncClient` with FastAPI's `TestClient` for async endpoint tests. Use an in-memory SQLite database (`sqlite+aiosqlite:///:memory:`) for test isolation.
 
@@ -152,22 +153,59 @@ npx playwright install chromium
 # Create playwright.config.ts (see below)
 ```
 
-`playwright.config.ts`:
+`playwright.config.ts` (actual config — includes `globalSetup`, see below):
 ```ts
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests',
+  globalSetup: './tests/global-setup.ts',
+  fullyParallel: false,
+  retries: 0,
+  workers: 1,
+  reporter: 'line',
   use: {
     baseURL: 'http://localhost:5173',
-    headless: true,
+    trace: 'on-first-retry',
   },
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+  ],
   webServer: {
     command: 'npm run dev',
     url: 'http://localhost:5173',
     reuseExistingServer: true,
+    timeout: 30000,
   },
 });
+```
+
+#### Prerequisite: backend running + seeded test data
+
+The interactive specs (everything except `smoke.spec.ts`) log in, enqueue tracks, and
+exercise real playback — they need a real backend and a small library to work with.
+A `globalSetup` script (`tests/global-setup.ts`) runs once before the suite and:
+
+1. Checks `http://localhost:8000/api/health` — **the dev backend must already be
+   running** (`cd backend && uvicorn app.main:app --port 8000`), or the whole suite
+   fails fast with an error telling you to start it.
+2. Generates tiny fixture media files under `tests/fixtures/media/` via `ffmpeg`
+   if they don't already exist (`track1.mp3`, `track2.mp3`, `video1.mp4` — 2-second
+   clips with embedded tags).
+3. Runs `backend/scripts/seed_e2e_data.py`, which is idempotent and:
+   - Creates an `e2eadmin` / PIN `123456` admin user (if missing).
+   - Adds a media root pointing at `tests/fixtures/media/` with "E2E Test Artist" /
+     "E2E Test Album" / two tracks + one standalone video (if missing).
+
+This writes directly to the dev `backend/jukebox.db` (the same DB the `uvicorn`
+process uses) — it does **not** touch the pytest in-memory test database.
+
+```bash
+# Terminal 1 — backend (leave running)
+cd backend && uvicorn app.main:app --port 8000
+
+# Terminal 2 — frontend test suite
+cd frontend && npx playwright test
 ```
 
 #### Running Tests
@@ -183,15 +221,19 @@ npx playwright test --headed
 npx playwright test --ui
 
 # Run a specific test file
-npx playwright test tests/player.spec.ts
+npx playwright test tests/queue.spec.ts
 ```
 
-#### Test Files to Write (Phase 9)
+#### Test Files (Phase 9)
 
-- `tests/player.spec.ts` — hls.js player loads, stream plays, controls work
-- `tests/queue.spec.ts` — add to queue, reorder, remove
-- `tests/library.spec.ts` — browse artists → albums → tracks, search
-- `tests/websocket.spec.ts` — UI updates when WebSocket events arrive
+- `tests/smoke.spec.ts` — page loads, player/library/queue panels render (no backend interaction required beyond the dev proxy)
+- `tests/auth.spec.ts` — register, login/logout, guest mode, kiosk mode
+- `tests/library.spec.ts` — browse Artist → Album → Track, search, type/genre/decade filters
+- `tests/queue.spec.ts` — enqueue from the library, drag-reorder (`@dnd-kit`), remove, clear queue
+- `tests/playback.spec.ts` — pause/resume, volume, skip — driven by real FFmpeg playback of the fixture tracks
+- `tests/settings.spec.ts` — theme switch (auto/light/dark), admin Library tab shows the seeded media root
+
+Shared helpers (`loginAsAdmin`, `openUserMenu`, `E2E_ADMIN_USERNAME`/`E2E_ADMIN_PIN`) live in `tests/helpers.ts`.
 
 #### Smoke Test (minimum passing bar)
 
@@ -259,10 +301,17 @@ npx playwright test
 
 ## Test Data
 
-Maintain a small test media corpus at `tests/fixtures/media/`:
-- 3–5 audio files (MP3, FLAC, M4A)
-- 2–3 video files (MP4, MKV) — include one vertical-format
-- Audio files with and without cover art
-- An audio file with missing/malformed tags (fallback test)
+### Backend (pytest)
 
-These fixtures are checked into the repo and used by both the scanner tests and the Playwright tests.
+`backend/tests/conftest.py` builds an in-memory SQLite DB per test via `seed_library`
+and related fixtures — no files on disk are needed for the pytest suite.
+
+### Frontend (Playwright)
+
+`frontend/tests/fixtures/media/` holds tiny generated fixtures used by the E2E suite:
+- `track1.mp3`, `track2.mp3` — 2-second sine-wave MP3s with "E2E Test Artist" / "E2E Test Album" tags
+- `video1.mp4` — 2-second blue/silent H.264+AAC clip tagged "E2E Video One"
+
+These are generated on demand by `tests/global-setup.ts` (not checked into the repo)
+and seeded into the dev database by `backend/scripts/seed_e2e_data.py`. See the
+"Prerequisite" section under Phase 9 above for how to run the suite.

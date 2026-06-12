@@ -4,6 +4,18 @@ This is a living checklist. Check off items as they are completed. Add notes, bl
 
 ---
 
+## v1.0 Release — 2026-06-11
+
+All 11 build phases and the post-v1 backlog (except the deferred "Bumper
+videos" item) are complete. Documentation now includes a full
+[environment variables reference](docs/environment-variables.md), and
+backend/frontend test coverage was expanded across auth, playback, history,
+smart playlists, admin, and core UI flows ahead of this release. See
+`docs/phases/` for per-phase write-ups and the "Post-v1 Backlog" section
+below for everything built after the initial 11 phases.
+
+---
+
 ## Phase 1 — Audio Streaming PoC
 
 **Completed:** 2026-05-23

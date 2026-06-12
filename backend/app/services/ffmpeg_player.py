@@ -19,6 +19,13 @@ logger = logging.getLogger(__name__)
 # Ensure HLS output directory exists on import
 Path(settings.hls_dir).mkdir(parents=True, exist_ok=True)
 
+# Watchdog tuning: if FFmpeg stops writing new HLS segments for this long
+# (e.g. because the source file lives on a NAS share that hung mid-read),
+# treat the process as wedged and kill it so the playback loop can advance.
+STALL_TIMEOUT = 20.0       # seconds without a new segment before declaring a stall
+STALL_GRACE_PERIOD = 20.0  # seconds to allow FFmpeg to produce its first segment
+STALL_CHECK_INTERVAL = 5.0 # how often the watchdog checks
+
 
 @dataclass
 class TrackInfo:
@@ -32,6 +39,7 @@ class FFmpegPlayer:
     def __init__(self) -> None:
         self._process: Optional[asyncio.subprocess.Process] = None
         self._skip_event: asyncio.Event = asyncio.Event()
+        self._stall_event: asyncio.Event = asyncio.Event()
         self._segment_counter: int = 0
         self._current: Optional[TrackInfo] = None
         self._paused: bool = False
@@ -101,6 +109,7 @@ class FFmpegPlayer:
         Returns True if the track completed naturally, False if skipped.
         """
         self._skip_event.clear()
+        self._stall_event.clear()
         self._paused = False
         self._paused_at = None
         self._cumulative_paused_duration = 0.0
@@ -128,14 +137,21 @@ class FFmpegPlayer:
 
         proc_task = asyncio.create_task(self._process.wait())
         skip_task = asyncio.create_task(self._skip_event.wait())
+        watchdog_task = asyncio.create_task(self._watchdog(time.time()))
         done, pending = await asyncio.wait(
-            {proc_task, skip_task},
+            {proc_task, skip_task, watchdog_task},
             return_when=asyncio.FIRST_COMPLETED,
         )
         for t in pending:
             t.cancel()
 
         skipped = self._skip_event.is_set()
+        stalled = self._stall_event.is_set()
+        if stalled:
+            logger.error(
+                "FFmpeg stalled (no new HLS segment for >%.0fs)  media_id=%d  %s",
+                STALL_TIMEOUT, media_id, file_path,
+            )
 
         # Read FFmpeg stdout/stderr
         if self._process and self._process.returncode != 0:
@@ -148,9 +164,16 @@ class FFmpegPlayer:
             except Exception as exc:
                 logger.debug("Failed to read FFmpeg output: %s", exc)
 
-        if skipped and self._process.returncode is None:
+        if (skipped or stalled) and self._process.returncode is None:
             try:
-                self._process.terminate()
+                if stalled:
+                    # A wedged process (e.g. blocked on a stalled NAS read) may not
+                    # respond to SIGTERM — go straight to SIGKILL. The watchdog
+                    # already called kill() once; this covers the case where the
+                    # process object's returncode hasn't been reaped yet.
+                    self._process.kill()
+                else:
+                    self._process.terminate()
                 await asyncio.wait_for(self._process.wait(), timeout=5.0)
             except (ProcessLookupError, asyncio.TimeoutError):
                 try:
@@ -159,14 +182,51 @@ class FFmpegPlayer:
                     pass
 
         logger.info(
-            "FFmpeg done   media_id=%d  exit=%s  skipped=%s",
-            media_id, self._process.returncode, skipped,
+            "FFmpeg done   media_id=%d  exit=%s  skipped=%s  stalled=%s",
+            media_id, self._process.returncode, skipped, stalled,
         )
 
         self._process = None
         self._current = None
         self._update_segment_counter()
-        return not skipped
+        return not skipped and not stalled
+
+    def _latest_segment_mtime(self) -> Optional[float]:
+        """Return the mtime of the most recently written HLS segment, if any."""
+        hls_dir = Path(settings.hls_dir)
+        ts_files = hls_dir.glob("stream?????.ts")
+        mtimes = [f.stat().st_mtime for f in ts_files if f.exists()]
+        return max(mtimes) if mtimes else None
+
+    async def _watchdog(self, started_at: float) -> None:
+        """
+        Kill the current FFmpeg process if it stops writing new HLS segments.
+
+        FFmpeg normally writes a new segment every ~0.5s (see -hls_time). If a
+        source file is on a stalled NAS share (or FFmpeg otherwise wedges),
+        the process can sit forever in `process.wait()`, freezing the playback
+        loop on the current track. After STALL_GRACE_PERIOD has elapsed, if no
+        new segment has appeared in STALL_TIMEOUT seconds, treat the process as
+        hung: set `_stall_event` and kill it so `run_track` can return.
+        """
+        while True:
+            await asyncio.sleep(STALL_CHECK_INTERVAL)
+            if self._process is None or self._process.returncode is not None:
+                return
+
+            now = time.time()
+            if now - started_at < STALL_GRACE_PERIOD:
+                continue
+
+            latest = self._latest_segment_mtime()
+            reference = latest if latest is not None else started_at
+            if now - reference > STALL_TIMEOUT:
+                self._stall_event.set()
+                try:
+                    self._process.kill()
+                except ProcessLookupError:
+                    pass
+                return
 
     def _update_segment_counter(self) -> None:
         """Advance the segment counter past any .ts files already on disk."""
