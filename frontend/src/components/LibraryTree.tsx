@@ -10,6 +10,8 @@ import {
   IconPlus,
   IconDownload,
   IconAdjustments,
+  IconSortAscendingLetters,
+  IconSortDescendingLetters,
 } from '@tabler/icons-react'
 import { useLibraryStore } from '../store/libraryStore'
 import { usePlayerStore } from '../store/playerStore'
@@ -45,11 +47,15 @@ function SearchSection({ label, children }: { label: string; children: React.Rea
   )
 }
 
-function SearchResults({ results, onEnqueue }: { results: SearchResult; onEnqueue: (m: SearchMedia) => void }) {
-  const { artists, albums, media } = results
-  const tracks = media.filter((m) => m.type === 'audio')
-  const videos = media.filter((m) => m.type === 'video')
-  const total = artists.length + albums.length + media.length
+function SearchResults({ results, onEnqueue, sortDir }: { results: SearchResult; onEnqueue: (m: SearchMedia) => void; sortDir: 'asc' | 'desc' }) {
+  const reverse = sortDir === 'desc'
+  const artists = reverse ? results.artists.slice().reverse() : results.artists
+  const albums = reverse ? results.albums.slice().reverse() : results.albums
+  const tracksRaw = results.media.filter((m) => m.type === 'audio')
+  const videosRaw = results.media.filter((m) => m.type === 'video')
+  const tracks = reverse ? tracksRaw.slice().reverse() : tracksRaw
+  const videos = reverse ? videosRaw.slice().reverse() : videosRaw
+  const total = artists.length + albums.length + results.media.length
 
   if (total === 0) {
     return <div style={searchStyles.empty}>No results found.</div>
@@ -155,6 +161,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
   const [genreFilter, setGenreFilter] = useState('')
   const [decadeFilter, setDecadeFilter] = useState('')
   const [fieldFilter, setFieldFilter] = useState<FieldFilter>('all')
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc')
   const [filterOptions, setFilterOptions] = useState<LibraryFilters | null>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
 
@@ -315,6 +322,17 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
       {/* Extra filters: Genre / Decade / Search-in scope */}
       {showFilters && (
         <div style={styles.extraFilterRow}>
+          <button
+            style={styles.sortToggle}
+            onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+            aria-label={sortDir === 'asc' ? 'Sort: A to Z' : 'Sort: Z to A'}
+            title={sortDir === 'asc' ? 'Sort: A to Z' : 'Sort: Z to A'}
+          >
+            {sortDir === 'asc'
+              ? <IconSortAscendingLetters size={14} aria-hidden="true" />
+              : <IconSortDescendingLetters size={14} aria-hidden="true" />
+            }
+          </button>
           <select
             style={styles.filterSelect}
             value={genreFilter}
@@ -364,7 +382,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
         searching ? (
           <div style={{ color: 'var(--text-tertiary)', fontSize: 12, padding: '12px 4px' }}>Searching…</div>
         ) : searchResults ? (
-          <SearchResults results={searchResults} onEnqueue={handleTrackClick} />
+          <SearchResults results={searchResults} onEnqueue={handleTrackClick} sortDir={sortDir} />
         ) : null
       ) : (
         <>
@@ -379,7 +397,8 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
           {mediaFilter !== 'audio' && (videosByArtist['unattributed'] ?? []).length > 0 && (() => {
             const isOpen = expanded.has('artist-unknown')
             const mvOpen = expanded.has('music-videos-unattributed')
-            const videos = videosByArtist['unattributed'] ?? []
+            const videosRaw = videosByArtist['unattributed'] ?? []
+            const videos = sortDir === 'desc' ? videosRaw.slice().reverse() : videosRaw
             return (
               <div key="unknown-artist">
                 <div
@@ -445,7 +464,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
             )
           })()}
 
-          {artists.filter((artist) => {
+          {(sortDir === 'desc' ? artists.slice().reverse() : artists).filter((artist) => {
             if (mediaFilter === 'video') {
               // Only show artists that have videos loaded and non-empty
               return (videosByArtist[String(artist.id)] ?? []).length > 0
@@ -454,8 +473,10 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
           }).map((artist) => {
             const artistKey = `artist-${artist.id}`
             const isOpen = expanded.has(artistKey)
-            const albums = albumsByArtist[artist.id] ?? []
-            const artistVideos = videosByArtist[String(artist.id)] ?? []
+            const albumsRaw = albumsByArtist[artist.id] ?? []
+            const albums = sortDir === 'desc' ? albumsRaw.slice().reverse() : albumsRaw
+            const artistVideosRaw = videosByArtist[String(artist.id)] ?? []
+            const artistVideos = sortDir === 'desc' ? artistVideosRaw.slice().reverse() : artistVideosRaw
             const mvKey = `music-videos-${artist.id}`
             const mvOpen = expanded.has(mvKey)
             return (
@@ -702,6 +723,19 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     gap: 6,
     marginBottom: 10,
+  },
+  sortToggle: {
+    flex: '0 0 auto',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: '5px 6px',
+    borderRadius: 'var(--radius-md)',
+    border: '0.5px solid var(--border-secondary)',
+    background: 'var(--bg-secondary)',
+    color: 'var(--text-secondary)',
+    cursor: 'pointer',
+    fontFamily: 'inherit',
   },
   filterSelect: {
     flex: 1,
