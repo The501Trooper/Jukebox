@@ -10,11 +10,27 @@ type HlsLike = {
   loadSource(src: string): void
 }
 
+// Minimum buffer ahead of currentTime (seconds) before resuming playback
+// after a pipeline reset — see resetHlsPipeline below.
+const RESUME_BUFFER_TARGET = 1.5
+// Safety cap: resume even if the buffer target was never reached.
+const RESUME_BUFFER_TIMEOUT_MS = 4000
+
 /**
- * Full hls.js pipeline reset: detach → loadSource → attach, then play on
- * canplay. Used after a track change, a fatal network error, or a WS
- * reconnect (any of which can leave the MediaSource/SourceBuffers in a
- * stale or stuck state even though segment requests keep returning 200).
+ * Full hls.js pipeline reset: detach → loadSource → attach, then resume
+ * playback once enough data is buffered. Used after a track change, a fatal
+ * network error, or a WS reconnect (any of which can leave the
+ * MediaSource/SourceBuffers in a stale or stuck state even though segment
+ * requests keep returning 200).
+ *
+ * attachMedia() creates a brand-new, empty MediaSource — hls.js's stall
+ * poller fires a `bufferStalledError` (non-fatal) almost immediately because
+ * there is zero buffer at that instant. Calling play() on the very first
+ * `canplay` (as soon as a sliver of data lands) resumes into that near-empty
+ * buffer and visibly stutters ~0.5s later when playback catches back up to
+ * it. Instead, wait for ~RESUME_BUFFER_TARGET seconds of buffer ahead of
+ * currentTime (roughly the liveSyncDurationCount cushion) before calling
+ * play(), so playback starts with enough of a runway to avoid that stutter.
  */
 function resetHlsPipeline(label: string) {
   const hls = hlsRef.current as HlsLike | null
@@ -24,7 +40,32 @@ function resetHlsPipeline(label: string) {
   hls.detachMedia()
   hls.loadSource('/stream.m3u8')
   hls.attachMedia(video)
-  video.addEventListener('canplay', () => { video.play().catch(() => {}) }, { once: true })
+
+  const deadline = Date.now() + RESUME_BUFFER_TIMEOUT_MS
+  let pollTimer: ReturnType<typeof setTimeout> | null = null
+
+  const bufferedAhead = (): number => {
+    const buf = video.buffered
+    for (let i = 0; i < buf.length; i++) {
+      if (buf.start(i) <= video.currentTime && buf.end(i) >= video.currentTime) {
+        return buf.end(i) - video.currentTime
+      }
+    }
+    return 0
+  }
+
+  const tryResume = () => {
+    if (bufferedAhead() >= RESUME_BUFFER_TARGET || Date.now() >= deadline) {
+      video.play().catch(() => {})
+      return
+    }
+    pollTimer = setTimeout(tryResume, 150)
+  }
+
+  video.addEventListener('canplay', () => {
+    if (pollTimer) clearTimeout(pollTimer)
+    tryResume()
+  }, { once: true })
 }
 
 /**
