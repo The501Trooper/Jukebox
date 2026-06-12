@@ -65,7 +65,8 @@ async def pause(_: User = Depends(require_role("advanced"))):
 
 @router.post("/playback/resume", status_code=204)
 async def resume(_: User = Depends(require_role("advanced"))):
-    """Resume the FFmpeg subprocess (SIGCONT) and notify clients to resume locally."""
+    """Restart the FFmpeg subprocess seeked to the paused position and notify
+    clients to resume locally. (Not a plain SIGCONT — see ffmpeg_player.py.)"""
     ffmpeg_player.paused = False
     logger.info("Broadcasting playback_resumed event")
     await ws_manager.broadcast({"event": "playback_resumed"})

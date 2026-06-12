@@ -144,6 +144,51 @@ async def test_watchdog_grace_period_after_resume(player, monkeypatch):
         await proc.wait()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGSTOP/SIGCONT are POSIX-only")
+@pytest.mark.asyncio
+async def test_run_track_restarts_with_seek_offset_on_resume(player, monkeypatch):
+    """
+    Resuming a SIGSTOPped track must not simply SIGCONT the existing FFmpeg
+    process (its `-re` real-time clock doesn't account for suspended time and
+    would race through the rest of the file). Instead, run_track() should
+    kill the suspended process and respawn a fresh one seeked (`-ss`) to the
+    position where playback was paused.
+    """
+    monkeypatch.setattr(ffmpeg_player_module, "STALL_CHECK_INTERVAL", 60.0)
+
+    calls = []
+
+    def fake_build_cmd(file_path, media_type, cover_art_path, seek_offset=0.0):
+        calls.append(seek_offset)
+        return [sys.executable, "-c", "import time; time.sleep(10)"]
+
+    monkeypatch.setattr(player, "_build_cmd", fake_build_cmd)
+
+    run_task = asyncio.create_task(player.run_track(1, 1, "fake.flac", "AUDIO", None, 10.0))
+    try:
+        await asyncio.sleep(0.2)
+        first_pid = player._process.pid
+
+        player.paused = True
+        await asyncio.sleep(0.2)
+        assert player.paused is True
+
+        player.paused = False  # requests a restart, doesn't SIGCONT
+        await asyncio.sleep(0.3)
+
+        assert player.paused is False
+        assert player._process is not None
+        assert player._process.pid != first_pid
+
+        assert calls[0] == 0.0
+        assert calls[1] > 0.0
+    finally:
+        player._skip_event.set()
+        if player._process is not None and player._process.returncode is None:
+            player._process.kill()
+        await asyncio.wait_for(run_task, timeout=5.0)
+
+
 def test_latest_segment_mtime_empty(player):
     assert player._latest_segment_mtime() is None
 

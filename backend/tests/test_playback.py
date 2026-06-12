@@ -165,25 +165,45 @@ class TestTruePause:
         finally:
             ffmpeg_player._process = None
 
-    def test_resume_sends_sigcont(self, monkeypatch):
+    def test_resume_requests_restart_without_sigcont(self, monkeypatch):
+        """Resume must NOT SIGCONT a SIGSTOPped `-re` FFmpeg — its real-time
+        pacing clock doesn't account for suspended time, so SIGCONT alone
+        causes it to race through the rest of the file. Instead, resume sets
+        `_restart_event` so run_track() can restart FFmpeg fresh with `-ss`,
+        and `_paused` stays True until that restart actually happens."""
         mock_proc = MagicMock()
         mock_proc.returncode = None
         mock_proc.pid = 12345
         ffmpeg_player._process = mock_proc
         ffmpeg_player._paused = True
         ffmpeg_player._paused_at = time.monotonic()
+        ffmpeg_player._restart_event.clear()
 
         sent = []
         monkeypatch.setattr(os, "kill", lambda pid, sig: sent.append((pid, sig)))
 
         try:
             ffmpeg_player.paused = False
-            assert sent == [(12345, signal.SIGCONT)]
-            assert ffmpeg_player.paused is False
-            assert ffmpeg_player._resumed_at is not None
+            assert sent == []  # no SIGCONT sent
+            assert ffmpeg_player.paused is True  # stays paused until run_track restarts
+            assert ffmpeg_player._restart_event.is_set()
         finally:
             ffmpeg_player._process = None
-            ffmpeg_player._resumed_at = None
+            ffmpeg_player._paused = False
+            ffmpeg_player._paused_at = None
+            ffmpeg_player._restart_event.clear()
+
+    def test_resume_with_no_process_clears_paused_immediately(self, monkeypatch):
+        """If nothing is actively playing, resume just clears local bookkeeping."""
+        ffmpeg_player._process = None
+        ffmpeg_player._paused = True
+        ffmpeg_player._paused_at = time.monotonic()
+        ffmpeg_player._restart_event.clear()
+
+        ffmpeg_player.paused = False
+        assert ffmpeg_player.paused is False
+        assert ffmpeg_player._paused_at is None
+        assert not ffmpeg_player._restart_event.is_set()
 
     def test_pause_noop_when_no_process(self, monkeypatch):
         ffmpeg_player._process = None
