@@ -3,6 +3,30 @@ import Hls from 'hls.js'
 import { useUiStore } from '../store/uiStore'
 import { videoElRef, hlsRef, usePlayerStore } from '../store/playerStore'
 
+type HlsLike = {
+  stopLoad(): void
+  detachMedia(): void
+  attachMedia(el: HTMLVideoElement): void
+  loadSource(src: string): void
+}
+
+/**
+ * Full hls.js pipeline reset: detach → loadSource → attach, then play on
+ * canplay. Used after a track change, a fatal network error, or a WS
+ * reconnect (any of which can leave the MediaSource/SourceBuffers in a
+ * stale or stuck state even though segment requests keep returning 200).
+ */
+function resetHlsPipeline(label: string) {
+  const hls = hlsRef.current as HlsLike | null
+  const video = videoElRef.current
+  if (!hls || !video) return
+  console.debug(`[StreamPlayer] pipeline reset (${label})`)
+  hls.detachMedia()
+  hls.loadSource('/stream.m3u8')
+  hls.attachMedia(video)
+  video.addEventListener('canplay', () => { video.play().catch(() => {}) }, { once: true })
+}
+
 /**
  * Hidden, persistent HLS stream player.
  *
@@ -80,7 +104,15 @@ export default function StreamPlayer({
       // ~20 s of stale audio before catching up to the live edge.
 
       hls.on(Hls.Events.ERROR, (_evt, data) => {
-        if (!data.fatal) return
+        if (!data.fatal) {
+          // TEMP DIAGNOSTICS: non-fatal errors (e.g. audio buffer stalls
+          // after a network blip) were previously swallowed silently.
+          console.warn('[StreamPlayer] non-fatal hls.js error', {
+            type: data.type,
+            details: data.details,
+          })
+          return
+        }
         // TEMP DIAGNOSTICS: log every fatal hls.js error, including ones
         // suppressed below during a track-change reset window.
         console.warn('[StreamPlayer] fatal hls.js error', {
@@ -107,10 +139,7 @@ export default function StreamPlayer({
           // immediate play() silently fails (AbortError).
           setTimeout(() => {
             hls.stopLoad()
-            hls.detachMedia()
-            hls.loadSource('/stream.m3u8')
-            hls.attachMedia(video)
-            video.addEventListener('canplay', () => { video.play().catch(() => {}) }, { once: true })
+            resetHlsPipeline('fatal network error')
           }, 1000)
         }
       })
@@ -179,12 +208,7 @@ export default function StreamPlayer({
     })
 
     if (resumingFromIdle || normalTrackChange) {
-      const hls = hlsRef.current as {
-        stopLoad(): void
-        detachMedia(): void
-        attachMedia(el: HTMLVideoElement): void
-        loadSource(src: string): void
-      } | null
+      const hls = hlsRef.current as HlsLike | null
       const video = videoElRef.current
       if (hls && video) {
         // Two-phase pipeline reset on track change:
@@ -219,18 +243,34 @@ export default function StreamPlayer({
         // SourceBuffer creation → no segment requests (rs=0 stall).
         setTimeout(() => {
           resettingRef.current = false
-          if (!hlsRef.current || !videoElRef.current) return
-          hls.detachMedia()
-          hls.loadSource('/stream.m3u8')
-          hls.attachMedia(videoElRef.current)
-          videoElRef.current.addEventListener('canplay', () => {
-            videoElRef.current?.play().catch(() => {})
-          }, { once: true })
+          resetHlsPipeline('track change')
         }, 2500)
       }
     }
     prevIdRef.current = nowPlayingId
   }, [nowPlayingId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // --- Recover from a WS reconnect (likely a network blip) ---
+  //
+  // A transient network blip on this client can drop the WebSocket *and*
+  // leave hls.js's audio SourceBuffer stalled in a non-fatal error state —
+  // the video continues decoding/rendering (so segment requests keep
+  // returning 200) but audio output stays dead forever, since nothing else
+  // recovers a non-fatal error and no track change occurs to trigger the
+  // effect above. The WS reconnecting (false -> true) is the signal that the
+  // blip is over, so use it to force a full pipeline reset.
+  const wsConnected = useUiStore((s) => s.wsConnected)
+  const prevWsConnectedRef = useRef(wsConnected)
+  useEffect(() => {
+    const wasConnected = prevWsConnectedRef.current
+    prevWsConnectedRef.current = wsConnected
+
+    if (!wasConnected && wsConnected && !resettingRef.current) {
+      resettingRef.current = true
+      resetHlsPipeline('ws reconnect')
+      resettingRef.current = false
+    }
+  }, [wsConnected])
 
   // --- Reactive mute/unmute on SPA navigation (/ ↔ /player) ---
   useEffect(() => {
