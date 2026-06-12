@@ -7,6 +7,8 @@ a continuous stream despite the per-track subprocess boundary.
 """
 import asyncio
 import logging
+import os
+import signal
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,6 +28,14 @@ STALL_TIMEOUT = 20.0       # seconds without a new segment before declaring a st
 STALL_GRACE_PERIOD = 20.0  # seconds to allow FFmpeg to produce its first segment
 STALL_CHECK_INTERVAL = 5.0 # how often the watchdog checks
 
+# SIGSTOP is POSIX-only (used to truly suspend the FFmpeg subprocess on
+# pause). It doesn't exist in the `signal` module on native Windows. The
+# production container is always Linux, but the test suite may run natively
+# on Windows during development — fall back to `None` so `_send_signal`
+# becomes a harmless no-op there instead of raising AttributeError on
+# attribute access.
+SIGSTOP = getattr(signal, "SIGSTOP", None)
+
 
 @dataclass
 class TrackInfo:
@@ -40,11 +50,13 @@ class FFmpegPlayer:
         self._process: Optional[asyncio.subprocess.Process] = None
         self._skip_event: asyncio.Event = asyncio.Event()
         self._stall_event: asyncio.Event = asyncio.Event()
+        self._restart_event: asyncio.Event = asyncio.Event()
         self._segment_counter: int = 0
         self._current: Optional[TrackInfo] = None
         self._paused: bool = False
         self._paused_at: Optional[float] = None
         self._cumulative_paused_duration: float = 0.0
+        self._resumed_at: Optional[float] = None
 
     @property
     def now_playing(self) -> Optional[TrackInfo]:
@@ -60,15 +72,43 @@ class FFmpegPlayer:
             return  # No state change
 
         if value:
-            # Transitioning to paused: record when pause started
+            # Transitioning to paused: suspend FFmpeg (SIGSTOP) so it stops
+            # reading input and writing HLS segments entirely, then record
+            # when the pause started for position bookkeeping.
+            self._send_signal(SIGSTOP)
             self._paused_at = time.monotonic()
-        else:
-            # Transitioning to resumed: add paused duration to cumulative
+            self._paused = True
+            return
+
+        # Transitioning to resumed.
+        if self._process is None or self._process.returncode is not None:
+            # Nothing actively playing — just clear bookkeeping.
             if self._paused_at is not None:
                 self._cumulative_paused_duration += time.monotonic() - self._paused_at
                 self._paused_at = None
+            self._paused = False
+            return
 
-        self._paused = value
+        # A SIGSTOPped `-re` FFmpeg process doesn't account for time spent
+        # suspended — its real-time pacing clock keeps running while
+        # stopped, so simply SIGCONTing it makes it think it's far "behind
+        # schedule" and race through the rest of the file as fast as
+        # possible to catch up. Instead, request run_track() to restart
+        # FFmpeg with a fresh process seeked (-ss) to the current position,
+        # which gets a fresh real-time clock. `_paused` stays True until
+        # run_track() actually performs the restart.
+        self._restart_event.set()
+
+    def _send_signal(self, sig: Optional[int]) -> None:
+        """Send a signal to the current FFmpeg process, if any and still alive."""
+        if sig is None:
+            return  # SIGSTOP/SIGCONT unavailable on this platform (e.g. native Windows)
+        if self._process is None or self._process.returncode is not None:
+            return
+        try:
+            os.kill(self._process.pid, sig)
+        except ProcessLookupError:
+            pass
 
     def get_position(self) -> Optional[float]:
         """Estimate playback position from elapsed wall-clock time, accounting for pause duration."""
@@ -91,7 +131,13 @@ class FFmpegPlayer:
         self._skip_event.set()
         if self._process is not None and self._process.returncode is None:
             try:
-                self._process.terminate()
+                if self._paused:
+                    # A SIGSTOPped process won't respond to SIGTERM until
+                    # continued — SIGKILL works on stopped processes too,
+                    # and we're discarding this process's output anyway.
+                    self._process.kill()
+                else:
+                    self._process.terminate()
             except ProcessLookupError:
                 pass
 
@@ -110,9 +156,11 @@ class FFmpegPlayer:
         """
         self._skip_event.clear()
         self._stall_event.clear()
+        self._restart_event.clear()
         self._paused = False
         self._paused_at = None
         self._cumulative_paused_duration = 0.0
+        self._resumed_at = None
         self._current = TrackInfo(
             queue_item_id=queue_item_id,
             media_id=media_id,
@@ -120,33 +168,72 @@ class FFmpegPlayer:
             started_at=time.monotonic(),
         )
 
-        cmd = self._build_cmd(file_path, media_type, cover_art_path)
-        logger.info("FFmpeg start  media_id=%d  %s", media_id, file_path)
-        logger.debug("FFmpeg command: %s", " ".join(cmd))
+        seek_offset = 0.0
+        skipped = False
+        stalled = False
 
-        try:
-            self._process = await asyncio.create_subprocess_exec(
-                *cmd,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.STDOUT,
+        while True:
+            cmd = self._build_cmd(file_path, media_type, cover_art_path, seek_offset)
+            logger.info("FFmpeg start  media_id=%d  %s  (seek=%.1fs)", media_id, file_path, seek_offset)
+            logger.debug("FFmpeg command: %s", " ".join(cmd))
+
+            try:
+                self._process = await asyncio.create_subprocess_exec(
+                    *cmd,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.STDOUT,
+                )
+            except Exception as exc:
+                logger.error("Failed to start FFmpeg: %s", exc)
+                self._current = None
+                return False
+
+            proc_task = asyncio.create_task(self._process.wait())
+            skip_task = asyncio.create_task(self._skip_event.wait())
+            watchdog_task = asyncio.create_task(self._watchdog(time.time()))
+            restart_task = asyncio.create_task(self._restart_event.wait())
+            done, pending = await asyncio.wait(
+                {proc_task, skip_task, watchdog_task, restart_task},
+                return_when=asyncio.FIRST_COMPLETED,
             )
-        except Exception as exc:
-            logger.error("Failed to start FFmpeg: %s", exc)
-            self._current = None
-            return False
+            for t in pending:
+                t.cancel()
 
-        proc_task = asyncio.create_task(self._process.wait())
-        skip_task = asyncio.create_task(self._skip_event.wait())
-        watchdog_task = asyncio.create_task(self._watchdog(time.time()))
-        done, pending = await asyncio.wait(
-            {proc_task, skip_task, watchdog_task},
-            return_when=asyncio.FIRST_COMPLETED,
-        )
-        for t in pending:
-            t.cancel()
+            skipped = self._skip_event.is_set()
+            stalled = self._stall_event.is_set()
 
-        skipped = self._skip_event.is_set()
-        stalled = self._stall_event.is_set()
+            if not skipped and not stalled and proc_task not in done and restart_task in done:
+                # Resume requested while paused: tear down this (SIGSTOPped)
+                # process and restart fresh, seeked to the current (frozen)
+                # position. See the `paused` setter for why we can't just
+                # SIGCONT.
+                self._restart_event.clear()
+                seek_offset = self.get_position() or 0.0
+
+                if self._process.returncode is None:
+                    try:
+                        self._process.kill()
+                    except ProcessLookupError:
+                        pass
+                    try:
+                        await asyncio.wait_for(self._process.wait(), timeout=5.0)
+                    except asyncio.TimeoutError:
+                        pass
+
+                self._update_segment_counter()
+
+                if self._paused_at is not None:
+                    self._cumulative_paused_duration += time.monotonic() - self._paused_at
+                    self._paused_at = None
+                self._paused = False
+                self._cumulative_paused_duration = 0.0
+                self._resumed_at = time.time()
+                self._current.started_at = time.monotonic() - seek_offset
+
+                continue  # respawn FFmpeg at the new seek offset
+
+            break
+
         if stalled:
             logger.error(
                 "FFmpeg stalled (no new HLS segment for >%.0fs)  media_id=%d  %s",
@@ -166,11 +253,13 @@ class FFmpegPlayer:
 
         if (skipped or stalled) and self._process.returncode is None:
             try:
-                if stalled:
+                if stalled or self._paused:
                     # A wedged process (e.g. blocked on a stalled NAS read) may not
                     # respond to SIGTERM — go straight to SIGKILL. The watchdog
                     # already called kill() once; this covers the case where the
-                    # process object's returncode hasn't been reaped yet.
+                    # process object's returncode hasn't been reaped yet. A
+                    # SIGSTOPped process also won't respond to SIGTERM until
+                    # continued, so SIGKILL it directly too.
                     self._process.kill()
                 else:
                     self._process.terminate()
@@ -214,12 +303,28 @@ class FFmpegPlayer:
             if self._process is None or self._process.returncode is not None:
                 return
 
+            if self._paused:
+                # FFmpeg is SIGSTOPped — it's expected to write no segments
+                # while paused. Don't treat this as a stall.
+                continue
+
             now = time.time()
-            if now - started_at < STALL_GRACE_PERIOD:
+
+            # If we just resumed, treat that moment as the new activity
+            # reference and give FFmpeg a fresh grace period to write its
+            # first post-resume segment — otherwise a stale pre-pause
+            # segment mtime could immediately look like a stall.
+            effective_reference_start = started_at
+            if self._resumed_at is not None:
+                effective_reference_start = max(started_at, self._resumed_at)
+                if now - self._resumed_at < STALL_GRACE_PERIOD:
+                    continue
+
+            if now - effective_reference_start < STALL_GRACE_PERIOD:
                 continue
 
             latest = self._latest_segment_mtime()
-            reference = latest if latest is not None else started_at
+            reference = latest if latest is not None else effective_reference_start
             if now - reference > STALL_TIMEOUT:
                 self._stall_event.set()
                 try:
@@ -241,7 +346,12 @@ class FFmpegPlayer:
         file_path: str,
         media_type: str,
         cover_art_path: Optional[str],
+        seek_offset: float = 0.0,
     ) -> list[str]:
+        # -ss before -i seeks the input itself, giving the new process a
+        # fresh real-time (-re) pacing clock starting at this position —
+        # used when restarting FFmpeg after a pause (see `paused` setter).
+        seek_flags = ["-ss", f"{seek_offset:.3f}"] if seek_offset > 0 else []
         hls_dir = settings.hls_dir
         segment_filename = f"{hls_dir}/stream%05d.ts"
         playlist = f"{hls_dir}/stream.m3u8"
@@ -271,6 +381,7 @@ class FFmpegPlayer:
         if media_type == "VIDEO":
             return [
                 "ffmpeg", "-y",
+                *seek_flags,
                 "-re", "-i", file_path,
                 "-c:v", "libx264", "-preset", "fast", "-crf", "23",
                 "-r", "25",                          # force CFR output — VFR sources drift without this
@@ -285,6 +396,7 @@ class FFmpegPlayer:
             return [
                 "ffmpeg", "-y",
                 "-loop", "1", "-i", cover_art_path,
+                *seek_flags,
                 "-re", "-i", file_path,
                 "-c:v", "libx264", "-preset", "fast", "-tune", "stillimage", "-crf", "28",
                 "-c:a", "aac", "-b:a", "128k",
@@ -299,6 +411,7 @@ class FFmpegPlayer:
             return [
                 "ffmpeg", "-y",
                 "-f", "lavfi", "-i", color_filter,
+                *seek_flags,
                 "-re", "-i", file_path,
                 "-c:v", "libx264", "-preset", "fast", "-crf", "28",
                 "-c:a", "aac", "-b:a", "128k",
