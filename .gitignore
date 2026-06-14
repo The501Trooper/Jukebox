@@ -40,3 +40,4 @@ Thumbs.db
 .claude/settings.local.json
 backend/jukebox.db
 backend/jukebox.db
+Jukebox.code-workspace
