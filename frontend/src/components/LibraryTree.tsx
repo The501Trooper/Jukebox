@@ -260,7 +260,8 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
   }
 
   return (
-    <div ref={scrollRef} style={{ ...styles.tree, position: 'relative' }} data-testid="library-tree">
+    <div style={styles.treeOuter} data-testid="library-tree">
+    <div ref={scrollRef} style={styles.tree}>
       <div style={{ ...styles.panelHeader, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <span>LIBRARY</span>
         {canDownload && (
@@ -608,6 +609,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
           })}
         </>
       )}
+    </div>
       {!isSearching && (
         <AlphaScrubber
           scrollContainerRef={scrollRef}
@@ -622,7 +624,8 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
 export default LibraryTree
 
 const styles: Record<string, React.CSSProperties> = {
-  tree: { fontSize: 14, padding: 12, paddingRight: 20, overflowY: 'auto', height: '100%', background: 'var(--bg-primary)' },
+  treeOuter: { position: 'relative', height: '100%', overflow: 'hidden', background: 'var(--bg-primary)' },
+  tree: { fontSize: 14, padding: 12, paddingRight: 20, overflowY: 'auto', height: '100%' },
   panelHeader: {
     fontSize: 11,
     fontWeight: 500,
