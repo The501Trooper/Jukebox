@@ -261,7 +261,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
 
   return (
     <div style={styles.treeOuter} data-testid="library-tree">
-    <div ref={scrollRef} style={styles.tree}>
+    <div ref={scrollRef} style={styles.tree} className="library-scroll">
       <div style={{ ...styles.panelHeader, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <span>LIBRARY</span>
         {canDownload && (

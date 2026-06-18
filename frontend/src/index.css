@@ -88,6 +88,25 @@ html, body {
   opacity: 1;
 }
 
+/* Library scroll area — theme-matched scrollbar */
+.library-scroll {
+  scrollbar-color: var(--border-secondary) transparent;
+  scrollbar-width: thin;
+}
+.library-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.library-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.library-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-secondary);
+  border-radius: 3px;
+}
+.library-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--text-tertiary);
+}
+
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
