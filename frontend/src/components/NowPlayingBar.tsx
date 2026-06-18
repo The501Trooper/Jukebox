@@ -187,6 +187,7 @@ export default function NowPlayingBar() {
             onClick={handleReportIssue}
           >
             <IconAlertTriangle size={14} aria-hidden="true" />
+            {reportConfirm && <span style={{ fontSize: 11, marginLeft: 4 }}>Issue?</span>}
           </button>
         )}
       </div>
