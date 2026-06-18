@@ -137,11 +137,7 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     flexDirection: 'column',
     height: '100dvh',
-    maxWidth: 1100,
-    margin: '0 auto',
     background: 'var(--bg-primary)',
-    borderLeft: '0.5px solid var(--border-tertiary)',
-    borderRight: '0.5px solid var(--border-tertiary)',
   },
   wsBanner: {
     background: 'var(--bg-warning)',
