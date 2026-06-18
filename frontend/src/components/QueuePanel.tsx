@@ -2,7 +2,8 @@ import { useState } from 'react'
 import {
   DndContext,
   closestCenter,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useSensor,
   useSensors,
 } from '@dnd-kit/core'
@@ -28,7 +29,7 @@ function fmtDur(s: number | null) {
   return `${m}:${sec.toString().padStart(2, '0')}`
 }
 
-function SortableItem({ item }: { item: QueueItem }) {
+function SortableItem({ item, isSelected, onSelect }: { item: QueueItem; isSelected: boolean; onSelect: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: item.id,
   })
@@ -45,7 +46,7 @@ function SortableItem({ item }: { item: QueueItem }) {
     padding: '6px',
     borderRadius: 6,
     cursor: 'default',
-    background: hovered ? 'var(--bg-secondary)' : 'transparent',
+    background: hovered || isSelected ? 'var(--bg-secondary)' : 'transparent',
   }
 
   async function handleRemove() {
@@ -61,8 +62,8 @@ function SortableItem({ item }: { item: QueueItem }) {
       style={style}
       data-testid="queue-item"
       data-status={item.status}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHovered(true) }}
+      onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHovered(false) }}
     >
       <button
         {...attributes}
@@ -73,18 +74,21 @@ function SortableItem({ item }: { item: QueueItem }) {
         <IconGripVertical size={14} aria-hidden="true" />
       </button>
 
-      <CoverArt url={item.cover_url} type={item.type} size={32} radius={4} />
+      {/* Tap zone: clicking/tapping cover art or track info toggles selection */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={onSelect}>
+        <CoverArt url={item.cover_url} type={item.type} size={32} radius={4} />
 
-      <div style={styles.meta}>
-        <div style={styles.metaTitle} data-testid="queue-item-title">{item.title}</div>
-        <div style={styles.metaSub}>
-          {item.artist_name ?? ''}
-          {item.artist_name && item.duration_seconds ? ' · ' : ''}
-          {fmtDur(item.duration_seconds)}
+        <div style={styles.meta}>
+          <div style={styles.metaTitle} data-testid="queue-item-title">{item.title}</div>
+          <div style={styles.metaSub}>
+            {item.artist_name ?? ''}
+            {item.artist_name && item.duration_seconds ? ' · ' : ''}
+            {fmtDur(item.duration_seconds)}
+          </div>
+          {item.added_by && (
+            <div style={styles.metaAttrib}>Added by {item.added_by}</div>
+          )}
         </div>
-        {item.added_by && (
-          <div style={styles.metaAttrib}>Added by {item.added_by}</div>
-        )}
       </div>
 
       <div style={styles.status}>
@@ -97,11 +101,12 @@ function SortableItem({ item }: { item: QueueItem }) {
         ) : null}
       </div>
 
-      {hovered && (
+      {(hovered || isSelected) && (
         <button
           style={styles.removeBtn}
           aria-label="Remove from queue"
-          onClick={handleRemove}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => { e.stopPropagation(); handleRemove() }}
         >
           <IconX size={14} aria-hidden="true" />
         </button>
@@ -114,10 +119,14 @@ export default function QueuePanel() {
   const { items, refetch } = useQueueStore()
   const { setSmartPlaylistOpen } = useUiStore()
   const [confirmClear, setConfirmClear] = useState(false)
+  const [selectedId, setSelectedId] = useState<number | null>(null)
 
   const activeItems = items.filter((i) => i.status === 'pending')
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
+  )
 
   async function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event
@@ -186,7 +195,12 @@ export default function QueuePanel() {
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={activeItems.map((i) => i.id)} strategy={verticalListSortingStrategy}>
           {activeItems.map((item) => (
-            <SortableItem key={item.id} item={item} />
+            <SortableItem
+                key={item.id}
+                item={item}
+                isSelected={selectedId === item.id}
+                onSelect={() => setSelectedId(selectedId === item.id ? null : item.id)}
+              />
           ))}
         </SortableContext>
       </DndContext>
