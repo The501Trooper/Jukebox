@@ -1,4 +1,4 @@
-import { useRef, useState, useCallback } from 'react'
+import { useRef, useState, useCallback, useEffect } from 'react'
 
 const LETTERS = ['#', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K',
   'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z']
@@ -29,7 +29,7 @@ export default function AlphaScrubber({ scrollContainerRef, artists: _artists, s
 
     if (letter === '#') {
       target = rows.find((el) => !/^[a-zA-Z]/.test(el.dataset.artistName ?? '')) ?? null
-      if (!target) target = rows[0]
+      if (!target) target = sortDir === 'desc' ? rows[rows.length - 1] : rows[0]
     } else {
       target = rows.find((el) =>
         (el.dataset.artistName ?? '').toUpperCase().startsWith(letter)
@@ -70,44 +70,66 @@ export default function AlphaScrubber({ scrollContainerRef, artists: _artists, s
     fadeTimerRef.current = setTimeout(() => setActiveLetter(null), 800)
   }, [])
 
+  // Wrap letterFromY in useCallback so it can be a dependency
+  const memoLetterFromY = useCallback(letterFromY, [letters])
+
+  // Wrap scrollToLetter in useCallback so it can be a dependency
+  const memoScrollToLetter = useCallback(scrollToLetter, [sortDir])
+
   function handleClick(e: React.MouseEvent) {
-    const result = letterFromY(e.clientY)
+    const result = memoLetterFromY(e.clientY)
     if (!result) return
     setActiveLetter(result.letter)
     setBubbleTopPct(result.topPct)
-    scrollToLetter(result.letter)
+    memoScrollToLetter(result.letter)
     startFadeTimer()
   }
 
-  function handleTouchStart(e: React.TouchEvent) {
+  const handleTouchStart = useCallback((e: TouchEvent) => {
     e.preventDefault()
     const touch = e.touches[0]
-    const result = letterFromY(touch.clientY)
+    const result = memoLetterFromY(touch.clientY)
     if (!result) return
     setActiveLetter(result.letter)
     setBubbleTopPct(result.topPct)
-    scrollToLetter(result.letter)
-  }
+    memoScrollToLetter(result.letter)
+  }, [memoLetterFromY, memoScrollToLetter])
 
-  function handleTouchMove(e: React.TouchEvent) {
+  const handleTouchMove = useCallback((e: TouchEvent) => {
     e.preventDefault()
     const touch = e.touches[0]
-    const result = letterFromY(touch.clientY)
+    const result = memoLetterFromY(touch.clientY)
     if (!result) return
     if (result.letter !== activeLetter) {
       setActiveLetter(result.letter)
       setBubbleTopPct(result.topPct)
-      scrollToLetter(result.letter)
+      memoScrollToLetter(result.letter)
     }
-  }
+  }, [activeLetter, memoLetterFromY, memoScrollToLetter])
 
-  function handleTouchEnd() {
+  const handleTouchEnd = useCallback(() => {
     startFadeTimer()
-  }
+  }, [startFadeTimer])
+
+  // Attach touch listeners imperatively with { passive: false } to allow preventDefault()
+  useEffect(() => {
+    const el = stripRef.current
+    if (!el) return
+    el.addEventListener('touchstart', handleTouchStart as unknown as EventListener, { passive: false })
+    el.addEventListener('touchmove', handleTouchMove as unknown as EventListener, { passive: false })
+    el.addEventListener('touchend', handleTouchEnd as unknown as EventListener)
+    return () => {
+      el.removeEventListener('touchstart', handleTouchStart as unknown as EventListener)
+      el.removeEventListener('touchmove', handleTouchMove as unknown as EventListener)
+      el.removeEventListener('touchend', handleTouchEnd as unknown as EventListener)
+    }
+  }, [handleTouchStart, handleTouchMove, handleTouchEnd])
 
   return (
     <div
       ref={stripRef}
+      role="listbox"
+      aria-label="Jump to letter"
       style={{
         position: 'absolute',
         right: 0,
@@ -126,9 +148,6 @@ export default function AlphaScrubber({ scrollContainerRef, artists: _artists, s
         WebkitUserSelect: 'none',
       }}
       onClick={handleClick}
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
     >
       {/* Bubble label — position: absolute inside the strip, to its left */}
       {activeLetter && (
@@ -164,6 +183,9 @@ export default function AlphaScrubber({ scrollContainerRef, artists: _artists, s
         return (
           <span
             key={letter}
+            role="option"
+            aria-label={`Jump to artists starting with ${letter === '#' ? 'symbol' : letter}`}
+            aria-selected={activeLetter === letter}
             onMouseEnter={() => setHoveredLetter(letter)}
             onMouseLeave={() => setHoveredLetter(null)}
             style={{
