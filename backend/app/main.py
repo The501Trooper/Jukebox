@@ -277,6 +277,10 @@ async def lifespan(app: FastAPI):
     await get_or_create_secret_key()
     await _bootstrap_kiosk()
     await _bootstrap_admin()
+    # Fix any pre-existing artist name duplicates without requiring a full rescan
+    async with AsyncSessionLocal() as _session:
+        await scanner_service._deduplicate_artists_by_key(_session)
+        await _session.commit()
     asyncio.create_task(_auto_configure_media())
     playback = asyncio.create_task(_playback_loop())
     ticker = asyncio.create_task(_playback_tick_loop())

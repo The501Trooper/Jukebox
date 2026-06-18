@@ -55,6 +55,7 @@ class Artist(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
+    name_key: Mapped[str | None] = mapped_column(String(255), nullable=True, unique=True, index=True)
     image_path: Mapped[str | None] = mapped_column(String(512))
 
     albums: Mapped[list["Album"]] = relationship(back_populates="artist", cascade="all, delete-orphan")
