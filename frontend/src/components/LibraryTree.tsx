@@ -624,8 +624,8 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
 export default LibraryTree
 
 const styles: Record<string, React.CSSProperties> = {
-  treeOuter: { position: 'relative', height: '100%', overflow: 'hidden', background: 'var(--bg-primary)' },
-  tree: { fontSize: 14, padding: 12, paddingRight: 20, overflowY: 'auto', height: '100%' },
+  treeOuter: { display: 'flex', flexDirection: 'row', height: '100%', overflow: 'hidden', background: 'var(--bg-primary)' },
+  tree: { flex: 1, minWidth: 0, fontSize: 14, padding: 12, overflowY: 'auto', height: '100%' },
   panelHeader: {
     fontSize: 11,
     fontWeight: 500,

@@ -131,9 +131,8 @@ export default function AlphaScrubber({ scrollContainerRef, artists: _artists, s
       role="listbox"
       aria-label="Jump to letter"
       style={{
-        position: 'absolute',
-        right: 0,
-        top: 0,
+        position: 'relative',
+        flexShrink: 0,
         width: 16,
         height: '100%',
         display: 'flex',
@@ -142,7 +141,6 @@ export default function AlphaScrubber({ scrollContainerRef, artists: _artists, s
         alignItems: 'center',
         paddingTop: 4,
         paddingBottom: 4,
-        zIndex: 10,
         cursor: 'pointer',
         userSelect: 'none',
         WebkitUserSelect: 'none',
