@@ -20,6 +20,7 @@ import { useUiStore } from '../store/uiStore'
 import { enqueue, searchLibrary, getLibraryFilters } from '../api/client'
 import type { Media, SearchMedia, SearchResult, LibraryFilters } from '../api/types'
 import CoverArt from './CoverArt'
+import AlphaScrubber from './AlphaScrubber'
 
 type FieldFilter = 'all' | 'title' | 'artist' | 'album'
 
@@ -164,6 +165,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc')
   const [filterOptions, setFilterOptions] = useState<LibraryFilters | null>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
 
   useImperativeHandle(ref, () => ({
     focusSearch() {
@@ -258,7 +260,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
   }
 
   return (
-    <div style={styles.tree} data-testid="library-tree">
+    <div ref={scrollRef} style={{ ...styles.tree, position: 'relative' }} data-testid="library-tree">
       <div style={{ ...styles.panelHeader, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <span>LIBRARY</span>
         {canDownload && (
@@ -402,6 +404,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
             return (
               <div key="unknown-artist">
                 <div
+                  data-artist-name="Unknown Artist"
                   style={{ ...styles.row, ...styles.artistRow }}
                   onClick={handleUnknownArtistClick}
                   role="button"
@@ -482,6 +485,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
             return (
               <div key={artist.id}>
                 <div
+                  data-artist-name={artist.name}
                   style={{ ...styles.row, ...styles.artistRow }}
                   onClick={() => handleArtistClick(artist.id)}
                   role="button"
@@ -604,6 +608,13 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
           })}
         </>
       )}
+      {!isSearching && (
+        <AlphaScrubber
+          scrollContainerRef={scrollRef}
+          artists={artists}
+          sortDir={sortDir}
+        />
+      )}
     </div>
   )
 })
@@ -611,7 +622,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
 export default LibraryTree
 
 const styles: Record<string, React.CSSProperties> = {
-  tree: { fontSize: 14, padding: 12, overflowY: 'auto', height: '100%', background: 'var(--bg-primary)' },
+  tree: { fontSize: 14, padding: 12, paddingRight: 20, overflowY: 'auto', height: '100%', background: 'var(--bg-primary)' },
   panelHeader: {
     fontSize: 11,
     fontWeight: 500,
