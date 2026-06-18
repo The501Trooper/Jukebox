@@ -139,6 +139,21 @@ def _first_artist(name: str) -> str:
     return parts[0].strip() or name.strip()
 
 
+def _normalize_artist_name(name: str) -> str:
+    """Canonical dedup key: lowercase, non-alphanumeric → space, whitespace collapsed."""
+    key = name.lower()
+    key = re.sub(r"[^a-z0-9]", " ", key)
+    key = re.sub(r"\s+", " ", key).strip()
+    return key
+
+
+def _name_richness(name: str) -> tuple[int, int]:
+    """Score preferring more uppercase + more special characters (higher = better display name)."""
+    capitals = sum(1 for c in name if c.isupper())
+    specials = sum(1 for c in name if not c.isalnum() and not c.isspace())
+    return (capitals + specials, capitals)
+
+
 # ---------------------------------------------------------------------------
 # Tag parsing helpers
 # ---------------------------------------------------------------------------
@@ -171,12 +186,17 @@ def _int_tag(tags, *keys: str) -> int | None:
 # ---------------------------------------------------------------------------
 
 async def _get_or_create_artist(session: AsyncSession, name: str) -> Artist:
-    result = await session.execute(select(Artist).where(Artist.name == name))
+    key = _normalize_artist_name(name)
+    result = await session.execute(select(Artist).where(Artist.name_key == key))
     artist = result.scalar_one_or_none()
     if artist is None:
-        artist = Artist(name=name)
+        artist = Artist(name=name, name_key=key)
         session.add(artist)
         await session.flush()
+    else:
+        # Upgrade display name if incoming variation is "richer" (more caps/specials)
+        if _name_richness(name) > _name_richness(artist.name):
+            artist.name = name
     return artist
 
 
@@ -745,6 +765,48 @@ async def _cleanup_compound_artists(session: AsyncSession) -> None:
     await session.flush()
 
 
+async def _deduplicate_artists_by_key(session: AsyncSession) -> None:
+    """Merge artist rows that share the same name_key (case/special-char variants).
+
+    Backfills name_key for any rows that predate the migration, then groups by
+    key. Within each group the richest display name wins; the rest are merged in.
+    """
+    result = await session.execute(select(Artist))
+    all_artists = result.scalars().all()
+
+    # Backfill name_key for legacy rows that don't have it yet
+    for artist in all_artists:
+        if not artist.name_key:
+            artist.name_key = _normalize_artist_name(artist.name)
+    await session.flush()
+
+    # Re-fetch after backfill
+    result = await session.execute(select(Artist))
+    all_artists = result.scalars().all()
+
+    # Group by normalized key
+    from collections import defaultdict
+    groups: dict[str, list[Artist]] = defaultdict(list)
+    for artist in all_artists:
+        groups[artist.name_key or _normalize_artist_name(artist.name)].append(artist)
+
+    for key, group in groups.items():
+        if len(group) < 2:
+            continue
+        # Sort richest first; that row becomes the canonical display name
+        group.sort(key=lambda a: _name_richness(a.name), reverse=True)
+        keeper = group[0]
+        for duplicate in group[1:]:
+            logger.info(
+                "Deduplicating artist %r (id=%d) → %r (id=%d)",
+                duplicate.name, duplicate.id, keeper.name, keeper.id,
+            )
+            await _merge_artist_into(session, duplicate, keeper.name)
+        # Ensure keeper holds the best display name (already sorted above)
+
+    await session.flush()
+
+
 async def repair_split_artists(session: AsyncSession, repairs: list[tuple[list[str], str]]) -> None:
     """Merge artists that were previously incorrectly split (e.g. "AC" + "DC")
     back into a single correctly-named artist (e.g. "AC/DC").
@@ -790,8 +852,9 @@ async def scan_all(covers_dir: str | None = None, force: bool = False) -> dict[i
             except Exception:
                 pass
 
-        # Merge any compound-name artists that exist from previous scans
+        # Merge compound-name artists, then deduplicate case/special-char variants
         await _cleanup_compound_artists(session)
+        await _deduplicate_artists_by_key(session)
         return counts
 
 
