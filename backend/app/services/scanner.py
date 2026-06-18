@@ -133,6 +133,12 @@ _ARTIST_SPLIT_RE = re.compile(
 )
 
 
+def _is_music_video_folder(name: str) -> bool:
+    """True if a directory name looks like a music-video folder (e.g. 'Music Videos')."""
+    n = name.lower()
+    return "usic" in n and "ideo" in n
+
+
 def _first_artist(name: str) -> str:
     """Return only the first credited artist from a compound artist tag value."""
     parts = _ARTIST_SPLIT_RE.split(name, maxsplit=1)
@@ -308,19 +314,28 @@ async def _process_video(
     probe = await asyncio.to_thread(_ffprobe, file_path)
     duration = _probe_duration(probe)
     width, height = _probe_video_dims(probe)
-    title = Path(file_path).stem
+    stem = Path(file_path).stem
+    parent = Path(file_path).parent
+    parent_name = parent.name
 
-    # Artist: prefer embedded tags, fall back to parent folder name
+    # Artist: prefer embedded tags, then "Artist - Title" filename parsing for
+    # music-video folders, then fall back to parent folder name.
     fmt_tags = probe.get("format", {}).get("tags", {})
     raw_artist = (
         fmt_tags.get("album_artist") or fmt_tags.get("ALBUM_ARTIST")
         or fmt_tags.get("artist") or fmt_tags.get("ARTIST")
     )
+
+    if not raw_artist and _is_music_video_folder(parent_name) and " - " in stem:
+        # Parse "Artist - Title" from filename; ignore folder name as artist
+        raw_artist, stem = stem.split(" - ", 1)
+
+    title = stem
+
     if not raw_artist:
         # Use immediate parent directory name, unless it IS the media root
-        parent = Path(file_path).parent
         if str(parent) != media_root.path:
-            raw_artist = parent.name
+            raw_artist = parent_name
     artist: Artist | None = None
     if raw_artist:
         artist = await _get_or_create_artist(session, _first_artist(raw_artist))
