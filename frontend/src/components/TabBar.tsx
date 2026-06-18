@@ -4,7 +4,7 @@ import { useQueueStore } from '../store/queueStore'
 export default function TabBar() {
   const { activeTab, setActiveTab } = useUiStore()
   const items = useQueueStore((s) => s.items)
-  const pendingCount = items.filter((i) => i.status !== 'played').length
+  const pendingCount = items.filter((i) => i.status === 'pending').length
 
   return (
     <div className="app-tabbar" style={{ width: '100%' }}>

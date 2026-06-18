@@ -115,7 +115,7 @@ export default function QueuePanel() {
   const { setSmartPlaylistOpen } = useUiStore()
   const [confirmClear, setConfirmClear] = useState(false)
 
-  const activeItems = items.filter((i) => i.status !== 'played')
+  const activeItems = items.filter((i) => i.status === 'pending')
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
 
