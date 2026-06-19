@@ -3,7 +3,7 @@ import os
 from datetime import datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -306,6 +306,15 @@ class AppConfigResponse(BaseModel):
 class AppConfigUpdate(BaseModel):
     guest_queue_limit_per_hour: int | None = None
     jukebox_name: str | None = None
+
+    @field_validator("jukebox_name")
+    @classmethod
+    def jukebox_name_not_empty(cls, v: str | None) -> str | None:
+        if v is not None:
+            v = v.strip()
+            if not v:
+                raise ValueError("jukebox_name cannot be empty")
+        return v
 
 
 async def _get_config_value(db: AsyncSession, key: str) -> str:
