@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { IconX, IconTrash, IconCheck, IconChevronDown, IconChevronRight } from '@tabler/icons-react'
 import { useUiStore, UI_SCALE_OPTIONS, UI_SCALE_LABELS } from '../store/uiStore'
+import { useConfigStore } from '../store/configStore'
 import { useAuthStore } from '../store/authStore'
 import {
   apiListUsers, apiCreateUser, apiUpdateUser, apiDeleteUser,
@@ -461,8 +462,15 @@ function BackupsSection() {
 }
 
 function AppTab() {
+  const { setJukeboxName } = useConfigStore()
+
   const [limit, setLimit] = useState<number | null>(null)
   const [draft, setDraft] = useState('')
+
+  const [nameValue, setNameValue] = useState<string | null>(null)
+  const [nameDraft, setNameDraft] = useState('')
+  const [nameError, setNameError] = useState('')
+
   const [saving, setSaving] = useState(false)
   const [feedback, setFeedback] = useState('')
 
@@ -470,10 +478,12 @@ function AppTab() {
     apiGetConfig().then(cfg => {
       setLimit(cfg.guest_queue_limit_per_hour)
       setDraft(String(cfg.guest_queue_limit_per_hour))
+      setNameValue(cfg.jukebox_name)
+      setNameDraft(cfg.jukebox_name)
     }).catch(() => {})
   }, [])
 
-  async function handleSave() {
+  async function handleSaveLimit() {
     const val = parseInt(draft, 10)
     if (isNaN(val) || val < 1 || val > 20) return
     setSaving(true)
@@ -490,8 +500,70 @@ function AppTab() {
     }
   }
 
+  async function handleSaveName() {
+    const trimmed = nameDraft.trim()
+    if (!trimmed) {
+      setNameError('Name cannot be empty')
+      return
+    }
+    setNameError('')
+    setSaving(true)
+    setFeedback('')
+    try {
+      await apiUpdateConfig({ jukebox_name: trimmed })
+      setNameValue(trimmed)
+      setNameDraft(trimmed)
+      setJukeboxName(trimmed)
+      setFeedback('Saved')
+      setTimeout(() => setFeedback(''), 2000)
+    } catch {
+      setFeedback('Failed to save')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <>
+      <div style={s.section}>
+        <div style={s.sectionLabel}>Branding</div>
+        <div style={s.row}>
+          <div>
+            <div style={s.fieldLabel}>Jukebox Name</div>
+            <div style={s.fieldHint}>Displayed in the header and browser tab title</div>
+            {nameError && (
+              <div style={{ fontSize: 11, color: 'var(--text-danger)', marginTop: 2 }}>{nameError}</div>
+            )}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <input
+              style={{ ...s.input, width: 140 }}
+              type="text"
+              value={nameDraft}
+              onChange={e => { setNameDraft(e.target.value); setNameError('') }}
+              disabled={nameValue === null || saving}
+              maxLength={64}
+            />
+            <button
+              style={{
+                ...s.smallBtn,
+                background: 'var(--text-primary)',
+                color: 'var(--bg-primary)',
+                opacity: saving ? 0.5 : 1,
+              }}
+              onClick={handleSaveName}
+              disabled={saving || nameValue === null}
+            >
+              Save
+            </button>
+            {feedback && (
+              <span style={{ fontSize: 11, color: feedback === 'Saved' ? 'var(--text-info)' : 'var(--text-danger)' }}>
+                {feedback}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
       <div style={s.section}>
         <div style={s.sectionLabel}>Guest Access</div>
         <div style={s.row}>
@@ -516,7 +588,7 @@ function AppTab() {
                 color: 'var(--bg-primary)',
                 opacity: saving ? 0.5 : 1,
               }}
-              onClick={handleSave}
+              onClick={handleSaveLimit}
               disabled={saving || limit === null}
             >
               Save
