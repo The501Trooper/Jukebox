@@ -294,13 +294,14 @@ async def scan_status(db: AsyncSession = Depends(get_db)):
 # App config (admin only)
 # ---------------------------------------------------------------------------
 
-_CONFIG_KEYS = {"guest_queue_limit_per_hour", "jukebox_name"}
-_CONFIG_DEFAULTS = {"guest_queue_limit_per_hour": "3", "jukebox_name": "Jukebox"}
+_CONFIG_KEYS = {"guest_queue_limit_per_hour", "jukebox_name", "default_cover_art"}
+_CONFIG_DEFAULTS = {"guest_queue_limit_per_hour": "3", "jukebox_name": "Jukebox", "default_cover_art": ""}
 
 
 class AppConfigResponse(BaseModel):
     guest_queue_limit_per_hour: int
     jukebox_name: str
+    has_default_cover_art: bool
 
 
 class AppConfigUpdate(BaseModel):
@@ -327,9 +328,12 @@ async def get_config(
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_role("admin")),
 ):
+    default_cover = await _get_config_value(db, "default_cover_art")
+    has_default = bool(default_cover and os.path.exists(os.path.join(settings.covers_dir, default_cover)))
     return AppConfigResponse(
         guest_queue_limit_per_hour=int(await _get_config_value(db, "guest_queue_limit_per_hour")),
         jukebox_name=await _get_config_value(db, "jukebox_name"),
+        has_default_cover_art=has_default,
     )
 
 
@@ -347,6 +351,78 @@ async def update_config(
         else:
             db.add(AppConfig(key=key, value=str(value)))
     await db.commit()
+
+
+_ALLOWED_COVER_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
+_ALLOWED_COVER_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
+
+
+@router.get("/config/default-cover")
+async def get_default_cover(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role("admin")),
+):
+    import mimetypes
+    filename = await _get_config_value(db, "default_cover_art")
+    if not filename:
+        raise HTTPException(status_code=404, detail="No default cover art set")
+    full_path = os.path.join(settings.covers_dir, filename)
+    if not os.path.exists(full_path):
+        raise HTTPException(status_code=404, detail="Default cover art file not found")
+    from fastapi.responses import FileResponse
+    mime, _ = mimetypes.guess_type(full_path)
+    return FileResponse(full_path, media_type=mime or "image/jpeg")
+
+
+@router.post("/config/default-cover", status_code=204)
+async def upload_default_cover(
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role("admin")),
+):
+    import mimetypes
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    content_type = file.content_type or ""
+    if ext not in _ALLOWED_COVER_EXTS and content_type not in _ALLOWED_COVER_TYPES:
+        raise HTTPException(status_code=400, detail="Only JPEG, PNG, GIF, or WebP images are accepted")
+    if ext not in _ALLOWED_COVER_EXTS:
+        ext = ".jpg"
+
+    os.makedirs(settings.covers_dir, exist_ok=True)
+    # Remove any previously stored default cover files with other extensions
+    for old_ext in _ALLOWED_COVER_EXTS:
+        old_path = os.path.join(settings.covers_dir, f"default_cover{old_ext}")
+        if os.path.exists(old_path):
+            os.remove(old_path)
+
+    filename = f"default_cover{ext}"
+    dest = os.path.join(settings.covers_dir, filename)
+    data = await file.read()
+    with open(dest, "wb") as f:
+        f.write(data)
+
+    row = (await db.execute(select(AppConfig).where(AppConfig.key == "default_cover_art"))).scalar_one_or_none()
+    if row:
+        row.value = filename
+    else:
+        db.add(AppConfig(key="default_cover_art", value=filename))
+    await db.commit()
+
+
+@router.delete("/config/default-cover", status_code=204)
+async def delete_default_cover(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role("admin")),
+):
+    filename = await _get_config_value(db, "default_cover_art")
+    if filename:
+        full_path = os.path.join(settings.covers_dir, filename)
+        if os.path.exists(full_path):
+            os.remove(full_path)
+    row = (await db.execute(select(AppConfig).where(AppConfig.key == "default_cover_art"))).scalar_one_or_none()
+    if row:
+        row.value = ""
+        await db.commit()
 
 
 # ---------------------------------------------------------------------------

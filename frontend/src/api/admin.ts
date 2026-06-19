@@ -1,6 +1,7 @@
 export interface AppConfig {
   guest_queue_limit_per_hour: number
   jukebox_name: string
+  has_default_cover_art: boolean
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
@@ -168,6 +169,25 @@ export const apiRestoreBackup = (filename: string) =>
     method: 'POST',
     body: JSON.stringify({ filename }),
   })
+
+export const apiUploadDefaultCover = async (file: File): Promise<void> => {
+  const form = new FormData()
+  form.append('file', file)
+  const res = await fetch('/api/admin/config/default-cover', {
+    method: 'POST',
+    credentials: 'include',
+    body: form,
+  })
+  if (!res.ok) {
+    const text = await res.text()
+    let detail = text
+    try { detail = JSON.parse(text).detail ?? text } catch { /* raw */ }
+    throw new Error(detail)
+  }
+}
+
+export const apiDeleteDefaultCover = () =>
+  request<void>('/api/admin/config/default-cover', { method: 'DELETE' })
 
 export const apiUploadBackup = async (file: File): Promise<BackupEntry> => {
   const form = new FormData()
