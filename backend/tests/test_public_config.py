@@ -12,13 +12,13 @@ async def test_public_config_returns_default(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_public_config_reflects_admin_update(admin_client: AsyncClient):
-    """After admin PATCH, public endpoint returns new name."""
+async def test_public_config_reflects_admin_update(admin_client: AsyncClient, client: AsyncClient):
+    """After admin PATCH, public endpoint returns new name without auth."""
     await admin_client.patch(
         "/api/admin/config",
         json={"jukebox_name": "My Jukebox"},
     )
-    resp = await admin_client.get("/api/config")
+    resp = await client.get("/api/config")
     assert resp.status_code == 200
     assert resp.json()["jukebox_name"] == "My Jukebox"
 
