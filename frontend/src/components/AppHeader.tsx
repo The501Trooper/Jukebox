@@ -1,10 +1,29 @@
-import { IconHeadphones, IconUser, IconMusic } from '@tabler/icons-react'
+import { IconHeadphones, IconUser, IconMusic, IconMaximize, IconMinimize } from '@tabler/icons-react'
+import { useState, useEffect } from 'react'
 import { navigate } from '../router'
 import { useUiStore } from '../store/uiStore'
+import { useAuthStore } from '../store/authStore'
 import UserMenu from './UserMenu'
 
 export default function AppHeader() {
   const { userMenuOpen, setUserMenuOpen } = useUiStore()
+  const { user } = useAuthStore()
+  const isKiosk = user?.username === 'kiosk'
+  const [isFullscreen, setIsFullscreen] = useState(!!document.fullscreenElement)
+
+  useEffect(() => {
+    const handler = () => setIsFullscreen(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', handler)
+    return () => document.removeEventListener('fullscreenchange', handler)
+  }, [])
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen()
+    } else {
+      document.documentElement.requestFullscreen()
+    }
+  }
 
   return (
     <header style={styles.header}>
@@ -13,6 +32,17 @@ export default function AppHeader() {
         <span>Jukebox</span>
       </div>
       <div style={styles.actions}>
+        {isKiosk && (
+          <button
+            style={styles.userBtn}
+            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+            onClick={toggleFullscreen}
+          >
+            {isFullscreen
+              ? <IconMinimize size={16} aria-hidden="true" />
+              : <IconMaximize size={16} aria-hidden="true" />}
+          </button>
+        )}
         <button
           style={styles.userBtn}
           aria-label="Open player view"
