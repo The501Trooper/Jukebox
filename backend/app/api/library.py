@@ -375,4 +375,13 @@ async def get_cover(media_id: int, db: AsyncSession = Depends(get_db)):
         if os.path.exists(full_path):
             return FileResponse(full_path, media_type="image/jpeg")
 
+    # 3. Fall back to admin-configured default cover art
+    from app.db.models import AppConfig
+    row = (await db.execute(select(AppConfig).where(AppConfig.key == "default_cover_art"))).scalar_one_or_none()
+    if row and row.value:
+        full_path = os.path.join(settings.covers_dir, row.value)
+        if os.path.exists(full_path):
+            mime, _ = mimetypes.guess_type(full_path)
+            return FileResponse(full_path, media_type=mime or "image/jpeg")
+
     raise HTTPException(status_code=404, detail="No cover art available")

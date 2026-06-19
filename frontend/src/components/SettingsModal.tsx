@@ -13,6 +13,7 @@ import {
   apiEnrichStatus, apiMissingCount, apiPurgeMissing,
   apiEnrichMetadataStatus, apiTriggerUpdateMetadata,
   apiCreateBackup, apiListBackups, apiRestoreBackup, apiUploadBackup,
+  apiUploadDefaultCover, apiDeleteDefaultCover,
   apiListProblemFiles, apiClearProblemFile,
   type ScanStatus, type EnrichStatus, type EnrichMetadataStatus, type BackupEntry, type ProblemFile,
 } from '../api/admin'
@@ -474,14 +475,55 @@ function AppTab() {
   const [saving, setSaving] = useState(false)
   const [feedback, setFeedback] = useState('')
 
+  const [hasDefaultCover, setHasDefaultCover] = useState(false)
+  const [coverKey, setCoverKey] = useState(0) // bumped to bust the img cache
+  const [coverUploading, setCoverUploading] = useState(false)
+  const [coverFeedback, setCoverFeedback] = useState('')
+
   useEffect(() => {
     apiGetConfig().then(cfg => {
       setLimit(cfg.guest_queue_limit_per_hour)
       setDraft(String(cfg.guest_queue_limit_per_hour))
       setNameValue(cfg.jukebox_name)
       setNameDraft(cfg.jukebox_name)
+      setHasDefaultCover(cfg.has_default_cover_art)
     }).catch(() => {})
   }, [])
+
+  async function handleUploadCover(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    e.target.value = ''
+    setCoverUploading(true)
+    setCoverFeedback('')
+    try {
+      await apiUploadDefaultCover(file)
+      setHasDefaultCover(true)
+      setCoverKey(k => k + 1)
+      setCoverFeedback('Saved')
+      setTimeout(() => setCoverFeedback(''), 2000)
+    } catch (err: unknown) {
+      setCoverFeedback(err instanceof Error ? err.message : 'Upload failed')
+    } finally {
+      setCoverUploading(false)
+    }
+  }
+
+  async function handleRemoveCover() {
+    setCoverUploading(true)
+    setCoverFeedback('')
+    try {
+      await apiDeleteDefaultCover()
+      setHasDefaultCover(false)
+      setCoverKey(k => k + 1)
+      setCoverFeedback('Removed')
+      setTimeout(() => setCoverFeedback(''), 2000)
+    } catch {
+      setCoverFeedback('Failed to remove')
+    } finally {
+      setCoverUploading(false)
+    }
+  }
 
   async function handleSaveLimit() {
     const val = parseInt(draft, 10)
@@ -560,6 +602,49 @@ function AppTab() {
               <span style={{ fontSize: 11, color: feedback === 'Saved' ? 'var(--text-info)' : 'var(--text-danger)' }}>
                 {feedback}
               </span>
+            )}
+          </div>
+        </div>
+      </div>
+      <div style={s.section}>
+        <div style={s.sectionLabel}>Default Cover Art</div>
+        <div style={s.row}>
+          <div>
+            <div style={s.fieldLabel}>Fallback image</div>
+            <div style={s.fieldHint}>Shown when a track has no cover art. Leave unset to use the default icon.</div>
+            {coverFeedback && (
+              <div style={{ fontSize: 11, marginTop: 4, color: coverFeedback === 'Saved' || coverFeedback === 'Removed' ? 'var(--text-info)' : 'var(--text-danger)' }}>
+                {coverFeedback}
+              </div>
+            )}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {hasDefaultCover && (
+              <img
+                key={coverKey}
+                src={`/api/admin/config/default-cover?v=${coverKey}`}
+                alt="Default cover"
+                style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 4, border: '1px solid var(--border)' }}
+              />
+            )}
+            <label style={{ ...s.smallBtn, cursor: coverUploading ? 'not-allowed' : 'pointer', opacity: coverUploading ? 0.5 : 1, display: 'inline-block' }}>
+              {hasDefaultCover ? 'Replace…' : 'Upload image…'}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/gif,image/webp"
+                style={{ display: 'none' }}
+                disabled={coverUploading}
+                onChange={handleUploadCover}
+              />
+            </label>
+            {hasDefaultCover && (
+              <button
+                style={{ ...s.smallBtn, background: 'var(--text-danger)', color: '#fff', opacity: coverUploading ? 0.5 : 1 }}
+                onClick={handleRemoveCover}
+                disabled={coverUploading}
+              >
+                Remove
+              </button>
             )}
           </div>
         </div>
