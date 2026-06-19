@@ -294,16 +294,18 @@ async def scan_status(db: AsyncSession = Depends(get_db)):
 # App config (admin only)
 # ---------------------------------------------------------------------------
 
-_CONFIG_KEYS = {"guest_queue_limit_per_hour"}
-_CONFIG_DEFAULTS = {"guest_queue_limit_per_hour": "3"}
+_CONFIG_KEYS = {"guest_queue_limit_per_hour", "jukebox_name"}
+_CONFIG_DEFAULTS = {"guest_queue_limit_per_hour": "3", "jukebox_name": "Jukebox"}
 
 
 class AppConfigResponse(BaseModel):
     guest_queue_limit_per_hour: int
+    jukebox_name: str
 
 
 class AppConfigUpdate(BaseModel):
     guest_queue_limit_per_hour: int | None = None
+    jukebox_name: str | None = None
 
 
 async def _get_config_value(db: AsyncSession, key: str) -> str:
@@ -318,6 +320,7 @@ async def get_config(
 ):
     return AppConfigResponse(
         guest_queue_limit_per_hour=int(await _get_config_value(db, "guest_queue_limit_per_hour")),
+        jukebox_name=await _get_config_value(db, "jukebox_name"),
     )
 
 

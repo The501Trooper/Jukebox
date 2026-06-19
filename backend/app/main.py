@@ -9,6 +9,7 @@ from sqlalchemy import select
 from starlette.websockets import WebSocketDisconnect
 
 from app.api.admin import router as admin_router
+from app.api.config import router as config_router
 from app.api.auth import router as auth_router
 from app.api.history import router as history_router
 from app.api.issues import router as issues_router
@@ -294,6 +295,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Jukebox", lifespan=lifespan)
 
 app.include_router(auth_router)
+app.include_router(config_router)
 app.include_router(history_router)
 app.include_router(issues_router)
 app.include_router(playback_router)
