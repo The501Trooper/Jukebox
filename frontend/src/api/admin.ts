@@ -1,5 +1,6 @@
 export interface AppConfig {
   guest_queue_limit_per_hour: number
+  jukebox_name: string
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
@@ -28,6 +29,13 @@ export const apiUpdateConfig = (updates: Partial<AppConfig>) =>
     method: 'PATCH',
     body: JSON.stringify(updates),
   })
+
+export interface PublicConfig {
+  jukebox_name: string
+}
+
+export const apiGetPublicConfig = () =>
+  request<PublicConfig>('/api/config')
 
 // Media roots
 export interface MediaRoot {
