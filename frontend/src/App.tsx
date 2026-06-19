@@ -18,6 +18,8 @@ import Toast from './components/Toast'
 import { useUiStore } from './store/uiStore'
 import { usePlayerStore } from './store/playerStore'
 import { useAuthStore } from './store/authStore'
+import { apiGetPublicConfig } from './api/admin'
+import { useConfigStore } from './store/configStore'
 import { startWebSocket } from './api/websocket'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { usePathname } from './router'
@@ -25,6 +27,7 @@ import { usePathname } from './router'
 export default function App() {
   const { activeTab, wsConnected, theme, uiScale, settingsOpen, profileOpen, loginOpen, smartPlaylistOpen, downloadVideoOpen, loadUiScale } = useUiStore()
   const { checkAuth, user } = useAuthStore()
+  const { jukeboxName, setJukeboxName } = useConfigStore()
 
   // Apply manual theme override to <html>; "auto" defers to OS via @media
   useEffect(() => {
@@ -42,6 +45,18 @@ export default function App() {
   useEffect(() => {
     loadUiScale(user ? String(user.id) : null)
   }, [user?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Fetch public config once on mount
+  useEffect(() => {
+    apiGetPublicConfig()
+      .then(cfg => setJukeboxName(cfg.jukebox_name))
+      .catch(() => {/* keep store default "Jukebox" */})
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Keep browser tab title in sync with jukebox name
+  useEffect(() => {
+    document.title = jukeboxName
+  }, [jukeboxName])
   // displayedTrack is the HLS-latency-adjusted track — use it for the video
   // player so the <video> element goes full-screen at the same moment the
   // /player view shows the video info (not 20 s before the audio arrives).

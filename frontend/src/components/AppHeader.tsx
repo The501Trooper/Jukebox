@@ -1,13 +1,15 @@
-import { IconHeadphones, IconUser, IconMusic, IconMaximize, IconMinimize } from '@tabler/icons-react'
+import { IconUser, IconMusic, IconMaximize, IconMinimize } from '@tabler/icons-react'
 import { useState, useEffect } from 'react'
 import { navigate } from '../router'
 import { useUiStore } from '../store/uiStore'
 import { useAuthStore } from '../store/authStore'
+import { useConfigStore } from '../store/configStore'
 import UserMenu from './UserMenu'
 
 export default function AppHeader() {
   const { userMenuOpen, setUserMenuOpen } = useUiStore()
   const { user } = useAuthStore()
+  const jukeboxName = useConfigStore((s) => s.jukeboxName)
   const isKiosk = user?.username === 'kiosk'
   const [isFullscreen, setIsFullscreen] = useState(!!document.fullscreenElement)
 
@@ -28,8 +30,7 @@ export default function AppHeader() {
   return (
     <header style={styles.header}>
       <div style={styles.brand}>
-        <IconHeadphones size={20} aria-hidden="true" />
-        <span>Jukebox</span>
+        <span>{jukeboxName}</span>
       </div>
       <div style={styles.actions}>
         {isKiosk && (
