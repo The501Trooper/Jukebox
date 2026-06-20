@@ -99,10 +99,11 @@ export default function NowPlayingBar() {
       <div style={styles.row}>
         <div style={{ position: 'relative', flexShrink: 0 }}>
           <CoverArt
-            url={nowPlaying?.cover_url}
+            url={nowPlaying?.cover_url ?? '/api/config/default-cover'}
             type={nowPlaying?.type}
             size={72}
             radius="var(--radius-md)"
+            style={{ background: '#000' }}
           />
         </div>
 

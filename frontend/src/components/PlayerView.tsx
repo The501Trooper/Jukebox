@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { IconMusic, IconVolume, IconArrowsMaximize, IconArrowsMinimize, IconRefresh } from '@tabler/icons-react'
+import { IconVolume, IconArrowsMaximize, IconArrowsMinimize, IconRefresh } from '@tabler/icons-react'
 import { usePlayerStore } from '../store/playerStore'
 import { useUiStore } from '../store/uiStore'
 import type { NowPlaying } from '../api/types'
@@ -57,9 +57,13 @@ export default function PlayerView() {
           </>
         ) : (
           <>
-            <div style={styles.emptyIcon} aria-hidden="true">
-              <IconMusic size={80} color="rgba(255,255,255,0.2)" />
-            </div>
+            <CoverArt
+              url="/api/config/default-cover"
+              type="audio"
+              size="min(45vw, 45vh)"
+              radius={16}
+              style={{ boxShadow: '0 8px 48px rgba(0,0,0,0.6)', background: '#000' }}
+            />
             <div style={styles.audioTitle}>Nothing queued</div>
             <div style={styles.audioArtist}>Add tracks from the library to begin</div>
           </>
@@ -200,15 +204,6 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '0 5vw',
     textAlign: 'center',
     maxWidth: '80vw',
-  },
-  emptyIcon: {
-    width: 'min(45vw, 45vh)',
-    height: 'min(45vw, 45vh)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    background: 'rgba(255,255,255,0.04)',
-    borderRadius: 16,
   },
   audioTitle: {
     fontSize: 'clamp(24px, 4vw, 72px)',
