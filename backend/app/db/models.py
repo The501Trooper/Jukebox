@@ -83,6 +83,8 @@ class MediaRoot(Base):
     label: Mapped[str] = mapped_column(String(255), nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     last_scanned_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # At most one root may have this set — enforced server-side in admin.py.
+    is_bumper_root: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     media_files: Mapped[list["MediaFile"]] = relationship(back_populates="media_root")
 
@@ -109,6 +111,10 @@ class Media(Base):
     last_scanned_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
     # True only when every associated MediaFile is also missing (see MediaFile.is_missing)
     is_missing: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Sticky: set true if any backing file is scanned from an is_bumper_root
+    # media_root. Excludes this row from normal library browse/search/smart-
+    # playlist/playlist queries; eligible only for bumper queue insertion.
+    is_bumper: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     album: Mapped["Album | None"] = relationship(back_populates="media")
     artist: Mapped["Artist | None"] = relationship(back_populates="media")

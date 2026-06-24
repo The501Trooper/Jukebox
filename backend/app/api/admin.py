@@ -3,8 +3,8 @@ import os
 from datetime import datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File
-from pydantic import BaseModel, field_validator
-from sqlalchemy import delete, func, select, text
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_role
@@ -22,8 +22,10 @@ from app.db.models import (
     User,
 )
 from app.db.session import get_db
+from app.services import app_config as app_config_service
 from app.services import backup_service
 from app.services import enrichment as enrichment_service
+from app.services import queue_manager
 from app.services import scanner as scanner_service
 from app.services import ytdlp_service
 
@@ -46,8 +48,13 @@ class MediaRootResponse(BaseModel):
     label: str
     enabled: bool
     last_scanned_at: datetime | None
+    is_bumper_root: bool
 
     model_config = {"from_attributes": True}
+
+
+class MediaRootPatch(BaseModel):
+    is_bumper_root: bool | None = None
 
 
 class ScanStatusEntry(BaseModel):
@@ -86,6 +93,34 @@ async def add_media_root(
     return root
 
 
+@router.patch("/media-roots/{root_id}", response_model=MediaRootResponse)
+async def patch_media_root(
+    root_id: int,
+    body: MediaRootPatch,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role("admin")),
+):
+    root = await db.get(MediaRoot, root_id)
+    if root is None:
+        raise HTTPException(status_code=404, detail="Media root not found")
+
+    if body.is_bumper_root is not None:
+        if body.is_bumper_root:
+            # Only one root may be flagged as the bumper root at a time.
+            await db.execute(
+                update(MediaRoot).where(MediaRoot.id != root_id).values(is_bumper_root=False)
+            )
+        root.is_bumper_root = body.is_bumper_root
+
+    await db.commit()
+    await db.refresh(root)
+
+    if body.is_bumper_root is not None:
+        await queue_manager.rebalance_bumpers(session=db)
+
+    return root
+
+
 @router.delete("/media-roots/{root_id}", status_code=204)
 async def delete_media_root(
     root_id: int,
@@ -121,8 +156,12 @@ async def delete_media_root(
         else:
             await scanner_service._recompute_missing(db, media_id)
 
+    was_bumper_root = root.is_bumper_root
     await db.delete(root)
     await db.commit()
+
+    if was_bumper_root:
+        await queue_manager.rebalance_bumpers(session=db)
 
 
 # ---------------------------------------------------------------------------
@@ -197,6 +236,10 @@ def _run_scan(root_id: int | None, force: bool = False) -> None:
                     await scanner_service.scan_root(session, root, settings.covers_dir, force=force)
             else:
                 await scanner_service.scan_all(settings.covers_dir, force=force)
+        # A scan may have changed which bumpers are eligible (first scan of a
+        # newly-flagged bumper root, or new/removed files in it).
+        from app.services import queue_manager as qm
+        await qm.rebalance_bumpers()
 
     asyncio.run(_task())
 
@@ -220,6 +263,23 @@ async def trigger_scan(
             raise HTTPException(status_code=404, detail="Media root not found")
     background_tasks.add_task(_run_scan, root_id, force)
     return {"status": "scan started", "root_id": root_id, "force": force}
+
+
+@router.get("/bumpers/status")
+async def bumpers_status(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role("admin")),
+):
+    """Return the number of currently-eligible bumper videos (for a Settings UI hint)."""
+    eligible_count = (await db.execute(
+        select(func.count()).select_from(Media).where(
+            Media.is_bumper == True,  # noqa: E712
+            Media.is_missing == False,  # noqa: E712
+            Media.duration_seconds.is_not(None),
+            Media.duration_seconds > queue_manager.MIN_BUMPER_DURATION_SECONDS,
+        )
+    )).scalar_one()
+    return {"eligible_count": eligible_count}
 
 
 @router.get("/missing-count")
@@ -294,19 +354,22 @@ async def scan_status(db: AsyncSession = Depends(get_db)):
 # App config (admin only)
 # ---------------------------------------------------------------------------
 
-_CONFIG_KEYS = {"guest_queue_limit_per_hour", "jukebox_name", "default_cover_art"}
-_CONFIG_DEFAULTS = {"guest_queue_limit_per_hour": "3", "jukebox_name": "Jukebox", "default_cover_art": ""}
+_get_config_value = app_config_service.get_config_value
 
 
 class AppConfigResponse(BaseModel):
     guest_queue_limit_per_hour: int
     jukebox_name: str
     has_default_cover_art: bool
+    bumpers_enabled: bool
+    bumper_interval_songs: int
 
 
 class AppConfigUpdate(BaseModel):
     guest_queue_limit_per_hour: int | None = None
     jukebox_name: str | None = None
+    bumpers_enabled: bool | None = None
+    bumper_interval_songs: int | None = Field(None, ge=1)
 
     @field_validator("jukebox_name")
     @classmethod
@@ -316,11 +379,6 @@ class AppConfigUpdate(BaseModel):
             if not v:
                 raise ValueError("jukebox_name cannot be empty")
         return v
-
-
-async def _get_config_value(db: AsyncSession, key: str) -> str:
-    row = (await db.execute(select(AppConfig).where(AppConfig.key == key))).scalar_one_or_none()
-    return row.value if row else _CONFIG_DEFAULTS[key]
 
 
 @router.get("/config", response_model=AppConfigResponse)
@@ -334,6 +392,8 @@ async def get_config(
         guest_queue_limit_per_hour=int(await _get_config_value(db, "guest_queue_limit_per_hour")),
         jukebox_name=await _get_config_value(db, "jukebox_name"),
         has_default_cover_art=has_default,
+        bumpers_enabled=(await _get_config_value(db, "bumpers_enabled")) == "true",
+        bumper_interval_songs=int(await _get_config_value(db, "bumper_interval_songs")),
     )
 
 
@@ -345,12 +405,17 @@ async def update_config(
 ):
     updates = body.model_dump(exclude_none=True)
     for key, value in updates.items():
+        if isinstance(value, bool):
+            value = "true" if value else "false"
         row = (await db.execute(select(AppConfig).where(AppConfig.key == key))).scalar_one_or_none()
         if row:
             row.value = str(value)
         else:
             db.add(AppConfig(key=key, value=str(value)))
     await db.commit()
+
+    if "bumpers_enabled" in updates or "bumper_interval_songs" in updates:
+        await queue_manager.rebalance_bumpers(session=db)
 
 
 _ALLOWED_COVER_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp"}

@@ -603,6 +603,7 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
                     if media_obj is None:
                         continue
                     _apply_metadata(media_obj, meta, overwrite=True)
+                    media_obj.is_bumper = media_obj.is_bumper or media_root.is_bumper_root
                     existing_file.last_scanned_at = datetime.now(timezone.utc)
                 else:
                     # Newly-discovered path: dedupe against an existing Media row
@@ -618,6 +619,7 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
 
                     if media_obj is not None:
                         _apply_metadata(media_obj, meta, overwrite=False)
+                        media_obj.is_bumper = media_obj.is_bumper or media_root.is_bumper_root
                     else:
                         media_obj = Media(
                             title=meta.title,
@@ -633,6 +635,7 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
                             genre_category=meta.genre_category,
                             year=meta.year,
                             last_scanned_at=datetime.now(timezone.utc),
+                            is_bumper=media_root.is_bumper_root,
                         )
                         session.add(media_obj)
                         await session.flush()  # get media_obj.id

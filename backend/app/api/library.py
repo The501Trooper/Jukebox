@@ -105,7 +105,9 @@ async def list_artists(
     db: AsyncSession = Depends(get_db),
 ):
     offset = (page - 1) * per_page
-    has_available = exists().where(Media.artist_id == Artist.id, Media.is_missing == False)  # noqa: E712
+    has_available = exists().where(
+        Media.artist_id == Artist.id, Media.is_missing == False, Media.is_bumper == False  # noqa: E712
+    )
     total = (await db.execute(select(func.count()).select_from(Artist).where(has_available))).scalar_one()
     items = (
         await db.execute(
@@ -124,7 +126,9 @@ async def list_artist_albums(artist_id: int, db: AsyncSession = Depends(get_db))
     artist = await db.get(Artist, artist_id)
     if artist is None:
         raise HTTPException(status_code=404, detail="Artist not found")
-    has_available = exists().where(Media.album_id == Album.id, Media.is_missing == False)  # noqa: E712
+    has_available = exists().where(
+        Media.album_id == Album.id, Media.is_missing == False, Media.is_bumper == False  # noqa: E712
+    )
     result = await db.execute(
         select(Album)
         .where(Album.artist_id == artist_id, has_available)
@@ -140,7 +144,7 @@ async def list_album_media(album_id: int, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Album not found")
     result = await db.execute(
         select(Media)
-        .where(Media.album_id == album_id, Media.is_missing == False)  # noqa: E712
+        .where(Media.album_id == album_id, Media.is_missing == False, Media.is_bumper == False)  # noqa: E712
         .order_by(Media.track_number, Media.title.collate("NOCASE"), Media.title)
     )
     return result.scalars().all()
@@ -154,7 +158,12 @@ async def list_artist_videos(artist_id: int, db: AsyncSession = Depends(get_db))
         raise HTTPException(status_code=404, detail="Artist not found")
     result = await db.execute(
         select(Media)
-        .where(Media.artist_id == artist_id, Media.type == MediaType.VIDEO, Media.is_missing == False)  # noqa: E712
+        .where(
+            Media.artist_id == artist_id,
+            Media.type == MediaType.VIDEO,
+            Media.is_missing == False,  # noqa: E712
+            Media.is_bumper == False,  # noqa: E712
+        )
         .order_by(Media.title.collate("NOCASE"), Media.title)
     )
     return result.scalars().all()
@@ -165,7 +174,12 @@ async def list_unattributed_videos(db: AsyncSession = Depends(get_db)):
     """VIDEO-type media with no artist (artist_id IS NULL)."""
     result = await db.execute(
         select(Media)
-        .where(Media.artist_id.is_(None), Media.type == MediaType.VIDEO, Media.is_missing == False)  # noqa: E712
+        .where(
+            Media.artist_id.is_(None),
+            Media.type == MediaType.VIDEO,
+            Media.is_missing == False,  # noqa: E712
+            Media.is_bumper == False,  # noqa: E712
+        )
         .order_by(Media.title.collate("NOCASE"), Media.title)
     )
     return result.scalars().all()
@@ -180,13 +194,15 @@ async def list_videos(
     offset = (page - 1) * per_page
     total = (
         await db.execute(
-            select(func.count()).select_from(Media).where(Media.type == MediaType.VIDEO, Media.is_missing == False)  # noqa: E712
+            select(func.count()).select_from(Media).where(
+                Media.type == MediaType.VIDEO, Media.is_missing == False, Media.is_bumper == False  # noqa: E712
+            )
         )
     ).scalar_one()
     items = (
         await db.execute(
             select(Media)
-            .where(Media.type == MediaType.VIDEO, Media.is_missing == False)  # noqa: E712
+            .where(Media.type == MediaType.VIDEO, Media.is_missing == False, Media.is_bumper == False)  # noqa: E712
             .order_by(Media.title.collate("NOCASE"), Media.title)
             .offset(offset)
             .limit(per_page)
@@ -278,7 +294,12 @@ async def search(
             unsorted_rows = (await db.execute(
                 select(Media, Artist)
                 .outerjoin(Artist, Media.artist_id == Artist.id)
-                .where(Media.id.in_(media_ids), Media.is_missing == False, *extra_filters)  # noqa: E712
+                .where(
+                    Media.id.in_(media_ids),
+                    Media.is_missing == False,  # noqa: E712
+                    Media.is_bumper == False,  # noqa: E712
+                    *extra_filters,
+                )
             )).all()
 
             # Preserve FTS rank order
@@ -289,7 +310,7 @@ async def search(
         rows = (await db.execute(
             select(Media, Artist)
             .outerjoin(Artist, Media.artist_id == Artist.id)
-            .where(Media.is_missing == False, *extra_filters)  # noqa: E712
+            .where(Media.is_missing == False, Media.is_bumper == False, *extra_filters)  # noqa: E712
             .order_by(Media.title.collate("NOCASE"), Media.title)
             .limit(200)
         )).all()
@@ -320,7 +341,7 @@ async def get_filters(db: AsyncSession = Depends(get_db)):
     for populating Library search filter dropdowns."""
     genre_rows = (await db.execute(
         select(Media.genre_category)
-        .where(Media.genre_category.is_not(None), Media.is_missing == False)  # noqa: E712
+        .where(Media.genre_category.is_not(None), Media.is_missing == False, Media.is_bumper == False)  # noqa: E712
         .distinct()
     )).scalars().all()
     present = set(genre_rows)
@@ -328,7 +349,7 @@ async def get_filters(db: AsyncSession = Depends(get_db)):
 
     year_rows = (await db.execute(
         select(Media.year)
-        .where(Media.year.is_not(None), Media.is_missing == False)  # noqa: E712
+        .where(Media.year.is_not(None), Media.is_missing == False, Media.is_bumper == False)  # noqa: E712
         .distinct()
     )).scalars().all()
     decades = sorted({(y // 10) * 10 for y in year_rows}, reverse=True)

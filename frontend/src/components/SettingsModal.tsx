@@ -9,12 +9,13 @@ import {
 } from '../api/auth'
 import {
   apiGetConfig, apiUpdateConfig,
-  apiListMediaRoots, apiAddMediaRoot, apiDeleteMediaRoot, apiTriggerScan, apiScanStatus,
+  apiListMediaRoots, apiAddMediaRoot, apiDeleteMediaRoot, apiUpdateMediaRoot, apiTriggerScan, apiScanStatus,
   apiEnrichStatus, apiMissingCount, apiPurgeMissing,
   apiEnrichMetadataStatus, apiTriggerUpdateMetadata,
   apiCreateBackup, apiListBackups, apiRestoreBackup, apiUploadBackup,
   apiUploadDefaultCover, apiDeleteDefaultCover,
   apiListProblemFiles, apiClearProblemFile,
+  apiBumpersStatus,
   type ScanStatus, type EnrichStatus, type EnrichMetadataStatus, type BackupEntry, type ProblemFile,
 } from '../api/admin'
 import DirectoryBrowserModal from './DirectoryBrowserModal'
@@ -480,6 +481,12 @@ function AppTab() {
   const [coverUploading, setCoverUploading] = useState(false)
   const [coverFeedback, setCoverFeedback] = useState('')
 
+  // Bumper settings
+  const [bumpersEnabled, setBumpersEnabled] = useState(false)
+  const [bumperInterval, setBumperInterval] = useState('5')
+  const [bumperEligible, setBumperEligible] = useState<number | null>(null)
+  const [bumperFeedback, setBumperFeedback] = useState('')
+
   useEffect(() => {
     apiGetConfig().then(cfg => {
       setLimit(cfg.guest_queue_limit_per_hour)
@@ -487,8 +494,36 @@ function AppTab() {
       setNameValue(cfg.jukebox_name)
       setNameDraft(cfg.jukebox_name)
       setHasDefaultCover(cfg.has_default_cover_art)
+      setBumpersEnabled(cfg.bumpers_enabled)
+      setBumperInterval(String(cfg.bumper_interval_songs))
     }).catch(() => {})
+    apiBumpersStatus().then(bs => setBumperEligible(bs.eligible_count)).catch(() => {})
   }, [])
+
+  async function handleToggleBumpersEnabled(next: boolean) {
+    setBumpersEnabled(next)
+    setBumperFeedback('')
+    try {
+      await apiUpdateConfig({ bumpers_enabled: next })
+    } catch {
+      setBumpersEnabled(!next) // revert optimistic update on failure
+      setBumperFeedback('Failed to save')
+      setTimeout(() => setBumperFeedback(''), 2000)
+    }
+  }
+
+  async function handleSaveBumperSettings() {
+    const interval = parseInt(bumperInterval, 10)
+    if (!Number.isFinite(interval) || interval < 1) return
+    setBumperFeedback('')
+    try {
+      await apiUpdateConfig({ bumpers_enabled: bumpersEnabled, bumper_interval_songs: interval })
+      setBumperFeedback('Saved')
+      setTimeout(() => setBumperFeedback(''), 2000)
+    } catch {
+      setBumperFeedback('Failed to save')
+    }
+  }
 
   async function handleUploadCover(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -686,6 +721,57 @@ function AppTab() {
           </div>
         </div>
       </div>
+      <div style={s.section}>
+        <div style={s.sectionLabel}>Bumpers</div>
+        <div style={s.row}>
+          <div>
+            <div style={s.fieldLabel}>Enable bumper videos</div>
+            <div style={s.fieldHint}>Play a short video between songs, MTV-style. Pick which library to draw from in the Library tab.</div>
+          </div>
+          <input
+            type="checkbox"
+            checked={bumpersEnabled}
+            onChange={e => handleToggleBumpersEnabled(e.target.checked)}
+          />
+        </div>
+        <div style={s.row}>
+          <div>
+            <div style={s.fieldLabel}>Songs between bumpers</div>
+            <div style={s.fieldHint}>How many songs play before each bumper</div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <input
+              style={{ ...s.input, width: 56, textAlign: 'center' }}
+              type="number"
+              min={1}
+              value={bumperInterval}
+              onChange={e => setBumperInterval(e.target.value)}
+            />
+            <button
+              style={{
+                ...s.smallBtn,
+                background: 'var(--text-primary)',
+                color: 'var(--bg-primary)',
+              }}
+              onClick={handleSaveBumperSettings}
+            >
+              Save
+            </button>
+            {bumperFeedback && (
+              <span style={{ fontSize: 11, color: bumperFeedback === 'Saved' ? 'var(--text-info)' : 'var(--text-danger)' }}>
+                {bumperFeedback}
+              </span>
+            )}
+          </div>
+        </div>
+        <div style={s.dimText}>
+          {bumperEligible === null
+            ? 'Checking eligible bumper videos…'
+            : bumperEligible === 0
+              ? 'No eligible bumper videos found — flag a library as the bumper library in the Library tab and scan it. Only videos longer than 10s are used.'
+              : `${bumperEligible} eligible bumper video${bumperEligible === 1 ? '' : 's'} found (longer than 10s).`}
+        </div>
+      </div>
       <BackupsSection />
     </>
   )
@@ -706,7 +792,7 @@ function formatRelativeTime(iso: string | null): string {
   return `${Math.floor(hrs / 24)}d ago`
 }
 
-type RootRow = ScanStatus & { enabled: boolean }
+type RootRow = ScanStatus & { enabled: boolean; is_bumper_root: boolean }
 
 function LibraryTab() {
   const [rows, setRows] = useState<RootRow[]>([])
@@ -721,6 +807,7 @@ function LibraryTab() {
   const [missingCount, setMissingCount] = useState(0)
   const [purging, setPurging] = useState(false)
   const [purgeConfirm, setPurgeConfirm] = useState(false)
+  const [bumperUpdating, setBumperUpdating] = useState<number | null>(null)
 
   // Add-root form
   const [newPath, setNewPath] = useState('')
@@ -744,6 +831,7 @@ function LibraryTab() {
         path: r.path,
         label: r.label,
         enabled: r.enabled,
+        is_bumper_root: r.is_bumper_root,
         last_scanned_at: statusMap[r.id]?.last_scanned_at ?? null,
         audio_count: statusMap[r.id]?.audio_count ?? 0,
         video_count: statusMap[r.id]?.video_count ?? 0,
@@ -826,6 +914,23 @@ function LibraryTab() {
     }
   }
 
+  async function handleToggleBumperRoot(rootId: number, next: boolean) {
+    setBumperUpdating(rootId)
+    // Only one root can be flagged at a time — optimistically clear the flag
+    // on every other row when setting one to true.
+    setRows(r => r.map(x => ({
+      ...x,
+      is_bumper_root: x.root_id === rootId ? next : (next ? false : x.is_bumper_root),
+    })))
+    try {
+      await apiUpdateMediaRoot(rootId, { is_bumper_root: next })
+    } catch {
+      await load()
+    } finally {
+      setBumperUpdating(null)
+    }
+  }
+
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault()
     if (!newPath.trim()) return
@@ -893,6 +998,18 @@ function LibraryTab() {
                   {row.audio_count} audio · {row.video_count} video · scanned {formatRelativeTime(row.last_scanned_at)}
                 </div>
               </div>
+              <label
+                style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--text-tertiary)', cursor: 'pointer' }}
+                title="Use this library as the source of bumper videos"
+              >
+                <input
+                  type="checkbox"
+                  checked={row.is_bumper_root}
+                  disabled={bumperUpdating === row.root_id}
+                  onChange={e => handleToggleBumperRoot(row.root_id, e.target.checked)}
+                />
+                Bumper library
+              </label>
               <button
                 style={{ ...s.smallBtn, ...(scanning[row.root_id] ? { opacity: 0.6 } : {}) }}
                 onClick={() => handleScan(row.root_id)}

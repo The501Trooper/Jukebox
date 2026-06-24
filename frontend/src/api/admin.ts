@@ -2,6 +2,8 @@ export interface AppConfig {
   guest_queue_limit_per_hour: number
   jukebox_name: string
   has_default_cover_art: boolean
+  bumpers_enabled: boolean
+  bumper_interval_songs: number
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
@@ -45,6 +47,7 @@ export interface MediaRoot {
   label: string
   enabled: boolean
   last_scanned_at: string | null
+  is_bumper_root: boolean
 }
 
 export interface ScanStatus {
@@ -68,6 +71,15 @@ export const apiAddMediaRoot = (path: string, label: string, enabled = true) =>
 
 export const apiDeleteMediaRoot = (id: number) =>
   request<void>(`/api/admin/media-roots/${id}`, { method: 'DELETE' })
+
+export const apiUpdateMediaRoot = (id: number, updates: { is_bumper_root?: boolean }) =>
+  request<MediaRoot>(`/api/admin/media-roots/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(updates),
+  })
+
+export const apiBumpersStatus = () =>
+  request<{ eligible_count: number }>('/api/admin/bumpers/status')
 
 export interface BrowseEntry {
   name: string
