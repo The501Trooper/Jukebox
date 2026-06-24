@@ -144,11 +144,12 @@ class EnqueueSmartPlaylistRequest(BaseModel):
 
 
 def _media_type_filter(media_type: str) -> list:
+    filters = [Media.is_bumper == False]  # noqa: E712
     if media_type == "audio":
-        return [Media.type == MediaType.AUDIO]
-    if media_type == "video":
-        return [Media.type == MediaType.VIDEO]
-    return []
+        filters.append(Media.type == MediaType.AUDIO)
+    elif media_type == "video":
+        filters.append(Media.type == MediaType.VIDEO)
+    return filters
 
 
 async def _query_top_songs(db: AsyncSession, count: int, media_type: str = "all") -> list[tuple]:
@@ -275,5 +276,6 @@ async def enqueue_smart_playlist(
     for media_id in media_ids:
         await queue_manager.enqueue(media_id, user_id=current_user.id, source="smart_playlist")
 
+    await queue_manager.rebalance_bumpers(session=db)
     await ws_manager.broadcast({"event": "queue_updated"})
     return {"enqueued": len(media_ids)}

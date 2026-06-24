@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_optional_user, require_role
@@ -72,7 +72,14 @@ async def get_queue(db: AsyncSession = Depends(get_db)):
         .join(Media, QueueItem.media_id == Media.id)
         .outerjoin(Artist, Media.artist_id == Artist.id)
         .outerjoin(User, QueueItem.enqueued_by_user_id == User.id)
-        .where(QueueItem.status.in_([QueueStatus.PENDING, QueueStatus.PLAYING]))
+        .where(
+            QueueItem.status.in_([QueueStatus.PENDING, QueueStatus.PLAYING]),
+            # Bumpers are hidden from the visible queue. enqueue_source is
+            # nullable for normal items, so a bare `!= "bumper"` would
+            # incorrectly drop every NULL-source row (SQL NULL != 'x' is
+            # NULL, which is falsy) — must explicitly allow NULL through.
+            or_(QueueItem.enqueue_source.is_(None), QueueItem.enqueue_source != queue_manager.BUMPER_SOURCE),
+        )
         .order_by(QueueItem.sort_order)
     )).all()
 
@@ -105,9 +112,11 @@ async def add_to_queue(
     if current_user is None:
         await check_guest_queue_limit(request, db)
 
-    if await db.get(Media, body.media_id) is None:
+    media = await db.get(Media, body.media_id)
+    if media is None or media.is_bumper:
         raise HTTPException(status_code=404, detail="Media not found")
     item = await queue_manager.enqueue(body.media_id, user_id=current_user.id if current_user else None, session=db)
+    await queue_manager.rebalance_bumpers(session=db)
     await ws_manager.broadcast({"event": "queue_updated"})
     return item
 
@@ -122,9 +131,12 @@ async def reorder_item(
     item = await db.get(QueueItem, item_id)
     if item is None:
         raise HTTPException(status_code=404, detail="Queue item not found")
+    if item.enqueue_source == queue_manager.BUMPER_SOURCE:
+        raise HTTPException(status_code=403, detail="Cannot modify a bumper queue item")
     item = await queue_manager.reorder(db, item_id, body.sort_order)
     await db.commit()
     await db.refresh(item)
+    await queue_manager.rebalance_bumpers(session=db)
     await ws_manager.broadcast({"event": "queue_updated"})
     return item
 
@@ -138,8 +150,11 @@ async def remove_item(
     item = await db.get(QueueItem, item_id)
     if item is None:
         raise HTTPException(status_code=404, detail="Queue item not found")
+    if item.enqueue_source == queue_manager.BUMPER_SOURCE:
+        raise HTTPException(status_code=403, detail="Cannot modify a bumper queue item")
     await db.delete(item)
     await db.commit()
+    await queue_manager.rebalance_bumpers(session=db)
     await ws_manager.broadcast({"event": "queue_updated"})
 
 
@@ -155,4 +170,5 @@ async def clear_queue(
     for item in result.scalars().all():
         await db.delete(item)
     await db.commit()
+    await queue_manager.rebalance_bumpers(session=db)
     await ws_manager.broadcast({"event": "queue_updated"})

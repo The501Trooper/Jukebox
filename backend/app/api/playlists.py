@@ -198,7 +198,7 @@ async def add_playlist_item(
 ):
     playlist = await _get_playlist_or_404(db, playlist_id)
     media = await db.get(Media, body.media_id)
-    if media is None:
+    if media is None or media.is_bumper:
         raise HTTPException(404, "Media not found")
 
     existing = (await db.execute(
@@ -311,5 +311,6 @@ async def enqueue_playlist(
     for media_id in media_ids:
         await queue_manager.enqueue(media_id, user_id=current_user.id, source="playlist")
 
+    await queue_manager.rebalance_bumpers(session=db)
     await ws_manager.broadcast({"event": "queue_updated"})
     return {"enqueued": len(media_ids)}
