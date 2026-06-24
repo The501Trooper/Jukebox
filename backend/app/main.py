@@ -15,6 +15,7 @@ from app.api.history import router as history_router
 from app.api.issues import router as issues_router
 from app.api.library import router as library_router
 from app.api.playback import router as playback_router
+from app.api.playlists import router as playlists_router
 from app.api.queue import router as queue_router
 from app.auth.core import get_or_create_secret_key, hash_pin
 from app.db.models import Album, Artist, Media, MediaRoot, PlayHistory, QueueItem, QueueStatus, User, UserRole
@@ -302,6 +303,7 @@ app.include_router(playback_router)
 app.include_router(admin_router)
 app.include_router(library_router)
 app.include_router(queue_router)
+app.include_router(playlists_router)
 
 
 @app.get("/api/health")

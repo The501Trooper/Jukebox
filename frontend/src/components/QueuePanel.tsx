@@ -15,9 +15,10 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { IconGripVertical, IconTrash, IconX, IconSparkles, IconAlertTriangle } from '@tabler/icons-react'
+import { IconGripVertical, IconTrash, IconX, IconPlaylist, IconAlertTriangle } from '@tabler/icons-react'
 import { useQueueStore } from '../store/queueStore'
 import { useUiStore } from '../store/uiStore'
+import { useAuthStore } from '../store/authStore'
 import { removeQueueItem, clearQueue, reorderQueueItem } from '../api/client'
 import type { QueueItem } from '../api/types'
 import CoverArt from './CoverArt'
@@ -117,7 +118,9 @@ function SortableItem({ item, isSelected, onSelect }: { item: QueueItem; isSelec
 
 export default function QueuePanel() {
   const { items, refetch } = useQueueStore()
-  const { setSmartPlaylistOpen } = useUiStore()
+  const { setPlaylistsOpen } = useUiStore()
+  const user = useAuthStore((s) => s.user)
+  const canUsePlaylists = user?.role === 'admin' || user?.role === 'advanced'
   const [confirmClear, setConfirmClear] = useState(false)
   const [selectedId, setSelectedId] = useState<number | null>(null)
 
@@ -162,14 +165,16 @@ export default function QueuePanel() {
       <div style={styles.header}>
         <span>UP NEXT · {activeItems.length}</span>
         <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-          <button
-            style={styles.clearBtn}
-            aria-label="Smart playlists"
-            title="Smart playlists"
-            onClick={() => setSmartPlaylistOpen(true)}
-          >
-            <IconSparkles size={14} aria-hidden="true" />
-          </button>
+          {canUsePlaylists && (
+            <button
+              style={styles.clearBtn}
+              aria-label="Playlists"
+              title="Playlists"
+              onClick={() => setPlaylistsOpen(true)}
+            >
+              <IconPlaylist size={14} aria-hidden="true" />
+            </button>
+          )}
           {activeItems.length > 0 && (
             <button
               style={styles.clearBtn}

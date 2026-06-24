@@ -427,7 +427,7 @@ List available smart playlists (`top_songs`, `rare_gems`, `unplayed`). No auth r
 ---
 
 ### GET /api/smart-playlists/{playlist_id}/preview _(implemented)_
-Preview the tracks a smart playlist would enqueue. Requires Basic role or higher.
+Preview the tracks a smart playlist would enqueue. Requires Advanced role or higher.
 
 **Query params**
 - `count` — one of `5, 10, 15, 25, 50` (default `10`)
@@ -436,7 +436,7 @@ Preview the tracks a smart playlist would enqueue. Requires Basic role or higher
 ---
 
 ### POST /api/smart-playlists/{playlist_id}/enqueue _(implemented)_
-Enqueue the smart playlist's tracks. Requires Basic role or higher.
+Enqueue the smart playlist's tracks. Requires Advanced role or higher.
 
 **Query params**
 - `type` — `audio`, `video`, or `all` (default `all`) — restricts results to `Media.type`
@@ -449,6 +449,57 @@ Enqueue the smart playlist's tracks. Requires Basic role or higher.
 **Response**
 ```json
 { "enqueued": 10 }
+```
+
+---
+
+## Playlists (traditional)
+
+Hand-curated, named playlists. Creating/editing/deleting requires the **Admin** role. Listing, previewing, and enqueuing require **Advanced** role or higher (this also covers the built-in Kiosk account, which is bootstrapped with the Advanced role).
+
+### GET /api/playlists _(implemented)_
+List playlists with `{id, name, track_count, updated_at}`, ordered by most recently updated.
+
+### POST /api/playlists _(implemented)_
+Create a playlist. **Body:** `{ "name": "Road Trip Mix" }`. **Response:** `{ "id": 1 }`.
+
+### GET /api/playlists/{playlist_id} _(implemented)_
+Full detail including ordered items: `{id, name, items: [{item_id, media_id, title, artist_name, cover_url, duration_seconds, type, sort_order}]}`.
+
+### PATCH /api/playlists/{playlist_id} _(implemented)_
+Rename a playlist. **Body:** `{ "name": "New Name" }`.
+
+### DELETE /api/playlists/{playlist_id} _(implemented)_
+Delete a playlist and all its items (cascade).
+
+### POST /api/playlists/{playlist_id}/items _(implemented)_
+Append a track. **Body:** `{ "media_id": 42 }`. Returns `409` if the track is already in the playlist, `404` if the media doesn't exist.
+
+### PATCH /api/playlists/{playlist_id}/items/{item_id} _(implemented)_
+Reposition an item. **Body:** `{ "sort_order": 1.5 }` — same float-midpoint reorder pattern as the queue.
+
+### DELETE /api/playlists/{playlist_id}/items/{item_id} _(implemented)_
+Remove an item from the playlist.
+
+### GET /api/playlists/{playlist_id}/preview _(implemented)_
+Preview the tracks a playlist would enqueue, in playlist order (or shuffled).
+
+**Query params**
+- `count` — one of `5, 10, 15, 25, 50`, or omitted for all tracks
+- `shuffle` — `true`/`false` (default `false`)
+
+### POST /api/playlists/{playlist_id}/enqueue _(implemented)_
+Enqueue the playlist's tracks (source tagged `"playlist"` in the queue's `enqueue_source`).
+
+**Body**
+```json
+{ "count": null, "shuffle": false }
+```
+`count: null` (or omitted) enqueues all tracks.
+
+**Response**
+```json
+{ "enqueued": 2 }
 ```
 
 ---

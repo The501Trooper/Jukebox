@@ -33,7 +33,7 @@ interface UiState {
   settingsTab: 'appearance' | 'users' | 'app' | 'library' | 'issues'
   profileOpen: boolean
   loginOpen: boolean
-  smartPlaylistOpen: boolean
+  playlistsOpen: boolean
   downloadVideoOpen: boolean
   ytdlpResult: { status: 'success' | 'error'; message?: string; title?: string; artist?: string } | null
   toast: { id: number; message: string; type: 'success' | 'error' } | null
@@ -48,7 +48,7 @@ interface UiState {
   setSettingsTab: (tab: 'appearance' | 'users' | 'app' | 'library' | 'issues') => void
   setProfileOpen: (open: boolean) => void
   setLoginOpen: (open: boolean) => void
-  setSmartPlaylistOpen: (open: boolean) => void
+  setPlaylistsOpen: (open: boolean) => void
   setDownloadVideoOpen: (open: boolean) => void
   setYtdlpResult: (result: { status: 'success' | 'error'; message?: string; title?: string; artist?: string } | null) => void
   showToast: (message: string, type?: 'success' | 'error') => void
@@ -68,7 +68,7 @@ export const useUiStore = create<UiState>((set) => ({
   settingsTab: 'appearance',
   profileOpen: false,
   loginOpen: false,
-  smartPlaylistOpen: false,
+  playlistsOpen: false,
   downloadVideoOpen: false,
   ytdlpResult: null,
   toast: null,
@@ -86,7 +86,7 @@ export const useUiStore = create<UiState>((set) => ({
   setSettingsTab: (settingsTab) => set({ settingsTab }),
   setProfileOpen: (profileOpen) => set({ profileOpen }),
   setLoginOpen: (loginOpen) => set({ loginOpen }),
-  setSmartPlaylistOpen: (smartPlaylistOpen) => set({ smartPlaylistOpen }),
+  setPlaylistsOpen: (playlistsOpen) => set({ playlistsOpen }),
   setDownloadVideoOpen: (downloadVideoOpen) => set({ downloadVideoOpen }),
   setYtdlpResult: (ytdlpResult) => set({ ytdlpResult }),
   showToast: (message, type = 'success') => set({ toast: { id: ++toastIdCounter, message, type } }),

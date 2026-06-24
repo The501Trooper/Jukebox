@@ -28,6 +28,11 @@ export interface LibraryTreeHandle {
   focusSearch(): void
 }
 
+export interface LibraryTreeProps {
+  /** When provided, overrides the default "add to queue" behavior on track click/add-button. */
+  onAddTrack?: (media: Media | SearchMedia) => void
+}
+
 function fmtDur(s: number | null) {
   if (!s) return ''
   const m = Math.floor(s / 60)
@@ -143,7 +148,8 @@ function SearchResults({ results, onEnqueue, sortDir }: { results: SearchResult;
 // Main component
 // ---------------------------------------------------------------------------
 
-const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, ref) {
+const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function LibraryTree(props, ref) {
+  const { onAddTrack } = props
   const {
     artists, albumsByArtist, mediaByAlbum, videosByArtist,
     expanded, loadArtists, loadAlbums, loadMedia,
@@ -242,6 +248,10 @@ const LibraryTree = forwardRef<LibraryTreeHandle>(function LibraryTree(_props, r
   }
 
   async function handleTrackClick(media: Media | SearchMedia) {
+    if (onAddTrack) {
+      onAddTrack(media)
+      return
+    }
     try {
       await enqueue(media.id)
       showToast(`Added "${media.title}" to queue`, 'success')
