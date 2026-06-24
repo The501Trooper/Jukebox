@@ -9,10 +9,11 @@ import type { LibraryTreeHandle } from './components/LibraryTree'
 import QueuePanel from './components/QueuePanel'
 import NowPlayingBar from './components/NowPlayingBar'
 import PlayerView from './components/PlayerView'
+import PlaylistBuilderView from './components/PlaylistBuilderView'
 import SettingsModal from './components/SettingsModal'
 import ProfileModal from './components/ProfileModal'
 import LoginModal from './components/LoginModal'
-import SmartPlaylistModal from './components/SmartPlaylistModal'
+import PlaylistsModal from './components/PlaylistsModal'
 import DownloadVideoModal from './components/DownloadVideoModal'
 import Toast from './components/Toast'
 import { useUiStore } from './store/uiStore'
@@ -25,7 +26,7 @@ import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { usePathname } from './router'
 
 export default function App() {
-  const { activeTab, wsConnected, theme, uiScale, settingsOpen, profileOpen, loginOpen, smartPlaylistOpen, downloadVideoOpen, loadUiScale } = useUiStore()
+  const { activeTab, wsConnected, theme, uiScale, settingsOpen, profileOpen, loginOpen, playlistsOpen, downloadVideoOpen, loadUiScale } = useUiStore()
   const { checkAuth, user } = useAuthStore()
   const { jukeboxName, setJukeboxName } = useConfigStore()
 
@@ -65,6 +66,7 @@ export default function App() {
 
   const pathname = usePathname()
   const isPlayerPage = pathname === '/player'
+  const isPlaylistsPage = pathname === '/playlists'
   const showVideoFull = isPlayerPage && displayedTrack?.type === 'video'
 
   useEffect(() => {
@@ -91,7 +93,7 @@ export default function App() {
       {settingsOpen && <SettingsModal />}
       {profileOpen && <ProfileModal />}
       {loginOpen && <LoginModal />}
-      {smartPlaylistOpen && <SmartPlaylistModal />}
+      {playlistsOpen && <PlaylistsModal />}
       {downloadVideoOpen && <DownloadVideoModal />}
       <Toast />
     </>
@@ -103,6 +105,21 @@ export default function App() {
         {streamPlayer}
         <PlayerView />
         {modals}
+      </>
+    )
+  }
+
+  if (isPlaylistsPage) {
+    const idParam = new URLSearchParams(window.location.search).get('id')
+    const playlistId = idParam ? Number(idParam) : null
+    return (
+      <>
+        {streamPlayer}
+        <PlaylistBuilderView playlistId={playlistId} />
+        {settingsOpen && <SettingsModal />}
+        {profileOpen && <ProfileModal />}
+        {loginOpen && <LoginModal />}
+        <Toast />
       </>
     )
   }

@@ -84,27 +84,33 @@ async def test_preview_requires_auth(client):
 
 
 @pytest.mark.asyncio
-async def test_preview_unknown_playlist(basic_client):
-    r = await basic_client.get("/api/smart-playlists/nonexistent/preview", params={"count": 10})
+async def test_preview_requires_advanced_role(basic_client):
+    r = await basic_client.get("/api/smart-playlists/top_songs/preview", params={"count": 10})
+    assert r.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_preview_unknown_playlist(advanced_client):
+    r = await advanced_client.get("/api/smart-playlists/nonexistent/preview", params={"count": 10})
     assert r.status_code == 404
 
 
 @pytest.mark.asyncio
-async def test_preview_invalid_count(basic_client):
-    r = await basic_client.get("/api/smart-playlists/top_songs/preview", params={"count": 7})
+async def test_preview_invalid_count(advanced_client):
+    r = await advanced_client.get("/api/smart-playlists/top_songs/preview", params={"count": 7})
     assert r.status_code == 422
 
 
 @pytest.mark.asyncio
-async def test_preview_top_songs(basic_client, db_session):
+async def test_preview_top_songs(advanced_client, db_session):
     data = await seed_library(db_session)
     track1, track2 = data["audio"][0], data["audio"][1]
 
-    await _add_play(db_session, track1.id, basic_client.user_id)
-    await _add_play(db_session, track1.id, basic_client.user_id)
-    await _add_play(db_session, track2.id, basic_client.user_id)
+    await _add_play(db_session, track1.id, advanced_client.user_id)
+    await _add_play(db_session, track1.id, advanced_client.user_id)
+    await _add_play(db_session, track2.id, advanced_client.user_id)
 
-    r = await basic_client.get("/api/smart-playlists/top_songs/preview", params={"count": 10})
+    r = await advanced_client.get("/api/smart-playlists/top_songs/preview", params={"count": 10})
     assert r.status_code == 200
     entries = r.json()
     assert entries[0]["media_id"] == track1.id
@@ -112,16 +118,16 @@ async def test_preview_top_songs(basic_client, db_session):
 
 
 @pytest.mark.asyncio
-async def test_preview_rare_gems(basic_client, db_session):
+async def test_preview_rare_gems(advanced_client, db_session):
     data = await seed_library(db_session)
     track1, track2 = data["audio"][0], data["audio"][1]
 
     old = datetime.now(timezone.utc) - timedelta(days=40)
     recent = datetime.now(timezone.utc) - timedelta(days=1)
-    await _add_play(db_session, track1.id, basic_client.user_id, played_at=old)
-    await _add_play(db_session, track2.id, basic_client.user_id, played_at=recent)
+    await _add_play(db_session, track1.id, advanced_client.user_id, played_at=old)
+    await _add_play(db_session, track2.id, advanced_client.user_id, played_at=recent)
 
-    r = await basic_client.get("/api/smart-playlists/rare_gems/preview", params={"count": 10})
+    r = await advanced_client.get("/api/smart-playlists/rare_gems/preview", params={"count": 10})
     assert r.status_code == 200
     ids = [entry["media_id"] for entry in r.json()]
     assert track1.id in ids
@@ -129,13 +135,13 @@ async def test_preview_rare_gems(basic_client, db_session):
 
 
 @pytest.mark.asyncio
-async def test_preview_unplayed(basic_client, db_session):
+async def test_preview_unplayed(advanced_client, db_session):
     data = await seed_library(db_session)
     track1, track2 = data["audio"][0], data["audio"][1]
 
-    await _add_play(db_session, track1.id, basic_client.user_id)
+    await _add_play(db_session, track1.id, advanced_client.user_id)
 
-    r = await basic_client.get("/api/smart-playlists/unplayed/preview", params={"count": 50})
+    r = await advanced_client.get("/api/smart-playlists/unplayed/preview", params={"count": 50})
     assert r.status_code == 200
     ids = [entry["media_id"] for entry in r.json()]
     assert track1.id not in ids
@@ -143,12 +149,12 @@ async def test_preview_unplayed(basic_client, db_session):
 
 
 @pytest.mark.asyncio
-async def test_preview_type_filter(basic_client, db_session):
+async def test_preview_type_filter(advanced_client, db_session):
     data = await seed_library(db_session)
     video = data["video"][0]
-    await _add_play(db_session, video.id, basic_client.user_id)
+    await _add_play(db_session, video.id, advanced_client.user_id)
 
-    r = await basic_client.get("/api/smart-playlists/top_songs/preview", params={"count": 10, "type": "audio"})
+    r = await advanced_client.get("/api/smart-playlists/top_songs/preview", params={"count": 10, "type": "audio"})
     assert r.status_code == 200
     ids = [entry["media_id"] for entry in r.json()]
     assert video.id not in ids
@@ -159,29 +165,29 @@ async def test_preview_type_filter(basic_client, db_session):
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
-async def test_enqueue_smart_playlist_unknown_playlist(basic_client):
-    r = await basic_client.post("/api/smart-playlists/nonexistent/enqueue", json={"count": 10})
+async def test_enqueue_smart_playlist_unknown_playlist(advanced_client):
+    r = await advanced_client.post("/api/smart-playlists/nonexistent/enqueue", json={"count": 10})
     assert r.status_code == 404
 
 
 @pytest.mark.asyncio
-async def test_enqueue_smart_playlist_invalid_count(basic_client):
-    r = await basic_client.post("/api/smart-playlists/top_songs/enqueue", json={"count": 7})
+async def test_enqueue_smart_playlist_invalid_count(advanced_client):
+    r = await advanced_client.post("/api/smart-playlists/top_songs/enqueue", json={"count": 7})
     assert r.status_code == 422
 
 
 @pytest.mark.asyncio
-async def test_enqueue_smart_playlist_success(basic_client, db_session):
+async def test_enqueue_smart_playlist_success(advanced_client, db_session):
     data = await seed_library(db_session)
     track1, track2 = data["audio"][0], data["audio"][1]
-    await _add_play(db_session, track1.id, basic_client.user_id)
-    await _add_play(db_session, track2.id, basic_client.user_id)
+    await _add_play(db_session, track1.id, advanced_client.user_id)
+    await _add_play(db_session, track2.id, advanced_client.user_id)
 
     # queue_manager.enqueue opens its own AsyncSessionLocal (bound to the real
     # configured DB, not the in-memory test DB), so we patch it to avoid
     # writing to a stray jukebox.db file and to assert on call contract.
     with patch("app.api.history.queue_manager.enqueue", new_callable=AsyncMock) as mock_enqueue:
-        r = await basic_client.post("/api/smart-playlists/top_songs/enqueue", json={"count": 10})
+        r = await advanced_client.post("/api/smart-playlists/top_songs/enqueue", json={"count": 10})
 
     assert r.status_code == 200
     body = r.json()
@@ -189,7 +195,7 @@ async def test_enqueue_smart_playlist_success(basic_client, db_session):
     assert mock_enqueue.call_count == 2
     for call in mock_enqueue.call_args_list:
         assert call.kwargs["source"] == "smart_playlist"
-        assert call.kwargs["user_id"] == basic_client.user_id
+        assert call.kwargs["user_id"] == advanced_client.user_id
 
 
 @pytest.mark.asyncio

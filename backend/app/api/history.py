@@ -243,7 +243,7 @@ async def preview_smart_playlist(
     count: int = Query(10),
     type: str = Query("all", pattern="^(audio|video|all)$"),
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_role("basic")),
+    _: User = Depends(require_role("advanced")),
 ):
     if playlist_id not in SMART_PLAYLISTS:
         raise HTTPException(404, "Smart playlist not found")
@@ -259,7 +259,7 @@ async def enqueue_smart_playlist(
     body: EnqueueSmartPlaylistRequest,
     type: str = Query("all", pattern="^(audio|video|all)$"),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_role("basic")),
+    current_user: User = Depends(require_role("advanced")),
 ):
     if playlist_id not in SMART_PLAYLISTS:
         raise HTTPException(404, "Smart playlist not found")
