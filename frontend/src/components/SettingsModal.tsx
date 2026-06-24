@@ -993,7 +993,8 @@ function LibraryTab() {
           {rows.map(row => (
             <div key={row.root_id} style={s.rootRow}>
               <div style={s.rootInfo}>
-                <div style={s.rootPath}>{row.path}</div>
+                <div style={s.rootLabel}>{row.label}</div>
+                <div style={s.rootSubPath}>{row.path}</div>
                 <div style={s.rootMeta}>
                   {row.audio_count} audio · {row.video_count} video · scanned {formatRelativeTime(row.last_scanned_at)}
                 </div>
@@ -1516,6 +1517,22 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 12,
     fontFamily: 'monospace',
     color: 'var(--text-primary)',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
+  rootLabel: {
+    fontSize: 13,
+    fontWeight: 600,
+    color: 'var(--text-primary)',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
+  rootSubPath: {
+    fontSize: 11,
+    fontFamily: 'monospace',
+    color: 'var(--text-tertiary)',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
