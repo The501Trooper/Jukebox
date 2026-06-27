@@ -45,8 +45,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libnss-mdns \
     dbus \
     supervisor \
-    nodejs \
+    curl \
+    unzip \
+    ca-certificates \
     && rm -rf /var/lib/apt/lists/*
+
+# yt-dlp's YouTube extractor needs a JS runtime to deobfuscate player
+# signatures — without one, downloads fail with "Requested format is not
+# available". yt-dlp only auto-enables Deno (Node needs v23.5+, newer than
+# any Debian/apt or node:slim image provides). Install Deno as a single
+# static binary rather than pulling in a JS toolchain.
+RUN curl -fsSL https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip -o /tmp/deno.zip \
+    && unzip -q /tmp/deno.zip -d /usr/local/bin \
+    && chmod +x /usr/local/bin/deno \
+    && rm /tmp/deno.zip
 
 # Python virtual environment (avoids Debian PEP 668 "externally managed" block)
 RUN python3 -m venv /opt/venv

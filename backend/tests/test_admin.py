@@ -337,7 +337,7 @@ async def test_ytdlp_validation(advanced_client):
 async def test_ytdlp_success(advanced_client):
     with patch("app.api.admin.ytdlp_service.run_download", new=Mock()) as mock_run:
         r = await advanced_client.post("/api/admin/ytdlp", json={
-            "url": "https://youtube.com/watch?v=abc", "artist": "Artist", "title": "Title",
+            "url": "https://youtube.com/watch?v=dQw4w9WgXcQ", "artist": "Artist", "title": "Title",
         })
     assert r.status_code == 202
     mock_run.assert_called_once()

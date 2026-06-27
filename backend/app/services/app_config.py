@@ -15,6 +15,8 @@ _CONFIG_DEFAULTS = {
     "default_cover_art": "",
     "bumpers_enabled": "false",
     "bumper_interval_songs": "5",
+    "ytdlp_preferred_format": "mkv",
+    "ytdlp_path_template": "{artist}/{artist} - {title}",
 }
 
 _CONFIG_KEYS = set(_CONFIG_DEFAULTS.keys())

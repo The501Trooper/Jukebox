@@ -21,7 +21,7 @@ import {
 import DirectoryBrowserModal from './DirectoryBrowserModal'
 
 type Theme = 'light' | 'dark' | 'auto'
-type Tab = 'appearance' | 'users' | 'app' | 'library' | 'issues'
+type Tab = 'appearance' | 'users' | 'app' | 'library' | 'issues' | 'downloader'
 
 const THEME_OPTIONS: { value: Theme; label: string }[] = [
   { value: 'auto', label: 'Auto' },
@@ -1192,6 +1192,112 @@ function IssuesTab() {
 }
 
 // ---------------------------------------------------------------------------
+// Downloader tab
+// ---------------------------------------------------------------------------
+
+function DownloaderTab() {
+  const [format, setFormat] = useState('mkv')
+  const [formatFeedback, setFormatFeedback] = useState('')
+
+  const [templateValue, setTemplateValue] = useState<string | null>(null)
+  const [templateDraft, setTemplateDraft] = useState('')
+  const [templateFeedback, setTemplateFeedback] = useState('')
+
+  useEffect(() => {
+    apiGetConfig().then(cfg => {
+      setFormat(cfg.ytdlp_preferred_format)
+      setTemplateValue(cfg.ytdlp_path_template)
+      setTemplateDraft(cfg.ytdlp_path_template)
+    }).catch(() => {})
+  }, [])
+
+  async function handleFormatChange(e: React.ChangeEvent<HTMLSelectElement>) {
+    const val = e.target.value
+    setFormat(val)
+    setFormatFeedback('')
+    try {
+      await apiUpdateConfig({ ytdlp_preferred_format: val })
+      setFormatFeedback('Saved')
+      setTimeout(() => setFormatFeedback(''), 2000)
+    } catch {
+      setFormatFeedback('Failed to save')
+    }
+  }
+
+  async function saveTemplate() {
+    const trimmed = templateDraft.trim()
+    setTemplateFeedback('')
+    try {
+      await apiUpdateConfig({ ytdlp_path_template: trimmed })
+      setTemplateValue(trimmed)
+      setTemplateDraft(trimmed)
+      setTemplateFeedback('Saved')
+    } catch (err: unknown) {
+      setTemplateFeedback(err instanceof Error ? err.message : 'Invalid template')
+      setTemplateDraft(templateValue ?? trimmed)
+    }
+    setTimeout(() => setTemplateFeedback(''), 2500)
+  }
+
+  return (
+    <>
+      <div style={s.section}>
+        <div style={s.sectionLabel}>YouTube Downloader</div>
+        <div style={s.row}>
+          <div>
+            <div style={s.fieldLabel}>Preferred Download Format</div>
+            <div style={s.fieldHint}>Container yt-dlp targets for downloads. Falls back to MKV if the streams can't be muxed into it.</div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <select
+              style={s.select}
+              value={format}
+              onChange={handleFormatChange}
+              disabled={templateValue === null}
+            >
+              <option value="mkv">MKV (default — most compatible)</option>
+              <option value="mp4">MP4</option>
+              <option value="webm">WebM</option>
+              <option value="mov">MOV</option>
+            </select>
+            {formatFeedback && (
+              <span style={{ fontSize: 11, color: formatFeedback === 'Saved' ? 'var(--text-info)' : 'var(--text-danger)' }}>
+                {formatFeedback}
+              </span>
+            )}
+          </div>
+        </div>
+        <div style={s.row}>
+          <div>
+            <div style={s.fieldLabel}>Download Path Template</div>
+            <div style={s.fieldHint}>
+              Relative path within the download folder. Variables: <code>{'{artist}'}</code>, <code>{'{title}'}</code>.
+              Default: <code>{'{artist}/{artist} - {title}'}</code>
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <input
+              style={{ ...s.input, width: 200 }}
+              type="text"
+              value={templateDraft}
+              onChange={e => setTemplateDraft(e.target.value)}
+              onBlur={saveTemplate}
+              disabled={templateValue === null}
+              placeholder="{artist}/{artist} - {title}"
+            />
+            {templateFeedback && (
+              <span style={{ fontSize: 11, color: templateFeedback === 'Saved' ? 'var(--text-info)' : 'var(--text-danger)' }}>
+                {templateFeedback}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    </>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Main modal
 // ---------------------------------------------------------------------------
 export default function SettingsModal() {
@@ -1205,6 +1311,7 @@ export default function SettingsModal() {
       { id: 'users' as Tab, label: 'Users' },
       { id: 'app' as Tab, label: 'App' },
       { id: 'library' as Tab, label: 'Library' },
+      { id: 'downloader' as Tab, label: 'Downloader' },
       { id: 'issues' as Tab, label: 'Issues' },
     ] : []),
   ]
@@ -1255,6 +1362,7 @@ export default function SettingsModal() {
           {settingsTab === 'users' && isAdmin && <UsersTab currentUserId={user!.id} />}
           {settingsTab === 'app' && isAdmin && <AppTab />}
           {settingsTab === 'library' && isAdmin && <LibraryTab />}
+          {settingsTab === 'downloader' && isAdmin && <DownloaderTab />}
           {settingsTab === 'issues' && isAdmin && <IssuesTab />}
         </div>
       </div>
