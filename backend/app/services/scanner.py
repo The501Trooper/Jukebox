@@ -130,6 +130,63 @@ def _guess_image_ext(data: bytes) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Folder image fallback (no embedded art found)
+# ---------------------------------------------------------------------------
+
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+
+_COVER_STEMS = [
+    "cover", "folder", "album", "front", "albumart",
+    "album art", "artwork", "art", "back", "disc", "cd",
+]
+
+
+def _find_folder_image(dir_path: str) -> str | None:
+    """Return the path to a cover image in dir_path, or None."""
+    try:
+        entries = os.listdir(dir_path)
+    except OSError:
+        return None
+
+    lower_map = {e.lower(): e for e in entries}
+
+    for stem in _COVER_STEMS:
+        for ext in (".jpg", ".jpeg", ".png", ".webp"):
+            candidate = stem + ext
+            if candidate in lower_map:
+                return os.path.join(dir_path, lower_map[candidate])
+
+    images = [
+        os.path.join(dir_path, lower_map[e])
+        for e in lower_map
+        if Path(e).suffix.lower() in IMAGE_EXTENSIONS
+    ]
+    return images[0] if len(images) == 1 else None
+
+
+def _copy_folder_image(image_path: str, covers_dir: str) -> str | None:
+    """Copy a standalone cover image into covers_dir with a content-hash name.
+    Returns the relative filename (e.g. 'a3f9c1.jpg') or None on failure."""
+    try:
+        with open(image_path, "rb") as f:
+            data = f.read()
+    except OSError:
+        return None
+
+    digest = hashlib.sha1(data).hexdigest()[:16]
+    ext = Path(image_path).suffix.lower() or ".jpg"
+    out_name = f"{digest}{ext}"
+    out_path = os.path.join(covers_dir, out_name)
+
+    if not os.path.exists(out_path):
+        os.makedirs(covers_dir, exist_ok=True)
+        with open(out_path, "wb") as f:
+            f.write(data)
+
+    return out_name
+
+
+# ---------------------------------------------------------------------------
 # Multi-artist normalisation
 # ---------------------------------------------------------------------------
 
@@ -285,6 +342,12 @@ async def _process_audio(
     genre = _str_tag(tags, "genre")
 
     cover_rel = await asyncio.to_thread(_extract_cover_art, raw_tags, file_path, covers_dir)
+
+    # Fallback: look for a cover image in the same folder
+    if cover_rel is None:
+        folder_image = _find_folder_image(str(Path(file_path).parent))
+        if folder_image:
+            cover_rel = await asyncio.to_thread(_copy_folder_image, folder_image, covers_dir)
 
     # Read duration from the non-easy object (easy=True drops .info when there are no ID3 tags)
     duration: float | None = None
