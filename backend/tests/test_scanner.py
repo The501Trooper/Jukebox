@@ -1,4 +1,6 @@
 import os
+import shutil
+import subprocess
 
 import pytest
 from sqlalchemy import select
@@ -6,6 +8,8 @@ from sqlalchemy import select
 from app.db.models import Album, Artist, Media, MediaFile, MediaRoot, MediaType
 from app.services.scanner import (
     MediaMetadata,
+    _copy_folder_image,
+    _find_folder_image,
     _first_artist,
     _recompute_missing,
     get_active_file_path,
@@ -213,3 +217,107 @@ async def test_scan_root_dedups_across_roots(db_session, tmp_path, monkeypatch):
     await db_session.refresh(media_rows[0])
     assert media_rows[0].is_missing is True
     assert await get_active_file_path(db_session, media_id) is None
+
+
+# ---------------------------------------------------------------------------
+# Folder image fallback
+# ---------------------------------------------------------------------------
+
+def test_find_folder_image_matches_priority_stem_case_insensitive(tmp_path):
+    (tmp_path / "Folder.JPG").write_bytes(b"fake-jpeg-bytes")
+    (tmp_path / "random.png").write_bytes(b"fake-png-bytes")
+
+    found = _find_folder_image(str(tmp_path))
+    assert found == str(tmp_path / "Folder.JPG")
+
+
+def test_find_folder_image_ambiguous_with_multiple_unnamed_images(tmp_path):
+    (tmp_path / "scan1.jpg").write_bytes(b"a")
+    (tmp_path / "scan2.jpg").write_bytes(b"b")
+
+    assert _find_folder_image(str(tmp_path)) is None
+
+
+def test_find_folder_image_falls_back_to_single_unnamed_image(tmp_path):
+    (tmp_path / "image.jpg").write_bytes(b"a")
+
+    assert _find_folder_image(str(tmp_path)) == str(tmp_path / "image.jpg")
+
+
+def test_find_folder_image_ignores_gif(tmp_path):
+    (tmp_path / "cover.gif").write_bytes(b"a")
+
+    assert _find_folder_image(str(tmp_path)) is None
+
+
+def test_copy_folder_image_writes_content_hashed_file(tmp_path):
+    image_path = tmp_path / "cover.jpg"
+    image_path.write_bytes(b"some-image-bytes")
+    covers_dir = str(tmp_path / "covers")
+
+    out_name = _copy_folder_image(str(image_path), covers_dir)
+
+    assert out_name is not None
+    assert out_name.endswith(".jpg")
+    assert os.path.exists(os.path.join(covers_dir, out_name))
+
+
+def test_copy_folder_image_is_idempotent(tmp_path):
+    image_path = tmp_path / "cover.jpg"
+    image_path.write_bytes(b"some-image-bytes")
+    covers_dir = str(tmp_path / "covers")
+
+    first = _copy_folder_image(str(image_path), covers_dir)
+    out_path = os.path.join(covers_dir, first)
+    mtime_before = os.path.getmtime(out_path)
+
+    second = _copy_folder_image(str(image_path), covers_dir)
+
+    assert second == first
+    assert os.path.getmtime(out_path) == mtime_before
+
+
+def _ffmpeg_available() -> bool:
+    return shutil.which("ffmpeg") is not None
+
+
+@pytest.mark.skipif(not _ffmpeg_available(), reason="ffmpeg not available")
+@pytest.mark.asyncio
+async def test_scan_root_uses_folder_image_when_no_embedded_art(db_session, tmp_path):
+    root_dir = tmp_path / "root"
+    root_dir.mkdir()
+    audio_path = root_dir / "song.mp3"
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+            "-metadata", "album=Test Album", "-metadata", "artist=Test Artist",
+            str(audio_path),
+        ],
+        capture_output=True,
+        timeout=30,
+        check=True,
+    )
+    (root_dir / "cover.jpg").write_bytes(b"\xff\xd8\xff" + b"fake-jpeg-data")
+
+    root = MediaRoot(path=str(root_dir), label="Root", enabled=True)
+    db_session.add(root)
+    await db_session.flush()
+
+    covers_dir = str(tmp_path / "covers")
+    await scan_root(db_session, root, covers_dir)
+
+    media = (await db_session.execute(select(Media))).scalars().first()
+    assert media is not None
+    assert media.album_id is not None
+
+    album = (await db_session.execute(select(Album).where(Album.id == media.album_id))).scalar_one()
+    assert album.cover_art_path is not None
+    assert os.path.exists(os.path.join(covers_dir, album.cover_art_path))
+
+    # Force-refresh: folder image fallback still applies on re-scan.
+    album.cover_art_path = None
+    await db_session.flush()
+    await scan_root(db_session, root, covers_dir, force=True)
+
+    await db_session.refresh(album)
+    assert album.cover_art_path is not None
