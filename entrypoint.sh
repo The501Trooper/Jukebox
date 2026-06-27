@@ -47,6 +47,13 @@ if os.path.exists(db):
 print('[entrypoint] Queue cleared.')
 "
 
+# Upgrade yt-dlp to the latest version.
+# Non-fatal: if PyPI is unreachable the installed version continues to work.
+echo "[entrypoint] Checking for yt-dlp updates..."
+pip install --upgrade yt-dlp --quiet --timeout 10 \
+    && echo "[entrypoint] yt-dlp updated/current: $(yt-dlp --version)" \
+    || echo "[entrypoint] yt-dlp update check failed (no internet?) — using installed version: $(yt-dlp --version)"
+
 # Hand off to supervisord which manages all services.
 # -n = nodaemon (stay in foreground so Docker captures logs)
 # -c = explicit config path

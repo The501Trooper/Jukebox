@@ -1,6 +1,8 @@
 import enum
 import os
+import re
 from datetime import datetime
+from urllib.parse import parse_qs, urlparse
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File
 from pydantic import BaseModel, Field, field_validator
@@ -363,6 +365,13 @@ class AppConfigResponse(BaseModel):
     has_default_cover_art: bool
     bumpers_enabled: bool
     bumper_interval_songs: int
+    ytdlp_preferred_format: str
+    ytdlp_path_template: str
+
+
+_ALLOWED_YTDLP_FORMATS = {"mkv", "mp4", "webm", "mov"}
+_YTDLP_TEMPLATE_VAR_RE = re.compile(r'\{(\w+)\}')
+_ALLOWED_YTDLP_TEMPLATE_VARS = {"artist", "title"}
 
 
 class AppConfigUpdate(BaseModel):
@@ -370,6 +379,8 @@ class AppConfigUpdate(BaseModel):
     jukebox_name: str | None = None
     bumpers_enabled: bool | None = None
     bumper_interval_songs: int | None = Field(None, ge=1)
+    ytdlp_preferred_format: str | None = None
+    ytdlp_path_template: str | None = None
 
     @field_validator("jukebox_name")
     @classmethod
@@ -378,6 +389,31 @@ class AppConfigUpdate(BaseModel):
             v = v.strip()
             if not v:
                 raise ValueError("jukebox_name cannot be empty")
+        return v
+
+    @field_validator("ytdlp_preferred_format")
+    @classmethod
+    def validate_ytdlp_format(cls, v: str | None) -> str | None:
+        if v is not None and v not in _ALLOWED_YTDLP_FORMATS:
+            raise ValueError(f"Must be one of: {', '.join(sorted(_ALLOWED_YTDLP_FORMATS))}")
+        return v
+
+    @field_validator("ytdlp_path_template")
+    @classmethod
+    def validate_ytdlp_path_template(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        v = v.strip().lstrip("/")
+        if not v:
+            raise ValueError("Path template cannot be empty")
+        if ".." in v:
+            raise ValueError("Path template cannot contain '..'")
+        unknown = set(_YTDLP_TEMPLATE_VAR_RE.findall(v)) - _ALLOWED_YTDLP_TEMPLATE_VARS
+        if unknown:
+            raise ValueError(
+                f"Unknown variable(s): {', '.join(f'{{{u}}}' for u in sorted(unknown))}. "
+                f"Allowed: {{artist}}, {{title}}"
+            )
         return v
 
 
@@ -394,6 +430,8 @@ async def get_config(
         has_default_cover_art=has_default,
         bumpers_enabled=(await _get_config_value(db, "bumpers_enabled")) == "true",
         bumper_interval_songs=int(await _get_config_value(db, "bumper_interval_songs")),
+        ytdlp_preferred_format=await _get_config_value(db, "ytdlp_preferred_format"),
+        ytdlp_path_template=await _get_config_value(db, "ytdlp_path_template"),
     )
 
 
@@ -586,6 +624,41 @@ class YtDlpDownloadRequest(BaseModel):
     title: str
 
 
+_YT_HOSTS = {"www.youtube.com", "youtube.com", "music.youtube.com", "youtu.be"}
+_YT_ID_RE = re.compile(r'^[A-Za-z0-9_-]{11}$')
+
+
+def _sanitize_youtube_url(raw: str) -> str:
+    """Return a clean single-video YouTube URL, or raise ValueError for playlists."""
+    try:
+        parsed = urlparse(raw.strip())
+    except Exception:
+        return raw
+
+    if parsed.hostname not in _YT_HOSTS:
+        return raw  # not YouTube — pass through
+
+    qs = parse_qs(parsed.query)
+    video_id: str | None = None
+
+    v_list = qs.get("v")
+    if v_list:
+        video_id = v_list[0]
+    elif parsed.hostname == "youtu.be":
+        video_id = parsed.path.lstrip("/").split("/")[0]
+    else:
+        segments = [s for s in parsed.path.split("/") if s]
+        if segments and segments[0] in ("shorts", "live", "embed") and len(segments) > 1:
+            video_id = segments[1]
+
+    if not video_id:
+        raise ValueError("This looks like a playlist URL. Please provide a single video URL.")
+    if not _YT_ID_RE.match(video_id):
+        raise ValueError("Could not extract a valid YouTube video ID from this URL.")
+
+    return f"https://www.youtube.com/watch?v={video_id}"
+
+
 @router.post("/ytdlp", status_code=202)
 async def start_ytdlp_download(
     body: YtDlpDownloadRequest,
@@ -598,6 +671,10 @@ async def start_ytdlp_download(
     title = body.title.strip()
     if not url or not artist or not title:
         raise HTTPException(status_code=422, detail="url, artist, and title are all required")
+    try:
+        url = _sanitize_youtube_url(url)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     background_tasks.add_task(ytdlp_service.run_download, url, artist, title)
     return {"status": "started"}
 

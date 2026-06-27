@@ -3,7 +3,7 @@ import asyncio
 import glob
 import logging
 import os
-import shutil
+import re
 import tempfile
 
 from sqlalchemy import select
@@ -19,6 +19,10 @@ log = logging.getLogger(__name__)
 
 
 _DEFAULT_DOWNLOAD_PATH = "/data/downloads"
+_DEFAULT_PATH_TEMPLATE = "{artist}/{artist} - {title}"
+_FALLBACK_FORMATS = ["mkv", "mp4", "webm"]
+
+_UNSAFE_PATH_CHARS = re.compile(r'[/\\:*?"<>|]')
 
 
 def _resolve_download_path() -> str:
@@ -26,19 +30,50 @@ def _resolve_download_path() -> str:
     return settings.ytdlp_download_path or _DEFAULT_DOWNLOAD_PATH
 
 
-def _build_ytdlp_cmd(url: str, artist: str, title: str, download_path: str) -> list[str]:
+def _sanitize_for_path(value: str) -> str:
+    """Strip characters that are invalid in filenames on common filesystems."""
+    return _UNSAFE_PATH_CHARS.sub("_", value).strip()
+
+
+def _render_path_template(template: str, artist: str, title: str) -> str:
+    """Render the path template with sanitized artist and title values."""
+    return template.format(
+        artist=_sanitize_for_path(artist),
+        title=_sanitize_for_path(title),
+    )
+
+
+def _build_ytdlp_cmd(
+    url: str,
+    artist: str,
+    title: str,
+    download_path: str,
+    path_template: str = _DEFAULT_PATH_TEMPLATE,
+    preferred_format: str = "mkv",
+) -> list[str]:
+    fallbacks = [preferred_format] + [f for f in _FALLBACK_FORMATS if f != preferred_format]
+    merge_format = "/".join(fallbacks)
+
     cmd = [
         "yt-dlp",
         "--embed-thumbnail",
-        "-f", "bestvideo[height>=1080]+bestaudio",
+        # Falls back gracefully: YouTube doesn't always expose split
+        # video+audio DASH formats for every client/video, which made the
+        # strict "bestvideo[height>=1080]+bestaudio" selector hard-fail.
+        "-f", "bestvideo[height>=1080]+bestaudio/best[height>=1080]/bestvideo+bestaudio/best",
         "--referer", "https://www.youtube.com/",
-        "--merge-output-format", "mkv",
+        "--merge-output-format", merge_format,
+        # YouTube's player JS needs a JS runtime to deobfuscate signatures.
+        "--js-runtimes", "deno",
+        "--remote-components", "ejs:github",
     ]
     if settings.ytdlp_cookies_path:
         cmd += ["--cookies", os.path.join(settings.ytdlp_cookies_path, "cookies.txt")]
     if settings.ytdlp_archive_path:
         cmd += ["--download-archive", os.path.join(settings.ytdlp_archive_path, "archive.txt")]
-    output_template = os.path.join(download_path, artist, f"{title}.%(ext)s")
+    subpath = _render_path_template(path_template, artist, title)
+    output_template = os.path.join(download_path, f"{subpath}.%(ext)s")
+    os.makedirs(os.path.dirname(output_template), exist_ok=True)
     cmd += ["-o", output_template, url]
     return cmd
 
@@ -54,21 +89,11 @@ async def _run_subprocess(cmd: list[str]) -> tuple[int, str]:
     return proc.returncode, stderr_bytes.decode(errors="replace")
 
 
-def _find_downloaded_file(download_path: str, artist: str, title: str) -> str | None:
+def _find_downloaded_file(download_path: str, subpath: str) -> str | None:
     """Locate the file yt-dlp wrote (any extension)."""
-    pattern = os.path.join(download_path, artist, f"{title}.*")
+    pattern = os.path.join(download_path, f"{subpath}.*")
     matches = [f for f in glob.glob(pattern) if not f.endswith(".part")]
     return matches[0] if matches else None
-
-
-def _move_to_music_videos(file_path: str, download_path: str, artist: str, title: str) -> str:
-    """Move downloaded file to {download_path}/{artist}/Music Videos/{title}.ext"""
-    _, ext = os.path.splitext(file_path)
-    dest_dir = os.path.join(download_path, artist, "Music Videos")
-    os.makedirs(dest_dir, exist_ok=True)
-    dest_path = os.path.join(dest_dir, f"{title}{ext}")
-    shutil.move(file_path, dest_path)
-    return dest_path
 
 
 async def _embed_metadata(file_path: str, artist: str, title: str) -> None:
@@ -110,13 +135,16 @@ async def _ensure_media_root(session: AsyncSession, download_path: str) -> Media
 
 
 async def run_download(url: str, artist: str, title: str) -> None:
-    """Full pipeline: download → move → embed metadata → scan → broadcast."""
+    """Full pipeline: download → embed metadata → scan → broadcast."""
     async with AsyncSessionLocal() as session:
         try:
-            download_path = _resolve_download_path()
-            os.makedirs(os.path.join(download_path, artist), exist_ok=True)
+            from app.services.app_config import get_config_value
 
-            cmd = _build_ytdlp_cmd(url, artist, title, download_path)
+            download_path = _resolve_download_path()
+            path_template = await get_config_value(session, "ytdlp_path_template")
+            preferred_format = await get_config_value(session, "ytdlp_preferred_format")
+
+            cmd = _build_ytdlp_cmd(url, artist, title, download_path, path_template, preferred_format)
             log.info("Starting yt-dlp: %s", " ".join(cmd))
             returncode, stderr = await _run_subprocess(cmd)
 
@@ -126,11 +154,11 @@ async def run_download(url: str, artist: str, title: str) -> None:
                     raise RuntimeError("Video is already in the download archive and was skipped.")
                 raise RuntimeError(f"yt-dlp failed (exit {returncode}):\n{stderr[-1000:]}")
 
-            file_path = _find_downloaded_file(download_path, artist, title)
+            subpath = _render_path_template(path_template, artist, title)
+            file_path = _find_downloaded_file(download_path, subpath)
             if file_path is None:
                 raise RuntimeError(f"yt-dlp reported success but no output file found for '{title}'")
 
-            file_path = _move_to_music_videos(file_path, download_path, artist, title)
             await _embed_metadata(file_path, artist, title)
 
             root = await _ensure_media_root(session, download_path)

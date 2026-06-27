@@ -417,6 +417,9 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
 #### Admin Settings
 - [x] **Media root directory browser** — "Browse…" folder picker in Settings → Library "Add Root" form; new admin-only `GET /api/admin/browse-directories` endpoint lists subdirectories under `JUKEBOX_MEDIA_BROWSE_ROOT` (default `/media`, restricted to that subtree); lets admins pick a path that's actually mounted via docker-compose instead of typing it by hand
 
+#### Admin Settings
+- [x] **Downloader settings tab + yt-dlp configurability** — new admin-only "Downloader" tab in Settings (preferred output format, configurable download path template); yt-dlp auto-updates itself non-fatally on container start; pasted YouTube URLs are sanitized to strip playlist/radio parameters before download. See `docs/phases/ytdlp-downloader-settings-todo.md`.
+
 #### Playback / Ambience
 - [ ] **Bumper videos** — optional MTV/Adult-Swim-style interstitial clips
   inserted into the queue every N songs; configurable media root

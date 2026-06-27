@@ -5,15 +5,69 @@ import { downloadVideo } from '../api/client'
 
 type Step = 'url' | 'meta' | 'loading' | 'success' | 'error'
 
+const YT_HOST_RE = /^(www\.|music\.)?youtube\.com$|^youtu\.be$/
+const YT_ID_RE = /^[A-Za-z0-9_-]{11}$/
+
+function sanitizeYouTubeUrl(raw: string): { url: string; error?: string } {
+  let parsed: URL
+  try {
+    parsed = new URL(raw.trim())
+  } catch {
+    return { url: raw }  // not a URL at all — let the backend handle it
+  }
+
+  if (!YT_HOST_RE.test(parsed.hostname)) {
+    return { url: raw }  // not YouTube — pass through
+  }
+
+  let videoId: string | null = null
+
+  const vParam = parsed.searchParams.get('v')
+  if (vParam) {
+    videoId = vParam
+  } else if (parsed.hostname === 'youtu.be') {
+    videoId = parsed.pathname.slice(1).split('/')[0]
+  } else {
+    const segments = parsed.pathname.split('/').filter(Boolean)
+    if (['shorts', 'live', 'embed'].includes(segments[0]) && segments[1]) {
+      videoId = segments[1]
+    }
+  }
+
+  if (!videoId) {
+    return {
+      url: raw,
+      error: 'This looks like a playlist URL. Paste a single video URL instead.',
+    }
+  }
+
+  if (!YT_ID_RE.test(videoId)) {
+    return {
+      url: raw,
+      error: 'Could not extract a valid YouTube video ID from this URL.',
+    }
+  }
+
+  return { url: `https://www.youtube.com/watch?v=${videoId}` }
+}
+
 export default function DownloadVideoModal() {
   const { setDownloadVideoOpen, ytdlpResult, setYtdlpResult } = useUiStore()
   const [step, setStep] = useState<Step>('url')
   const [url, setUrl] = useState('')
+  const [urlError, setUrlError] = useState('')
   const [artist, setArtist] = useState('')
   const [title, setTitle] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
   const urlInputRef = useRef<HTMLInputElement>(null)
   const artistInputRef = useRef<HTMLInputElement>(null)
+
+  function handleUrlChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const raw = e.target.value
+    const { url: cleaned, error } = sanitizeYouTubeUrl(raw)
+    setUrl(cleaned)
+    setUrlError(error ?? '')
+  }
 
   function close() {
     setDownloadVideoOpen(false)
@@ -22,6 +76,7 @@ export default function DownloadVideoModal() {
     setTimeout(() => {
       setStep('url')
       setUrl('')
+      setUrlError('')
       setArtist('')
       setTitle('')
       setErrorMsg('')
@@ -97,17 +152,22 @@ export default function DownloadVideoModal() {
                 ref={urlInputRef}
                 type="url"
                 value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter' && url.trim()) setStep('meta') }}
+                onChange={handleUrlChange}
+                onKeyDown={(e) => { if (e.key === 'Enter' && url.trim() && !urlError) setStep('meta') }}
                 placeholder="https://www.youtube.com/watch?v=..."
                 style={styles.input}
               />
+              {urlError && (
+                <div style={{ fontSize: 11, color: 'var(--text-danger)', marginTop: 6 }}>
+                  {urlError}
+                </div>
+              )}
             </div>
             <div style={styles.footer}>
               <button style={styles.secondaryBtn} onClick={close}>Cancel</button>
               <button
-                style={{ ...styles.primaryBtn, opacity: url.trim() ? 1 : 0.4 }}
-                disabled={!url.trim()}
+                style={{ ...styles.primaryBtn, opacity: url.trim() && !urlError ? 1 : 0.4 }}
+                disabled={!url.trim() || !!urlError}
                 onClick={() => setStep('meta')}
               >
                 Next →
