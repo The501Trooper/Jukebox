@@ -271,125 +271,128 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
 
   return (
     <div style={styles.treeOuter} data-testid="library-tree">
-    <div ref={scrollRef} style={styles.tree} className="library-scroll">
-      <div style={{ ...styles.panelHeader, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <span>LIBRARY</span>
-        {canDownload && (
-          <button
-            style={styles.headerBtn}
-            onClick={() => setDownloadVideoOpen(true)}
-            aria-label="Download music video"
-            title="Download music video"
-          >
-            <IconDownload size={14} aria-hidden="true" />
-          </button>
-        )}
-      </div>
+    <div style={styles.treeMain}>
+      <div style={styles.stickyHeader}>
+        <div style={{ ...styles.panelHeader, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <span>LIBRARY</span>
+          {canDownload && (
+            <button
+              style={styles.headerBtn}
+              onClick={() => setDownloadVideoOpen(true)}
+              aria-label="Download music video"
+              title="Download music video"
+            >
+              <IconDownload size={14} aria-hidden="true" />
+            </button>
+          )}
+        </div>
 
-      {/* Search input */}
-      <div style={styles.searchBox}>
-        <IconSearch size={13} aria-hidden="true" style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
-        <input
-          ref={searchInputRef}
-          type="text"
-          placeholder="Search..."
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          style={styles.searchInput}
-          aria-label="Search library"
-        />
-        {query && (
-          <button
-            style={styles.clearSearch}
-            onClick={() => setQuery('')}
-            aria-label="Clear search"
-          >
-            <IconX size={12} aria-hidden="true" />
-          </button>
-        )}
-      </div>
+        {/* Search input */}
+        <div style={styles.searchBox}>
+          <IconSearch size={13} aria-hidden="true" style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
+          <input
+            ref={searchInputRef}
+            type="text"
+            placeholder="Search..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            style={styles.searchInput}
+            aria-label="Search library"
+          />
+          {query && (
+            <button
+              style={styles.clearSearch}
+              onClick={() => setQuery('')}
+              aria-label="Clear search"
+            >
+              <IconX size={12} aria-hidden="true" />
+            </button>
+          )}
+        </div>
 
-      {/* Filter pills: All / Audio / Video */}
-      <div style={styles.filterRow}>
-        {(['all', 'audio', 'video'] as const).map((f) => (
+        {/* Filter pills: All / Audio / Video */}
+        <div style={styles.filterRow}>
+          {(['all', 'audio', 'video'] as const).map((f) => (
+            <button
+              key={f}
+              style={{ ...styles.filterPill, ...(mediaFilter === f ? styles.filterPillActive : {}) }}
+              onClick={() => setMediaFilter(f)}
+              aria-pressed={mediaFilter === f}
+            >
+              {f.charAt(0).toUpperCase() + f.slice(1)}
+            </button>
+          ))}
           <button
-            key={f}
-            style={{ ...styles.filterPill, ...(mediaFilter === f ? styles.filterPillActive : {}) }}
-            onClick={() => setMediaFilter(f)}
-            aria-pressed={mediaFilter === f}
+            style={{ ...styles.filterPill, ...(showFilters ? styles.filterPillActive : {}), flex: '0 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, padding: '5px 10px' }}
+            onClick={() => setShowFilters((v) => !v)}
+            aria-pressed={showFilters}
+            aria-label="More filters"
+            title="More filters"
           >
-            {f.charAt(0).toUpperCase() + f.slice(1)}
-          </button>
-        ))}
-        <button
-          style={{ ...styles.filterPill, ...(showFilters ? styles.filterPillActive : {}), flex: '0 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, padding: '5px 10px' }}
-          onClick={() => setShowFilters((v) => !v)}
-          aria-pressed={showFilters}
-          aria-label="More filters"
-          title="More filters"
-        >
-          <IconAdjustments size={14} aria-hidden="true" />
-        </button>
-      </div>
-
-      {/* Extra filters: Genre / Decade / Search-in scope */}
-      {showFilters && (
-        <div style={styles.extraFilterRow}>
-          <button
-            style={styles.sortToggle}
-            onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
-            aria-label={sortDir === 'asc' ? 'Sort: A to Z' : 'Sort: Z to A'}
-            title={sortDir === 'asc' ? 'Sort: A to Z' : 'Sort: Z to A'}
-          >
-            {sortDir === 'asc'
-              ? <IconSortAscendingLetters size={14} aria-hidden="true" />
-              : <IconSortDescendingLetters size={14} aria-hidden="true" />
-            }
-          </button>
-          <select
-            style={styles.filterSelect}
-            value={genreFilter}
-            onChange={(e) => setGenreFilter(e.target.value)}
-            aria-label="Filter by genre"
-          >
-            <option value="">All Genres</option>
-            {filterOptions?.genres.map((g) => (
-              <option key={g} value={g}>{g}</option>
-            ))}
-          </select>
-          <select
-            style={styles.filterSelect}
-            value={decadeFilter}
-            onChange={(e) => setDecadeFilter(e.target.value)}
-            aria-label="Filter by decade"
-          >
-            <option value="">All Years</option>
-            {filterOptions?.decades.map((d) => (
-              <option key={d} value={d}>{d}s</option>
-            ))}
-          </select>
-          <select
-            style={styles.filterSelect}
-            value={fieldFilter}
-            onChange={(e) => setFieldFilter(e.target.value as FieldFilter)}
-            aria-label="Search in"
-          >
-            <option value="all">Search: All</option>
-            <option value="title">Search: Title</option>
-            <option value="artist">Search: Artist</option>
-            <option value="album">Search: Album</option>
-          </select>
-          <button
-            style={styles.clearSearch}
-            onClick={resetExtraFilters}
-            aria-label="Reset filters"
-            title="Reset filters"
-          >
-            <IconX size={14} aria-hidden="true" />
+            <IconAdjustments size={14} aria-hidden="true" />
           </button>
         </div>
-      )}
 
+        {/* Extra filters: Genre / Decade / Search-in scope */}
+        {showFilters && (
+          <div style={styles.extraFilterRow}>
+            <button
+              style={styles.sortToggle}
+              onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+              aria-label={sortDir === 'asc' ? 'Sort: A to Z' : 'Sort: Z to A'}
+              title={sortDir === 'asc' ? 'Sort: A to Z' : 'Sort: Z to A'}
+            >
+              {sortDir === 'asc'
+                ? <IconSortAscendingLetters size={14} aria-hidden="true" />
+                : <IconSortDescendingLetters size={14} aria-hidden="true" />
+              }
+            </button>
+            <select
+              style={styles.filterSelect}
+              value={genreFilter}
+              onChange={(e) => setGenreFilter(e.target.value)}
+              aria-label="Filter by genre"
+            >
+              <option value="">All Genres</option>
+              {filterOptions?.genres.map((g) => (
+                <option key={g} value={g}>{g}</option>
+              ))}
+            </select>
+            <select
+              style={styles.filterSelect}
+              value={decadeFilter}
+              onChange={(e) => setDecadeFilter(e.target.value)}
+              aria-label="Filter by decade"
+            >
+              <option value="">All Years</option>
+              {filterOptions?.decades.map((d) => (
+                <option key={d} value={d}>{d}s</option>
+              ))}
+            </select>
+            <select
+              style={styles.filterSelect}
+              value={fieldFilter}
+              onChange={(e) => setFieldFilter(e.target.value as FieldFilter)}
+              aria-label="Search in"
+            >
+              <option value="all">Search: All</option>
+              <option value="title">Search: Title</option>
+              <option value="artist">Search: Artist</option>
+              <option value="album">Search: Album</option>
+            </select>
+            <button
+              style={styles.clearSearch}
+              onClick={resetExtraFilters}
+              aria-label="Reset filters"
+              title="Reset filters"
+            >
+              <IconX size={14} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div ref={scrollRef} style={styles.scrollArea} className="library-scroll">
       {/* Search results OR normal tree */}
       {isSearching ? (
         searching ? (
@@ -619,6 +622,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
           })}
         </>
       )}
+      </div>
     </div>
       {!isSearching && (
         <AlphaScrubber
@@ -635,7 +639,9 @@ export default LibraryTree
 
 const styles: Record<string, React.CSSProperties> = {
   treeOuter: { display: 'flex', flexDirection: 'row', height: '100%', overflow: 'hidden', background: 'var(--bg-primary)' },
-  tree: { flex: 1, minWidth: 0, fontSize: 14, padding: 12, overflowY: 'auto', height: '100%' },
+  treeMain: { display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, height: '100%', overflow: 'hidden', fontSize: 14, background: 'var(--bg-primary)' },
+  stickyHeader: { flexShrink: 0, padding: '12px 12px 8px', background: 'var(--bg-primary)', borderBottom: '0.5px solid var(--border-tertiary)' },
+  scrollArea: { flex: 1, overflowY: 'auto', padding: '8px 12px 12px', minHeight: 0 },
   panelHeader: {
     fontSize: 11,
     fontWeight: 500,
