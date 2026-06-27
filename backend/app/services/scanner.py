@@ -26,8 +26,18 @@ from app.services.genre_categorizer import categorize as categorize_genre
 
 logger = logging.getLogger(__name__)
 
-AUDIO_EXTENSIONS = {".mp3", ".flac", ".m4a", ".ogg", ".wav", ".aac", ".opus", ".wv"}
-VIDEO_EXTENSIONS = {".mp4", ".mkv", ".avi", ".mov", ".webm", ".m4v"}
+AUDIO_EXTENSIONS = {
+    ".mp3", ".flac", ".m4a", ".ogg", ".wav", ".aac", ".opus", ".wv",
+    ".mp2", ".wma", ".aiff", ".aif", ".alac", ".ape", ".mka",
+    ".m4b", ".tta", ".spx", ".dsf", ".ra", ".amr",
+}
+
+VIDEO_EXTENSIONS = {
+    ".mp4", ".mkv", ".avi", ".mov", ".webm", ".m4v",
+    ".mpeg", ".mpg", ".mpe", ".ts", ".mts", ".m2ts",
+    ".vob", ".wmv", ".flv", ".3gp", ".3g2", ".ogv",
+    ".divx", ".rm", ".rmvb", ".f4v", ".asf",
+}
 
 
 # ---------------------------------------------------------------------------
