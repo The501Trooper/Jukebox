@@ -610,6 +610,39 @@ async def _recompute_missing(session: AsyncSession, media_id: int) -> None:
         await _fts_upsert(session, media_id, media_obj.title, artist_name, album_title)
 
 
+async def _lookup_existing_media_files(
+    session: AsyncSession, media_root: MediaRoot, paths: list[str]
+) -> dict[str, MediaFile]:
+    """Look up MediaFile rows matching `paths` for one media root.
+
+    Some CIFS/NAS shares yield filenames with bytes that aren't valid UTF-8;
+    os.walk decodes those with surrogateescape, producing strings that
+    SQLite/aiosqlite can't bind as a query parameter (UnicodeEncodeError).
+    Such a path could never have been successfully inserted into the DB in
+    the first place (the per-file insert path already rolls back and skips
+    on the same error), so there's no existing row to find for it — filter
+    it out before querying rather than letting it crash the batch lookup.
+    """
+    if not paths:
+        return {}
+    safe_paths = []
+    for path in paths:
+        try:
+            path.encode("utf-8")
+        except UnicodeEncodeError:
+            continue
+        safe_paths.append(path)
+    if not safe_paths:
+        return {}
+    existing = await session.execute(
+        select(MediaFile).where(
+            MediaFile.media_root_id == media_root.id,
+            MediaFile.file_path.in_(safe_paths),
+        )
+    )
+    return {mf.file_path: mf for mf in existing.scalars().all()}
+
+
 async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: str, force: bool = False, fast: bool = False) -> int:
     """Scan one media_root. Returns count of upserted files.
 
@@ -719,15 +752,7 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
             if Path(filename).suffix.lower() in AUDIO_EXTENSIONS
             or Path(filename).suffix.lower() in VIDEO_EXTENSIONS
         ]
-        existing_map: dict[str, MediaFile] = {}
-        if dir_full_paths:
-            existing = await session.execute(
-                select(MediaFile).where(
-                    MediaFile.media_root_id == root_id,
-                    MediaFile.file_path.in_(dir_full_paths),
-                )
-            )
-            existing_map = {mf.file_path: mf for mf in existing.scalars().all()}
+        existing_map = await _lookup_existing_media_files(session, media_root, dir_full_paths)
 
         for filename in sorted(filenames, key=str.lower):
             suffix = Path(filename).suffix.lower()
@@ -858,16 +883,7 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
                 # any not-yet-committed MediaFile rows added since the last
                 # commit were discarded, so drop them from existing_map too.
                 # Re-query is scoped to this directory's files only.
-                if dir_full_paths:
-                    existing = await session.execute(
-                        select(MediaFile).where(
-                            MediaFile.media_root_id == root_id,
-                            MediaFile.file_path.in_(dir_full_paths),
-                        )
-                    )
-                    existing_map = {mf.file_path: mf for mf in existing.scalars().all()}
-                else:
-                    existing_map = {}
+                existing_map = await _lookup_existing_media_files(session, media_root, dir_full_paths)
                 if fast and not force:
                     existing_dirs = await session.execute(
                         select(ScanDirectory).where(ScanDirectory.media_root_id == root_id)
