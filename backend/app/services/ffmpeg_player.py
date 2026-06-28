@@ -386,9 +386,15 @@ class FFmpegPlayer:
                 "-c:v", "libx264", "-preset", "fast", "-crf", "23",
                 "-r", "25",                          # force CFR output — VFR sources drift without this
                 "-c:a", "aac", "-b:a", "128k",
-                "-af", "aresample=async=1000",        # resync audio to video timestamps
+                # Hold the last frame + 4s of trailing silence. The player
+                # intentionally stays ~1.5-2s behind the live edge
+                # (liveSyncDurationCount), so when this track ends and the
+                # client freezes playback on the now_playing_changed event,
+                # it lands inside this padding instead of clipping real
+                # content from the last couple of seconds.
+                "-af", "aresample=async=1000,apad=pad_dur=4",  # resync audio to video timestamps, then pad
                 "-avoid_negative_ts", "make_zero",   # B-frame timestamps can break TS muxing
-                "-vf", vf,
+                "-vf", f"{vf},tpad=stop_mode=clone:stop_duration=4",
                 *gop_flags,
                 *common_hls,
             ]
@@ -400,6 +406,13 @@ class FFmpegPlayer:
                 "-re", "-i", file_path,
                 "-c:v", "libx264", "-preset", "fast", "-tune", "stillimage", "-crf", "28",
                 "-c:a", "aac", "-b:a", "128k",
+                # Pad 4s of trailing silence so -shortest's cutoff lands inside
+                # the padding rather than mid-GOP-segment in the real audio,
+                # and so the client's post-track-end freeze (which lands
+                # ~1.5-2s behind the live edge) doesn't clip real audio.
+                # Also buys the next track's FFmpeg extra startup time before
+                # the live edge stalls.
+                "-af", "apad=pad_dur=4",
                 "-shortest",
                 "-vf", vf,
                 *gop_flags,
@@ -415,6 +428,7 @@ class FFmpegPlayer:
                 "-re", "-i", file_path,
                 "-c:v", "libx264", "-preset", "fast", "-crf", "28",
                 "-c:a", "aac", "-b:a", "128k",
+                "-af", "apad=pad_dur=4",
                 "-shortest",
                 "-vf", vf,
                 *gop_flags,
