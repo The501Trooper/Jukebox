@@ -11,6 +11,7 @@ from app.services.scanner import (
     _copy_folder_image,
     _find_folder_image,
     _first_artist,
+    _lookup_existing_media_files,
     _recompute_missing,
     get_active_file_path,
     repair_split_artists,
@@ -217,6 +218,36 @@ async def test_scan_root_dedups_across_roots(db_session, tmp_path, monkeypatch):
     await db_session.refresh(media_rows[0])
     assert media_rows[0].is_missing is True
     assert await get_active_file_path(db_session, media_id) is None
+
+
+@pytest.mark.asyncio
+async def test_lookup_existing_media_files_isolates_non_utf8_path(db_session, tmp_path):
+    """CIFS/NAS shares can yield filenames with bytes that aren't valid UTF-8;
+    os.walk decodes those with surrogateescape, producing a string SQLite
+    can't bind as a query parameter. A batched lookup must not let one such
+    path crash the whole directory's existing-file lookup — it should fall
+    back to per-path queries and still resolve the good paths."""
+    root_dir = tmp_path / "root"
+    root_dir.mkdir()
+    root = MediaRoot(path=str(root_dir), label="Root", enabled=True)
+    db_session.add(root)
+    await db_session.commit()
+
+    good_path = str(root_dir / "good.mp3")
+    bad_path = str(root_dir / "bad\udce9.mp3")  # lone surrogate, not UTF-8 encodable
+
+    media = Media(title="Good Song", type=MediaType.AUDIO, duration_seconds=200.0)
+    db_session.add(media)
+    await db_session.commit()
+    existing_file = MediaFile(media_id=media.id, media_root_id=root.id, file_path=good_path)
+    db_session.add(existing_file)
+    await db_session.commit()
+    existing_file_id = existing_file.id
+
+    result = await _lookup_existing_media_files(db_session, root, [good_path, bad_path])
+
+    assert set(result.keys()) == {good_path}
+    assert result[good_path].id == existing_file_id
 
 
 # ---------------------------------------------------------------------------
