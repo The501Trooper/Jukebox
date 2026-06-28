@@ -150,6 +150,27 @@ function connect() {
           artist: msg.artist as string | undefined,
         })
         break
+
+      case 'library_scan_started':
+        useUiStore.getState().setScanProgress(msg.root_id as number, {
+          label: msg.label as string,
+          foldersScanned: 0,
+          filesUpserted: 0,
+        })
+        break
+
+      case 'library_scan_progress':
+        useUiStore.getState().setScanProgress(msg.root_id as number, {
+          label: useUiStore.getState().scanProgress[msg.root_id as number]?.label ?? '',
+          foldersScanned: msg.folders_scanned as number,
+          filesUpserted: msg.files_upserted as number,
+        })
+        break
+
+      case 'library_scan_complete':
+        useUiStore.getState().setScanProgress(msg.root_id as number, null)
+        useUiStore.getState().showToast(`Scan complete: ${msg.added as number} added`)
+        break
     }
   }
 

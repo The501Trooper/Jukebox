@@ -11,6 +11,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -87,6 +88,7 @@ class MediaRoot(Base):
     is_bumper_root: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     media_files: Mapped[list["MediaFile"]] = relationship(back_populates="media_root")
+    scan_directories: Mapped[list["ScanDirectory"]] = relationship(back_populates="media_root")
 
 
 class Media(Base):
@@ -136,6 +138,26 @@ class MediaFile(Base):
 
     media: Mapped["Media"] = relationship(back_populates="files")
     media_root: Mapped["MediaRoot"] = relationship(back_populates="media_files")
+
+
+class ScanDirectory(Base):
+    """Per-directory bookkeeping used by `fast=true` scans to skip walking
+    into directories whose entry count and mtime haven't changed since the
+    last scan (see backend/app/services/scanner.py:scan_root)."""
+
+    __tablename__ = "scan_directories"
+    __table_args__ = (
+        UniqueConstraint("media_root_id", "relative_path", name="uq_scan_directories_root_path"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    media_root_id: Mapped[int] = mapped_column(ForeignKey("media_roots.id", ondelete="CASCADE"), nullable=False, index=True)
+    relative_path: Mapped[str] = mapped_column(String(1024), nullable=False)
+    entry_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    dir_mtime: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    last_scanned_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
+
+    media_root: Mapped["MediaRoot"] = relationship(back_populates="scan_directories")
 
 
 class QueueItem(Base):
