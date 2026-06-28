@@ -37,6 +37,7 @@ interface UiState {
   downloadVideoOpen: boolean
   ytdlpResult: { status: 'success' | 'error'; message?: string; title?: string; artist?: string } | null
   toast: { id: number; message: string; type: 'success' | 'error' } | null
+  scanProgress: Record<number, { label: string; foldersScanned: number; filesUpserted: number }>
   setActiveTab: (tab: 'library' | 'queue') => void
   setUserMenuOpen: (open: boolean) => void
   setTheme: (theme: Theme) => void
@@ -53,6 +54,7 @@ interface UiState {
   setYtdlpResult: (result: { status: 'success' | 'error'; message?: string; title?: string; artist?: string } | null) => void
   showToast: (message: string, type?: 'success' | 'error') => void
   hideToast: () => void
+  setScanProgress: (rootId: number, progress: { label: string; foldersScanned: number; filesUpserted: number } | null) => void
 }
 
 let toastIdCounter = 0
@@ -72,6 +74,7 @@ export const useUiStore = create<UiState>((set) => ({
   downloadVideoOpen: false,
   ytdlpResult: null,
   toast: null,
+  scanProgress: {},
   setActiveTab: (activeTab) => set({ activeTab }),
   setUserMenuOpen: (userMenuOpen) => set({ userMenuOpen }),
   setTheme: (theme) => set({ theme }),
@@ -91,4 +94,13 @@ export const useUiStore = create<UiState>((set) => ({
   setYtdlpResult: (ytdlpResult) => set({ ytdlpResult }),
   showToast: (message, type = 'success') => set({ toast: { id: ++toastIdCounter, message, type } }),
   hideToast: () => set({ toast: null }),
+  setScanProgress: (rootId, progress) => set((s) => {
+    const next = { ...s.scanProgress }
+    if (progress === null) {
+      delete next[rootId]
+    } else {
+      next[rootId] = progress
+    }
+    return { scanProgress: next }
+  }),
 }))

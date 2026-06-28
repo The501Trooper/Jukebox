@@ -5,7 +5,7 @@ import subprocess
 import pytest
 from sqlalchemy import select
 
-from app.db.models import Album, Artist, Media, MediaFile, MediaRoot, MediaType
+from app.db.models import Album, Artist, Media, MediaFile, MediaRoot, MediaType, ScanDirectory
 from app.services.scanner import (
     MediaMetadata,
     _copy_folder_image,
@@ -217,6 +217,208 @@ async def test_scan_root_dedups_across_roots(db_session, tmp_path, monkeypatch):
     await db_session.refresh(media_rows[0])
     assert media_rows[0].is_missing is True
     assert await get_active_file_path(db_session, media_id) is None
+
+
+# ---------------------------------------------------------------------------
+# fast=true folder-level skip
+# ---------------------------------------------------------------------------
+
+def _fake_process_audio(artist_id, album_id, title="Song", track_number=1):
+    async def _inner(session, file_path, covers_dir):
+        return MediaMetadata(
+            title=title,
+            type=MediaType.AUDIO,
+            artist_id=artist_id,
+            album_id=album_id,
+            track_number=track_number,
+            duration_seconds=200.0,
+        )
+    return _inner
+
+
+@pytest.mark.asyncio
+async def test_fast_scan_skips_unchanged_directory(db_session, tmp_path, monkeypatch):
+    import app.services.scanner as scanner_module
+
+    artist = Artist(name="Artist")
+    db_session.add(artist)
+    await db_session.flush()
+
+    root_dir = tmp_path / "root"
+    root_dir.mkdir()
+    (root_dir / "song.mp3").write_bytes(b"")
+
+    root = MediaRoot(path=str(root_dir), label="Root", enabled=True)
+    db_session.add(root)
+    await db_session.flush()
+
+    monkeypatch.setattr(scanner_module, "_process_audio", _fake_process_audio(artist.id, None))
+    covers_dir = str(tmp_path / "covers")
+
+    await scan_root(db_session, root, covers_dir, fast=True)
+    media = (await db_session.execute(select(Media))).scalar_one()
+    assert media.title == "Song"
+
+    # Second fast scan with an unchanged directory shouldn't call
+    # _process_audio at all — patch it to blow up if invoked.
+    async def _boom(session, file_path, covers_dir):
+        raise AssertionError("should not reprocess unchanged directory")
+    monkeypatch.setattr(scanner_module, "_process_audio", _boom)
+
+    await scan_root(db_session, root, covers_dir, fast=True)
+
+    files = (await db_session.execute(select(MediaFile))).scalars().all()
+    assert len(files) == 1
+    assert files[0].is_missing is False
+
+
+@pytest.mark.asyncio
+async def test_fast_scan_rescans_on_new_file(db_session, tmp_path, monkeypatch):
+    import app.services.scanner as scanner_module
+
+    artist = Artist(name="Artist")
+    db_session.add(artist)
+    await db_session.flush()
+
+    root_dir = tmp_path / "root"
+    root_dir.mkdir()
+    (root_dir / "song1.mp3").write_bytes(b"")
+
+    root = MediaRoot(path=str(root_dir), label="Root", enabled=True)
+    db_session.add(root)
+    await db_session.flush()
+
+    monkeypatch.setattr(scanner_module, "_process_audio", _fake_process_audio(artist.id, None, title="Song1"))
+    covers_dir = str(tmp_path / "covers")
+    await scan_root(db_session, root, covers_dir, fast=True)
+
+    # entry_count changes (new file added) — directory must be rescanned.
+    (root_dir / "song2.mp3").write_bytes(b"")
+    monkeypatch.setattr(scanner_module, "_process_audio", _fake_process_audio(artist.id, None, title="Song2"))
+    await scan_root(db_session, root, covers_dir, fast=True)
+
+    titles = {m.title for m in (await db_session.execute(select(Media))).scalars().all()}
+    assert titles == {"Song1", "Song2"}
+
+
+@pytest.mark.asyncio
+async def test_fast_scan_detects_missing_file_after_removal(db_session, tmp_path, monkeypatch):
+    import app.services.scanner as scanner_module
+
+    artist = Artist(name="Artist")
+    db_session.add(artist)
+    await db_session.flush()
+
+    root_dir = tmp_path / "root"
+    root_dir.mkdir()
+    (root_dir / "song1.mp3").write_bytes(b"")
+    (root_dir / "song2.mp3").write_bytes(b"")
+
+    root = MediaRoot(path=str(root_dir), label="Root", enabled=True)
+    db_session.add(root)
+    await db_session.flush()
+
+    call_count = {"n": 0}
+
+    async def fake_process_audio(session, file_path, covers_dir):
+        call_count["n"] += 1
+        return MediaMetadata(
+            title=os.path.basename(file_path),
+            type=MediaType.AUDIO,
+            artist_id=artist.id,
+            album_id=None,
+            track_number=call_count["n"],
+        )
+
+    monkeypatch.setattr(scanner_module, "_process_audio", fake_process_audio)
+    covers_dir = str(tmp_path / "covers")
+    await scan_root(db_session, root, covers_dir, fast=True)
+
+    os.remove(root_dir / "song2.mp3")
+    await scan_root(db_session, root, covers_dir, fast=True)
+
+    files = (await db_session.execute(select(MediaFile))).scalars().all()
+    missing = {f.file_path: f.is_missing for f in files}
+    assert missing[str(root_dir / "song1.mp3")] is False
+    assert missing[str(root_dir / "song2.mp3")] is True
+
+
+@pytest.mark.asyncio
+async def test_force_bypasses_fast_skip(db_session, tmp_path, monkeypatch):
+    import app.services.scanner as scanner_module
+
+    artist = Artist(name="Artist")
+    db_session.add(artist)
+    await db_session.flush()
+
+    root_dir = tmp_path / "root"
+    root_dir.mkdir()
+    (root_dir / "song.mp3").write_bytes(b"")
+
+    root = MediaRoot(path=str(root_dir), label="Root", enabled=True)
+    db_session.add(root)
+    await db_session.flush()
+
+    monkeypatch.setattr(scanner_module, "_process_audio", _fake_process_audio(artist.id, None))
+    covers_dir = str(tmp_path / "covers")
+    await scan_root(db_session, root, covers_dir, fast=True)
+
+    call_count = {"n": 0}
+
+    async def counting_process_audio(session, file_path, covers_dir):
+        call_count["n"] += 1
+        return MediaMetadata(title="Song", type=MediaType.AUDIO, artist_id=artist.id, album_id=None)
+
+    monkeypatch.setattr(scanner_module, "_process_audio", counting_process_audio)
+    await scan_root(db_session, root, covers_dir, fast=True, force=True)
+
+    assert call_count["n"] == 1
+
+
+# ---------------------------------------------------------------------------
+# Scan progress / lifecycle WS broadcasts
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_scan_root_broadcasts_started_and_complete(db_session, tmp_path, monkeypatch):
+    from app.ws.state import manager
+
+    artist = Artist(name="Artist")
+    db_session.add(artist)
+    await db_session.flush()
+
+    root_dir = tmp_path / "root"
+    root_dir.mkdir()
+    (root_dir / "song.mp3").write_bytes(b"")
+
+    root = MediaRoot(path=str(root_dir), label="Root", enabled=True)
+    db_session.add(root)
+    await db_session.flush()
+
+    import app.services.scanner as scanner_module
+    monkeypatch.setattr(scanner_module, "_process_audio", _fake_process_audio(artist.id, None))
+
+    received: list[dict] = []
+
+    async def mock_broadcast(msg):
+        received.append(msg)
+
+    original_broadcast = manager.broadcast
+    manager.broadcast = mock_broadcast
+    try:
+        covers_dir = str(tmp_path / "covers")
+        await scan_root(db_session, root, covers_dir)
+    finally:
+        manager.broadcast = original_broadcast
+
+    events = [m.get("event") for m in received]
+    assert events[0] == "library_scan_started"
+    assert events[-1] == "library_scan_complete"
+    assert all(m.get("root_id") == root.id for m in received)
+
+    complete_msg = received[-1]
+    assert complete_msg["added"] == 1
+    assert complete_msg["total"] == 1
 
 
 # ---------------------------------------------------------------------------

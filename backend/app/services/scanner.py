@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -20,7 +21,7 @@ from mutagen import File as MutagenFile
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Album, Artist, Media, MediaFile, MediaRoot, MediaType
+from app.db.models import Album, Artist, Media, MediaFile, MediaRoot, MediaType, ScanDirectory
 from app.db.session import AsyncSessionLocal
 from app.services.genre_categorizer import categorize as categorize_genre
 
@@ -609,11 +610,17 @@ async def _recompute_missing(session: AsyncSession, media_id: int) -> None:
         await _fts_upsert(session, media_id, media_obj.title, artist_name, album_title)
 
 
-async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: str, force: bool = False) -> int:
+async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: str, force: bool = False, fast: bool = False) -> int:
     """Scan one media_root. Returns count of upserted files.
 
     If `force` is True, re-extract metadata for every file even if it has
     not changed since the last scan (used by the "Refresh Metadata" action).
+
+    If `fast` is True, also skip walking into a directory's files entirely
+    when its entry count and mtime haven't changed since the last scan (see
+    ScanDirectory). This catches added/removed/renamed files but not an
+    existing file silently overwritten in place with the same name. Ignored
+    when `force` is True.
     """
     root_id = media_root.id
     root_path_str = media_root.path
@@ -621,6 +628,16 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
     if not root_path.exists():
         logger.warning("Media root does not exist: %s", root_path)
         return 0
+
+    try:
+        from app.ws.state import manager as ws_manager
+        await ws_manager.broadcast({
+            "event": "library_scan_started",
+            "root_id": root_id,
+            "label": media_root.label,
+        })
+    except Exception:
+        pass
 
     # Collect all known MediaFile rows for this root (for removal detection)
     existing = await session.execute(
@@ -630,8 +647,72 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
     seen_paths: set[str] = set()
     upserted = 0
     changed_media_ids: set[int] = set()
+    folders_scanned = 0
+    last_progress_broadcast = time.monotonic()
+
+    scan_dirs_map: dict[str, ScanDirectory] = {}
+    if fast and not force:
+        existing_dirs = await session.execute(
+            select(ScanDirectory).where(ScanDirectory.media_root_id == root_id)
+        )
+        scan_dirs_map = {sd.relative_path: sd for sd in existing_dirs.scalars().all()}
 
     for dirpath, _dirs, filenames in os.walk(root_path):
+        folders_scanned += 1
+        if time.monotonic() - last_progress_broadcast > 1.0:
+            last_progress_broadcast = time.monotonic()
+            try:
+                from app.ws.state import manager as ws_manager
+                await ws_manager.broadcast({
+                    "event": "library_scan_progress",
+                    "root_id": root_id,
+                    "folders_scanned": folders_scanned,
+                    "files_upserted": upserted,
+                })
+            except Exception:
+                pass
+
+        if fast and not force:
+            relative_path = os.path.relpath(dirpath, root_path)
+            try:
+                dir_stat = os.stat(dirpath)
+            except OSError:
+                dir_stat = None
+
+            if dir_stat is not None:
+                entry_count = len(filenames)
+                dir_mtime = datetime.fromtimestamp(dir_stat.st_mtime, tz=timezone.utc)
+                existing_dir = scan_dirs_map.get(relative_path)
+
+                if (
+                    existing_dir is not None
+                    and existing_dir.entry_count == entry_count
+                    and dir_mtime <= existing_dir.dir_mtime.replace(tzinfo=timezone.utc)
+                ):
+                    # Directory unchanged since last scan — skip statting
+                    # every file in it, just mark them all seen so the
+                    # missing-file pass below doesn't flag them.
+                    for filename in filenames:
+                        suffix = Path(filename).suffix.lower()
+                        if suffix in AUDIO_EXTENSIONS or suffix in VIDEO_EXTENSIONS:
+                            seen_paths.add(str(Path(dirpath) / filename))
+                    continue
+
+                if existing_dir is not None:
+                    existing_dir.entry_count = entry_count
+                    existing_dir.dir_mtime = dir_mtime
+                    existing_dir.last_scanned_at = datetime.now(timezone.utc)
+                else:
+                    existing_dir = ScanDirectory(
+                        media_root_id=root_id,
+                        relative_path=relative_path,
+                        entry_count=entry_count,
+                        dir_mtime=dir_mtime,
+                        last_scanned_at=datetime.now(timezone.utc),
+                    )
+                    session.add(existing_dir)
+                    scan_dirs_map[relative_path] = existing_dir
+
         for filename in sorted(filenames, key=str.lower):
             suffix = Path(filename).suffix.lower()
             full_path = str(Path(dirpath) / filename)
@@ -764,6 +845,11 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
                     select(MediaFile).where(MediaFile.media_root_id == root_id)
                 )
                 existing_map = {mf.file_path: mf for mf in existing.scalars().all()}
+                if fast and not force:
+                    existing_dirs = await session.execute(
+                        select(ScanDirectory).where(ScanDirectory.media_root_id == root_id)
+                    )
+                    scan_dirs_map = {sd.relative_path: sd for sd in existing_dirs.scalars().all()}
 
     # Mark MediaFile rows for files no longer on disk as missing (soft-delete)
     stale_files = [mf for path, mf in existing_map.items() if path not in seen_paths]
@@ -779,6 +865,21 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
 
     media_root.last_scanned_at = datetime.now(timezone.utc)
     await session.commit()
+
+    try:
+        from app.ws.state import manager as ws_manager
+        total = (await session.execute(
+            select(func.count()).select_from(MediaFile).where(MediaFile.media_root_id == root_id)
+        )).scalar_one()
+        await ws_manager.broadcast({
+            "event": "library_scan_complete",
+            "root_id": root_id,
+            "added": upserted,
+            "total": total,
+        })
+    except Exception:
+        pass
+
     return upserted
 
 
@@ -913,7 +1014,7 @@ async def repair_split_artists(session: AsyncSession, repairs: list[tuple[list[s
     await session.flush()
 
 
-async def scan_all(covers_dir: str | None = None, force: bool = False) -> dict[int, int]:
+async def scan_all(covers_dir: str | None = None, force: bool = False, fast: bool = False) -> dict[int, int]:
     """Scan all enabled media_roots. Returns {root_id: files_upserted}."""
     from app.config import settings as cfg
     if covers_dir is None:
@@ -926,22 +1027,9 @@ async def scan_all(covers_dir: str | None = None, force: bool = False) -> dict[i
         roots = result.scalars().all()
         counts: dict[int, int] = {}
         for root in roots:
-            count = await scan_root(session, root, covers_dir, force=force)
+            count = await scan_root(session, root, covers_dir, force=force, fast=fast)
             counts[root.id] = count
             logger.info("Scanned root %s: %d files upserted", root.path, count)
-            try:
-                from app.ws.state import manager as ws_manager
-                total = (await session.execute(
-                    select(func.count()).select_from(MediaFile).where(MediaFile.media_root_id == root.id)
-                )).scalar_one()
-                await ws_manager.broadcast({
-                    "event": "library_scan_complete",
-                    "root_id": root.id,
-                    "added": count,
-                    "total": total,
-                })
-            except Exception:
-                pass
 
         # Merge compound-name artists, then deduplicate case/special-char variants
         await _cleanup_compound_artists(session)

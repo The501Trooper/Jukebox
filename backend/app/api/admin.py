@@ -225,7 +225,7 @@ async def browse_directories(
 # Scan trigger + status
 # ---------------------------------------------------------------------------
 
-def _run_scan(root_id: int | None, force: bool = False) -> None:
+def _run_scan(root_id: int | None, force: bool = False, fast: bool = False) -> None:
     import asyncio
     from app.config import settings
     from app.db.session import AsyncSessionLocal
@@ -235,9 +235,9 @@ def _run_scan(root_id: int | None, force: bool = False) -> None:
             if root_id is not None:
                 root = await session.get(MediaRoot, root_id)
                 if root:
-                    await scanner_service.scan_root(session, root, settings.covers_dir, force=force)
+                    await scanner_service.scan_root(session, root, settings.covers_dir, force=force, fast=fast)
             else:
-                await scanner_service.scan_all(settings.covers_dir, force=force)
+                await scanner_service.scan_all(settings.covers_dir, force=force, fast=fast)
         # A scan may have changed which bumpers are eligible (first scan of a
         # newly-flagged bumper root, or new/removed files in it).
         from app.services import queue_manager as qm
@@ -251,6 +251,7 @@ async def trigger_scan(
     background_tasks: BackgroundTasks,
     root_id: int | None = None,
     force: bool = False,
+    fast: bool = False,
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_role("admin")),
 ):
@@ -258,13 +259,19 @@ async def trigger_scan(
 
     Pass ?force=true to re-extract metadata for every file, even if it
     hasn't changed since the last scan (used by "Refresh Metadata").
+
+    Pass ?fast=true to also skip walking into directories whose entry count
+    and mtime haven't changed since the last scan — speeds up incremental
+    scans on very large libraries (10,000+ files) or slow NAS/network
+    shares, at the cost of not detecting a file silently overwritten in
+    place with the same name. Ignored if force=true is also set.
     """
     if root_id is not None:
         root = await db.get(MediaRoot, root_id)
         if root is None:
             raise HTTPException(status_code=404, detail="Media root not found")
-    background_tasks.add_task(_run_scan, root_id, force)
-    return {"status": "scan started", "root_id": root_id, "force": force}
+    background_tasks.add_task(_run_scan, root_id, force, fast)
+    return {"status": "scan started", "root_id": root_id, "force": force, "fast": fast}
 
 
 @router.get("/bumpers/status")

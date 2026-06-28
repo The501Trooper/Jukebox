@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { IconX, IconTrash, IconCheck, IconChevronDown, IconChevronRight } from '@tabler/icons-react'
 import { useUiStore, UI_SCALE_OPTIONS, UI_SCALE_LABELS } from '../store/uiStore'
 import { useConfigStore } from '../store/configStore'
@@ -798,7 +798,7 @@ function LibraryTab() {
   const [rows, setRows] = useState<RootRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [scanning, setScanning] = useState<Record<number | 'all', boolean>>({} as Record<number | 'all', boolean>)
+  const scanProgress = useUiStore(s => s.scanProgress)
   const [refreshing, setRefreshing] = useState<Record<number | 'all', boolean>>({} as Record<number | 'all', boolean>)
   const [deleteConfirm, setDeleteConfirm] = useState<Record<number, boolean>>({})
   const [updatingMetadata, setUpdatingMetadata] = useState(false)
@@ -848,6 +848,16 @@ function LibraryTab() {
 
   useEffect(() => { load() }, [load])
 
+  // Refresh counts/timestamps once a root's scan finishes (its entry
+  // disappears from scanProgress, set by the library_scan_complete WS event).
+  const prevScanningIdsRef = useRef<Set<number>>(new Set())
+  useEffect(() => {
+    const currentIds = new Set(Object.keys(scanProgress).map(Number))
+    const justFinished = [...prevScanningIdsRef.current].some(id => !currentIds.has(id))
+    if (justFinished) load()
+    prevScanningIdsRef.current = currentIds
+  }, [scanProgress, load])
+
   async function handleUpdateMetadata() {
     setUpdatingMetadata(true)
     try { await apiTriggerUpdateMetadata() } catch { /* silent */ }
@@ -880,14 +890,12 @@ function LibraryTab() {
   }
 
   async function handleScan(rootId?: number) {
-    const key = rootId ?? 'all'
-    setScanning(s => ({ ...s, [key]: true }))
     try {
       await apiTriggerScan(rootId)
     } catch { /* silent */ }
-    // Revert button after 3s, refresh status after 5s
-    setTimeout(() => setScanning(s => ({ ...s, [key]: false })), 3000)
-    setTimeout(() => load(), 5000)
+    // No optimistic/timeout-based state needed — the library_scan_started /
+    // library_scan_progress / library_scan_complete WS events drive
+    // scanProgress directly, and the effect above refreshes load() on completion.
   }
 
   async function handleRefreshMetadata(rootId?: number) {
@@ -957,11 +965,11 @@ function LibraryTab() {
         <div style={s.sectionLabel}>Library Roots</div>
         <div style={{ display: 'flex', gap: 6 }}>
           <button
-            style={{ ...s.smallBtn, ...(scanning['all'] ? { opacity: 0.6 } : {}) }}
+            style={{ ...s.smallBtn, ...(Object.keys(scanProgress).length > 0 ? { opacity: 0.6 } : {}) }}
             onClick={() => handleScan()}
-            disabled={!!scanning['all']}
+            disabled={Object.keys(scanProgress).length > 0}
           >
-            {scanning['all'] ? 'Scanning…' : 'Scan All'}
+            {Object.keys(scanProgress).length > 0 ? 'Scanning…' : 'Scan All'}
           </button>
           <button
             style={{ ...s.smallBtn, ...(updatingMetadata ? { opacity: 0.6 } : {}) }}
@@ -998,6 +1006,11 @@ function LibraryTab() {
                 <div style={s.rootMeta}>
                   {row.audio_count} audio · {row.video_count} video · scanned {formatRelativeTime(row.last_scanned_at)}
                 </div>
+                {scanProgress[row.root_id] && (
+                  <div style={{ ...s.rootMeta, color: 'var(--text-tertiary)' }}>
+                    Scanning… {scanProgress[row.root_id].foldersScanned} folders, {scanProgress[row.root_id].filesUpserted} files
+                  </div>
+                )}
               </div>
               <label
                 style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--text-tertiary)', cursor: 'pointer' }}
@@ -1012,11 +1025,11 @@ function LibraryTab() {
                 Bumper library
               </label>
               <button
-                style={{ ...s.smallBtn, ...(scanning[row.root_id] ? { opacity: 0.6 } : {}) }}
+                style={{ ...s.smallBtn, ...(scanProgress[row.root_id] ? { opacity: 0.6 } : {}) }}
                 onClick={() => handleScan(row.root_id)}
-                disabled={!!scanning[row.root_id]}
+                disabled={!!scanProgress[row.root_id]}
               >
-                {scanning[row.root_id] ? 'Scanning…' : 'Scan'}
+                {scanProgress[row.root_id] ? 'Scanning…' : 'Scan'}
               </button>
               <button
                 style={{ ...s.smallBtn, ...(refreshing[row.root_id] ? { opacity: 0.6 } : {}) }}
