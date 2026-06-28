@@ -12,9 +12,9 @@ type HlsLike = {
 
 // Minimum buffer ahead of currentTime (seconds) before resuming playback
 // after a pipeline reset — see resetHlsPipeline below.
-const RESUME_BUFFER_TARGET = 1.5
+const RESUME_BUFFER_TARGET = 2.5
 // Safety cap: resume even if the buffer target was never reached.
-const RESUME_BUFFER_TIMEOUT_MS = 4000
+const RESUME_BUFFER_TIMEOUT_MS = 6000
 
 /**
  * Full hls.js pipeline reset: detach → loadSource → attach, then resume
@@ -243,6 +243,7 @@ export default function StreamPlayer({
 
     const resumingFromIdle = !isInitialMount && nowPlayingId !== null && prevIdRef.current === null
     const normalTrackChange = nowPlayingId !== null && prevIdRef.current !== null && prevIdRef.current !== nowPlayingId
+    const queueBecameEmpty = !isInitialMount && nowPlayingId === null && prevIdRef.current !== null
 
     // TEMP DIAGNOSTICS: log every nowPlayingId transition and whether it
     // triggers a pipeline reset.
@@ -252,7 +253,36 @@ export default function StreamPlayer({
       isInitialMount,
       resumingFromIdle,
       normalTrackChange,
+      queueBecameEmpty,
     })
+
+    if (queueBecameEmpty) {
+      const hls = hlsRef.current as HlsLike | null
+      const video = videoElRef.current
+      if (hls && video) {
+        // Queue drained: stop fetching new segments and freeze the video on
+        // the current frame instead of letting hls.js drain its existing
+        // buffer (up to maxBufferLength = 6s) into the speakers after the
+        // backend has stopped producing audio. No Phase-2 reset is scheduled
+        // here — the existing NETWORK_ERROR handler already owns idle-stream
+        // recovery, and a fresh reset fires naturally on the next
+        // resumingFromIdle transition when a track is added back.
+        //
+        // resettingRef stays true for the entire idle stretch (cleared only
+        // when resumingFromIdle's Phase 2 fires below). Previously this was
+        // reset to false immediately, which left the stall watchdog active
+        // while genuinely idle: a 'waiting' event firing after pause() (e.g.
+        // from MSE buffer eviction with no new segments arriving) would pass
+        // its `resettingRef.current` guard, and the watchdog's backoff loop
+        // would repeatedly resetHlsPipeline() against the same static,
+        // never-advancing manifest — replaying its tail segments (the
+        // trailing padding/last few seconds of the finished track) on each
+        // attempt, which is exactly the "last section keeps repeating" bug.
+        resettingRef.current = true
+        hls.stopLoad()
+        video.pause()
+      }
+    }
 
     if (resumingFromIdle || normalTrackChange) {
       const hls = hlsRef.current as HlsLike | null
@@ -260,38 +290,45 @@ export default function StreamPlayer({
       if (hls && video) {
         // Two-phase pipeline reset on track change:
         //
-        // Phase 1 (immediate): stop fetching segments so no more of the old
-        // track loads into the buffer.  We intentionally do NOT call
+        // Phase 1 (immediate): stop fetching segments and freeze video on the
+        // current frame so no more of the old track loads into the buffer or
+        // continues to play out of it.  We intentionally do NOT call
         // detachMedia() here — that would fire a fatal hls.js NETWORK_ERROR
         // which triggers the error handler 1000 ms later, causing a competing
         // reconnect before FFmpeg has written any new-track segments.  By only
-        // calling stopLoad(), the video element freezes on the last decoded
-        // frame (acceptable — user pressed skip) without disturbing hls.js
-        // internal state in a way that triggers the error path.
+        // calling stopLoad(), hls.js internal state isn't disturbed in a way
+        // that triggers the error path.
         resettingRef.current = true
         hls.stopLoad()
+        video.pause()
 
         // Phase 2 (delayed): full pipeline reset once FFmpeg has had enough
         // time to start and write new segments.
         //
-        // Timeline after a skip:
+        // Timeline after a skip (warm FFmpeg, normalTrackChange):
         //   T+0:      WS now_playing_changed fires; FFmpeg B process is spawned
         //   T+200ms:  FFmpeg B finishes startup (codec init, file open)
         //   T+700ms:  FFmpeg B writes first 0.5 s segment + manifest
         //   T+2500ms: we reconnect → 3+ B segments on disk → live edge is B
         //
-        // If we reconnect too early (< ~700 ms) the manifest still belongs to
-        // the previous track, so hls.js fetches the old track's segments and
-        // the video stays on the wrong track.
+        // resumingFromIdle is a cold start instead — no warm codec pipeline or
+        // open file handle, so FFmpeg startup can take meaningfully longer
+        // (especially for large files on a slow NAS). Use a longer delay so
+        // we don't reconnect to a manifest with zero valid new-track segments.
+        //
+        // If we reconnect too early the manifest still belongs to the
+        // previous track, so hls.js fetches the old track's segments and the
+        // video stays on the wrong track.
         //
         // Order matters: loadSource BEFORE attachMedia — reversing it leaves
         // hls.js's BufferController waiting for an event that only fires in the
         // loadSource→attachMedia order, causing MANIFEST_PARSED without
         // SourceBuffer creation → no segment requests (rs=0 stall).
+        const resetDelay = resumingFromIdle ? 4500 : 2500
         setTimeout(() => {
           resettingRef.current = false
           resetHlsPipeline('track change')
-        }, 2500)
+        }, resetDelay)
       }
     }
     prevIdRef.current = nowPlayingId

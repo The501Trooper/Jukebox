@@ -429,6 +429,21 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
   /player shows blank now-playing info while a bumper plays. See
   `docs/phases/bumper-videos-todo.md`.
 
+#### Bug Fixes
+- [ ] **Scanner crash on non-UTF8 NAS filenames** — `backend/app/services/scanner.py`
+  throws `UnicodeEncodeError` (surrogate-escape bytes, e.g. `Ana\udcefs Mitchell/...`)
+  for any file whose path contains invalid UTF-8, then the initial startup scan
+  fails outright with `greenlet_spawn has not been called`. Apply the same
+  surrogate-escape sanitization already used in the `browse-directories` admin
+  endpoint (`.encode("utf-8", "replace").decode("utf-8")`). Found 2026-06-28
+  while investigating HLS playback stalls (see `docs/hls-playback-fixes-2026-06-27.md`)
+  — a long-running scan with many bad filenames can starve the asyncio event
+  loop, which was initially mistaken for a playback-specific bug.
+- [ ] **`/api/config/default-cover` returns 404** — no fallback image is served
+  when a track has no cover art; the frontend should get a real placeholder
+  image or a documented 204/blank response instead of a bare 404. Found
+  2026-06-28 during HLS playback testing.
+
 ### Explicitly out of scope
 - ~~Media Session API~~ — no need for lock-screen controls or headphone buttons
 - ~~Crossfade / gapless playback~~ — brief silence between tracks is acceptable
