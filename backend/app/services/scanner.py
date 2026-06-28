@@ -639,11 +639,9 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
     except Exception:
         pass
 
-    # Collect all known MediaFile rows for this root (for removal detection)
-    existing = await session.execute(
-        select(MediaFile).where(MediaFile.media_root_id == root_id)
-    )
-    existing_map: dict[str, MediaFile] = {mf.file_path: mf for mf in existing.scalars().all()}
+    # Existing MediaFile rows are looked up per-directory below (not preloaded
+    # for the whole root) to keep memory proportional to one directory's file
+    # count rather than the entire library.
     seen_paths: set[str] = set()
     upserted = 0
     changed_media_ids: set[int] = set()
@@ -712,6 +710,24 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
                     )
                     session.add(existing_dir)
                     scan_dirs_map[relative_path] = existing_dir
+
+        # Batch-lookup existing MediaFile rows for just this directory's
+        # media files, instead of preloading the whole root up front.
+        dir_full_paths = [
+            str(Path(dirpath) / filename)
+            for filename in filenames
+            if Path(filename).suffix.lower() in AUDIO_EXTENSIONS
+            or Path(filename).suffix.lower() in VIDEO_EXTENSIONS
+        ]
+        existing_map: dict[str, MediaFile] = {}
+        if dir_full_paths:
+            existing = await session.execute(
+                select(MediaFile).where(
+                    MediaFile.media_root_id == root_id,
+                    MediaFile.file_path.in_(dir_full_paths),
+                )
+            )
+            existing_map = {mf.file_path: mf for mf in existing.scalars().all()}
 
         for filename in sorted(filenames, key=str.lower):
             suffix = Path(filename).suffix.lower()
@@ -841,19 +857,37 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
                 # Re-sync in-memory state with the now-rolled-back session:
                 # any not-yet-committed MediaFile rows added since the last
                 # commit were discarded, so drop them from existing_map too.
-                existing = await session.execute(
-                    select(MediaFile).where(MediaFile.media_root_id == root_id)
-                )
-                existing_map = {mf.file_path: mf for mf in existing.scalars().all()}
+                # Re-query is scoped to this directory's files only.
+                if dir_full_paths:
+                    existing = await session.execute(
+                        select(MediaFile).where(
+                            MediaFile.media_root_id == root_id,
+                            MediaFile.file_path.in_(dir_full_paths),
+                        )
+                    )
+                    existing_map = {mf.file_path: mf for mf in existing.scalars().all()}
+                else:
+                    existing_map = {}
                 if fast and not force:
                     existing_dirs = await session.execute(
                         select(ScanDirectory).where(ScanDirectory.media_root_id == root_id)
                     )
                     scan_dirs_map = {sd.relative_path: sd for sd in existing_dirs.scalars().all()}
 
-    # Mark MediaFile rows for files no longer on disk as missing (soft-delete)
-    stale_files = [mf for path, mf in existing_map.items() if path not in seen_paths]
-    if stale_files:
+    # Mark MediaFile rows for files no longer on disk as missing (soft-delete).
+    # Query only id/path/media_id columns (not full ORM hydration of every
+    # MediaFile row in the root) to find which ones are stale, then fetch
+    # just those specific rows to update.
+    lightweight = await session.execute(
+        select(MediaFile.id, MediaFile.file_path, MediaFile.media_id).where(
+            MediaFile.media_root_id == root_id
+        )
+    )
+    stale_ids = [row.id for row in lightweight if row.file_path not in seen_paths]
+    if stale_ids:
+        stale_files = (await session.execute(
+            select(MediaFile).where(MediaFile.id.in_(stale_ids))
+        )).scalars().all()
         for mf in stale_files:
             mf.is_missing = True
             changed_media_ids.add(mf.media_id)
@@ -963,24 +997,30 @@ async def _deduplicate_artists_by_key(session: AsyncSession) -> None:
     Backfills name_key for any rows that predate the migration, then groups by
     key. Within each group the richest display name wins; the rest are merged in.
     """
-    result = await session.execute(select(Artist))
-    all_artists = result.scalars().all()
-
-    # Backfill name_key for legacy rows that don't have it yet
-    for artist in all_artists:
-        if not artist.name_key:
+    # Backfill name_key for legacy rows that don't have it yet. Only hydrate
+    # full Artist objects for rows actually needing the backfill, not the
+    # whole table.
+    needs_backfill = (await session.execute(
+        select(Artist.id).where(Artist.name_key.is_(None))
+    )).scalars().all()
+    if needs_backfill:
+        rows = (await session.execute(
+            select(Artist).where(Artist.id.in_(needs_backfill))
+        )).scalars().all()
+        for artist in rows:
             artist.name_key = _normalize_artist_name(artist.name)
-    await session.flush()
+        await session.flush()
 
-    # Re-fetch after backfill
-    result = await session.execute(select(Artist))
-    all_artists = result.scalars().all()
+    # Group by normalized key using lightweight (id, name, name_key) rows —
+    # avoids hydrating every Artist row in the table just to group them.
+    lightweight = (await session.execute(
+        select(Artist.id, Artist.name, Artist.name_key)
+    )).all()
 
-    # Group by normalized key
     from collections import defaultdict
-    groups: dict[str, list[Artist]] = defaultdict(list)
-    for artist in all_artists:
-        groups[artist.name_key or _normalize_artist_name(artist.name)].append(artist)
+    groups: dict[str, list] = defaultdict(list)
+    for row in lightweight:
+        groups[row.name_key or _normalize_artist_name(row.name)].append(row)
 
     for key, group in groups.items():
         if len(group) < 2:
@@ -988,12 +1028,15 @@ async def _deduplicate_artists_by_key(session: AsyncSession) -> None:
         # Sort richest first; that row becomes the canonical display name
         group.sort(key=lambda a: _name_richness(a.name), reverse=True)
         keeper = group[0]
-        for duplicate in group[1:]:
+        for dup_row in group[1:]:
             logger.info(
                 "Deduplicating artist %r (id=%d) → %r (id=%d)",
-                duplicate.name, duplicate.id, keeper.name, keeper.id,
+                dup_row.name, dup_row.id, keeper.name, keeper.id,
             )
-            await _merge_artist_into(session, duplicate, keeper.name)
+            # Only fetch the full Artist object for rows that actually need merging.
+            duplicate = await session.get(Artist, dup_row.id)
+            if duplicate is not None:
+                await _merge_artist_into(session, duplicate, keeper.name)
         # Ensure keeper holds the best display name (already sorted above)
 
     await session.flush()

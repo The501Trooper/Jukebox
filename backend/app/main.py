@@ -235,6 +235,13 @@ async def _bootstrap_admin() -> None:
         await session.commit()
 
 
+async def _deduplicate_artists_on_startup() -> None:
+    """Fix any pre-existing artist name duplicates without requiring a full rescan."""
+    async with AsyncSessionLocal() as session:
+        await scanner_service._deduplicate_artists_by_key(session)
+        await session.commit()
+
+
 async def _auto_configure_media() -> None:
     """Register MEDIA_PATHS env var entries as media roots and trigger an initial scan."""
     raw = os.environ.get("MEDIA_PATHS", "").strip()
@@ -279,10 +286,7 @@ async def lifespan(app: FastAPI):
     await get_or_create_secret_key()
     await _bootstrap_kiosk()
     await _bootstrap_admin()
-    # Fix any pre-existing artist name duplicates without requiring a full rescan
-    async with AsyncSessionLocal() as _session:
-        await scanner_service._deduplicate_artists_by_key(_session)
-        await _session.commit()
+    asyncio.create_task(_deduplicate_artists_on_startup())
     asyncio.create_task(_auto_configure_media())
     playback = asyncio.create_task(_playback_loop())
     ticker = asyncio.create_task(_playback_tick_loop())
