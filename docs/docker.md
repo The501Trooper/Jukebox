@@ -154,6 +154,19 @@ Only one process should write to the SQLite DB at a time. If you see this error:
 - Make sure only one container is running (`docker compose down` then `docker compose up`)
 - Do not mount the SQLite DB file as both a bind mount and a named volume
 
+### Docker Desktop (`vmmemWSL`) using too much RAM
+On Windows, Docker Desktop runs containers inside a WSL2 VM that may claim up
+to 50% of host RAM and is slow to release cached file memory (library scans
+make this worse). The Jukebox container itself is not the main cost. Cap the VM
+by creating `%USERPROFILE%\.wslconfig`:
+```ini
+[wsl2]
+memory=3GB
+```
+Then run `wsl --shutdown` and restart Docker Desktop. See
+`docs/phases/windows-native-install-research.md` for measurements and the
+(tabled) Docker-free install option.
+
 ### `jukebox.local` doesn't resolve
 Avahi mDNS propagation through Docker Desktop on Windows is unreliable. Use the host's LAN IP directly for cross-device testing. mDNS will work correctly when deployed on a Linux home server.
 
