@@ -10,6 +10,7 @@ import logging
 import os
 import signal
 import time
+from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -27,6 +28,14 @@ Path(settings.hls_dir).mkdir(parents=True, exist_ok=True)
 STALL_TIMEOUT = 20.0       # seconds without a new segment before declaring a stall
 STALL_GRACE_PERIOD = 20.0  # seconds to allow FFmpeg to produce its first segment
 STALL_CHECK_INTERVAL = 5.0 # how often the watchdog checks
+
+# How many bytes of FFmpeg output (stdout+stderr merged) to retain for error
+# logging. The output pipe MUST be drained continuously during playback (see
+# _drain_output) — an unread pipe fills after ~200KB (measured: OS pipe +
+# asyncio StreamReader buffers) and FFmpeg then blocks on write() and stops
+# encoding entirely, which the stall watchdog eventually kills, cutting long /
+# high-output (e.g. VFR music video) tracks off mid-song.
+OUTPUT_TAIL_BYTES = 262144  # keep ~last 256KB (well over the 1500 chars we log)
 
 # SIGSTOP is POSIX-only (used to truly suspend the FFmpeg subprocess on
 # pause). It doesn't exist in the `signal` module on native Windows. The
@@ -57,6 +66,9 @@ class FFmpegPlayer:
         self._paused_at: Optional[float] = None
         self._cumulative_paused_duration: float = 0.0
         self._resumed_at: Optional[float] = None
+        # Rolling tail of the current FFmpeg process's merged stdout/stderr,
+        # filled by _drain_output(). Bounded to ~OUTPUT_TAIL_BYTES.
+        self._output_tail: deque[bytes] = deque()
 
     @property
     def now_playing(self) -> Optional[TrackInfo]:
@@ -171,6 +183,7 @@ class FFmpegPlayer:
         seek_offset = 0.0
         skipped = False
         stalled = False
+        drain_task: Optional[asyncio.Task] = None
 
         while True:
             cmd = self._build_cmd(file_path, media_type, cover_art_path, seek_offset)
@@ -187,6 +200,11 @@ class FFmpegPlayer:
                 logger.error("Failed to start FFmpeg: %s", exc)
                 self._current = None
                 return False
+
+            # Drain the output pipe continuously so FFmpeg never blocks on a full
+            # pipe (which would freeze encoding). Fresh task + tail per spawn.
+            self._output_tail.clear()
+            drain_task = asyncio.create_task(self._drain_output(self._process.stdout))
 
             proc_task = asyncio.create_task(self._process.wait())
             skip_task = asyncio.create_task(self._skip_event.wait())
@@ -220,6 +238,11 @@ class FFmpegPlayer:
                     except asyncio.TimeoutError:
                         pass
 
+                # This process is done; its drain task will hit EOF and finish.
+                # A fresh one starts on the next spawn.
+                if drain_task is not None:
+                    drain_task.cancel()
+
                 self._update_segment_counter()
 
                 if self._paused_at is not None:
@@ -240,17 +263,6 @@ class FFmpegPlayer:
                 STALL_TIMEOUT, media_id, file_path,
             )
 
-        # Read FFmpeg stdout/stderr
-        if self._process and self._process.returncode != 0:
-            try:
-                output_data = await asyncio.wait_for(self._process.stdout.read() if self._process.stdout else b"", timeout=1.0)
-                if output_data:
-                    output_str = output_data.decode(errors='replace')
-                    # Log last 1500 chars of FFmpeg output for debugging
-                    logger.error("FFmpeg output (last 1500 chars):\n%s", output_str[-1500:])
-            except Exception as exc:
-                logger.debug("Failed to read FFmpeg output: %s", exc)
-
         if (skipped or stalled) and self._process.returncode is None:
             try:
                 if stalled or self._paused:
@@ -270,6 +282,23 @@ class FFmpegPlayer:
                 except ProcessLookupError:
                     pass
 
+        # The process has now exited (or been killed), so its output pipe is at
+        # EOF and the drain task will finish on its own. Wait briefly for the
+        # final bytes to land in the rolling tail, then log it on failure.
+        if drain_task is not None:
+            try:
+                await asyncio.wait_for(asyncio.shield(drain_task), timeout=2.0)
+            except asyncio.TimeoutError:
+                # Don't catch CancelledError: if run_track itself is being
+                # cancelled (e.g. app shutdown), that must propagate.
+                drain_task.cancel()
+
+        if self._process and self._process.returncode not in (0, None):
+            output_str = self._output_tail_text()
+            if output_str:
+                # Log last 1500 chars of FFmpeg output for debugging
+                logger.error("FFmpeg output (last 1500 chars):\n%s", output_str[-1500:])
+
         logger.info(
             "FFmpeg done   media_id=%d  exit=%s  skipped=%s  stalled=%s",
             media_id, self._process.returncode, skipped, stalled,
@@ -279,6 +308,26 @@ class FFmpegPlayer:
         self._current = None
         self._update_segment_counter()
         return not skipped and not stalled
+
+    async def _drain_output(self, stream: asyncio.StreamReader) -> None:
+        """
+        Continuously read FFmpeg's merged stdout/stderr so it never blocks on
+        write() (see OUTPUT_TAIL_BYTES). Retains only a bounded rolling tail of
+        the output for error logging. Exits when the pipe reaches EOF (i.e. the
+        process has closed its output, which happens when it exits or is killed).
+        """
+        total = 0
+        while True:
+            chunk = await stream.read(65536)
+            if not chunk:
+                break
+            self._output_tail.append(chunk)
+            total += len(chunk)
+            while total > OUTPUT_TAIL_BYTES and len(self._output_tail) > 1:
+                total -= len(self._output_tail.popleft())
+
+    def _output_tail_text(self) -> str:
+        return b"".join(self._output_tail).decode(errors="replace")
 
     def _latest_segment_mtime(self) -> Optional[float]:
         """Return the mtime of the most recently written HLS segment, if any."""
