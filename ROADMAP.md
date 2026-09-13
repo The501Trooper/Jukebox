@@ -429,6 +429,17 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
   /player shows blank now-playing info while a bumper plays. See
   `docs/phases/bumper-videos-todo.md`.
 
+#### Deployment
+- [ ] **Windows native (Docker-free) install** — *tabled, not scheduled.*
+  Optional second install mode that runs the backend, FFmpeg, and SQLite
+  directly on Windows without Docker Desktop, for low-RAM machines where the
+  WSL2 VM + Docker Desktop overhead is the problem. Researched 2026-09-13:
+  backend test suite passes and the app boots natively; remaining work is
+  replacing supervisord/nginx/Avahi/entrypoint.sh, a Windows pause
+  implementation, an HLS segment file-lock fix, path defaults, and an
+  installer. Immediate mitigation for affected users is a `.wslconfig` memory
+  cap. See `docs/phases/windows-native-install-research.md`.
+
 #### Bug Fixes
 - [ ] **Scanner crash on non-UTF8 NAS filenames** — `backend/app/services/scanner.py`
   throws `UnicodeEncodeError` (surrogate-escape bytes, e.g. `Ana\udcefs Mitchell/...`)
