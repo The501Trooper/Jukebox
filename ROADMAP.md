@@ -420,6 +420,22 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
 #### Admin Settings
 - [x] **Downloader settings tab + yt-dlp configurability** — new admin-only "Downloader" tab in Settings (preferred output format, configurable download path template); yt-dlp auto-updates itself non-fatally on container start; pasted YouTube URLs are sanitized to strip playlist/radio parameters before download. See `docs/phases/ytdlp-downloader-settings-todo.md`.
 
+#### Downloader
+- [ ] **YouTube audio downloader (singles + albums)** — Download modal gains a
+  Video | Audio toggle. Audio mode accepts single tracks and YouTube Music album
+  URLs (`OLAK5uy_…` / `MPREb_…`; other playlists rejected), downloads
+  best audio in the admin's preferred audio format (m4a default, mp3), cleans
+  tags from yt-dlp's info JSON (first artist, album artist, album, track number,
+  year), writes them with Mutagen, and files tracks at
+  `Artist/Album/NN - Title.ext` (`Artist/Singles/Title.ext` when no album).
+  Fully automatic — no metadata step. Separate `archive-audio.txt`. See
+  `docs/phases/ytdlp-audio-downloader-todo.md`.
+- [ ] **Convert downloads to preferred format** — *future, not scheduled.*
+  Admin-only action in Settings → Downloader that converts every
+  YouTube-downloaded audio/video file not already in the preferred audio/video
+  format into that format (YouTube doesn't always offer the preferred format at
+  download time). Manual trigger only — not run automatically after downloads.
+
 #### Playback / Ambience
 - [ ] **Bumper videos** — optional MTV/Adult-Swim-style interstitial clips
   inserted into the queue every N songs; configurable media root
