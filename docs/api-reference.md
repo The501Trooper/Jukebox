@@ -444,7 +444,9 @@ Start a yt-dlp download in the background. Advanced or Admin role. Returns immed
 { "event": "ytdlp_complete", "mode": "audio", "status": "error", "message": "Already in the audio download archive — nothing new to download." }
 ```
 
-An audio album where some tracks fail still reports `success` as long as at least one track downloaded; the failures are listed in `errors`.
+An audio album where some tracks fail still reports `success` as long as at least one track downloaded; the failures are listed in `errors`. A track that downloads but fails while being tagged or copied into the library is also listed in `errors`, and its ID is removed from `archive-audio.txt` so retrying the same URL picks it up again.
+
+Audio mode only accepts YouTube hosts (`youtube.com`, `www.`, `m.`, `music.`, `youtu.be`; input without a scheme is treated as `https://`). Anything else → `422` (`"Only YouTube and YouTube Music links are supported."`). Both modes pass `--` before the URL so it can never be read as a yt-dlp option.
 
 **Related config** (`GET`/`PATCH /api/admin/config`, Admin): `ytdlp_preferred_format` (`mkv`/`mp4`/`webm`/`mov`), `ytdlp_path_template` (video only), `ytdlp_audio_format` (`m4a`/`mp3`).
 
