@@ -467,6 +467,15 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
   while investigating HLS playback stalls (see `docs/hls-playback-fixes-2026-06-27.md`)
   — a long-running scan with many bad filenames can starve the asyncio event
   loop, which was initially mistaken for a playback-specific bug.
+- [ ] **Audio downloader: single + album of the same song duplicate** — YouTube
+  gives single tracks no `track_number`, so an audio download of one album track
+  files as `Artist/Album/Title.m4a`; downloading the album later adds
+  `NN - Title.m4a` beside it (the scanner sees different track numbers, so both
+  stay as separate media). The two archive IDs can also differ, so the archive
+  doesn't prevent it. Possible fixes: look up the track's album position when
+  downloading a single, or have the album download adopt/rename an existing
+  un-numbered file with the same title. Confirmed with real data 2026-10-04
+  (Daft Punk — The Game of Love). See `ytdlp_audio.py` `_finalize_downloads`.
 - [ ] **`/api/config/default-cover` returns 404** — no fallback image is served
   when a track has no cover art; the frontend should get a real placeholder
   image or a documented 204/blank response instead of a bare 404. Found
