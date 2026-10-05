@@ -1,7 +1,10 @@
 import os
+import shutil
+import subprocess
 
 import pytest
 from httpx import AsyncClient
+from mutagen import File as MutagenFile
 
 from app.api.admin import _sanitize_youtube_audio_url
 from app.services.ytdlp_audio import (
@@ -10,6 +13,7 @@ from app.services.ytdlp_audio import (
     _audio_tags_from_info,
     _choose_album_artist,
     _primary_artist,
+    _write_audio_tags,
 )
 
 
@@ -185,3 +189,51 @@ def test_dest_path_sanitizes_unsafe_components(tmp_path):
 def test_dest_path_truncates_long_components(tmp_path):
     path = _audio_dest_path(str(tmp_path), _tags(title="x" * 400), ".m4a")
     assert len(os.path.basename(path)) <= 160
+
+
+# ---------------------------------------------------------------------------
+# Tag writing (needs ffmpeg to generate fixtures)
+# ---------------------------------------------------------------------------
+
+_HAS_FFMPEG = shutil.which("ffmpeg") is not None
+
+
+def _make_audio(path, codec_args):
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono",
+         "-t", "0.5", *codec_args, "-metadata", "album=Stale Album", "-metadata", "track=7", str(path)],
+        check=True,
+    )
+
+
+@pytest.mark.skipif(not _HAS_FFMPEG, reason="ffmpeg not available")
+@pytest.mark.parametrize("ext,codec_args", [(".m4a", ["-c:a", "aac"]), (".mp3", ["-c:a", "libmp3lame"])])
+def test_write_audio_tags_round_trip(tmp_path, ext, codec_args):
+    path = tmp_path / f"t{ext}"
+    _make_audio(path, codec_args)
+    _write_audio_tags(str(path), _tags())
+    tags = MutagenFile(str(path), easy=True)
+    assert tags["title"] == ["Get Lucky"]
+    assert tags["artist"] == ["Daft Punk"]
+    assert tags["albumartist"] == ["Daft Punk"]
+    assert tags["album"] == ["Random Access Memories"]
+    assert tags["tracknumber"][0].split("/")[0] == "8"
+    assert tags["date"] == ["2013"]
+
+
+@pytest.mark.skipif(not _HAS_FFMPEG, reason="ffmpeg not available")
+def test_write_audio_tags_removes_stale_album_for_singles(tmp_path):
+    path = tmp_path / "t.m4a"
+    _make_audio(path, ["-c:a", "aac"])
+    _write_audio_tags(str(path), _tags(album=None, tracknumber=None, year=None))
+    tags = MutagenFile(str(path), easy=True)
+    assert "album" not in tags
+    assert "tracknumber" not in tags
+    assert "date" not in tags
+
+
+def test_write_audio_tags_rejects_non_audio(tmp_path):
+    path = tmp_path / "x.m4a"
+    path.write_bytes(b"not audio")
+    with pytest.raises(RuntimeError):
+        _write_audio_tags(str(path), _tags())

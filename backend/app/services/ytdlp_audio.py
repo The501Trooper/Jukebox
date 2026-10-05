@@ -5,6 +5,8 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
+from mutagen import File as MutagenFile
+
 from app.services.scanner import _first_artist
 from app.services.ytdlp_service import _sanitize_for_path
 
@@ -87,3 +89,30 @@ def _audio_dest_path(download_path: str, tags: AudioTags, ext: str) -> str:
         album_dir = "Singles"
         name = title
     return os.path.join(download_path, artist_dir, album_dir, f"{name}{ext}")
+
+
+def _write_audio_tags(file_path: str, tags: AudioTags) -> None:
+    """Overwrite the file's core tags so the scanner sees exactly these values."""
+    try:
+        audio = MutagenFile(file_path, easy=True)
+    except Exception as exc:
+        raise RuntimeError(f"Could not read audio file {file_path}: {exc}") from exc
+    if audio is None:
+        raise RuntimeError(f"Unsupported audio file: {file_path}")
+    if audio.tags is None:
+        audio.add_tags()
+
+    values = {
+        "title": tags.title,
+        "artist": tags.artist,
+        "albumartist": tags.albumartist,
+        "album": tags.album,
+        "tracknumber": str(tags.tracknumber) if tags.tracknumber else None,
+        "date": str(tags.year) if tags.year else None,
+    }
+    for key, value in values.items():
+        if value is not None:
+            audio[key] = value
+        elif key in audio:
+            del audio[key]
+    audio.save()
