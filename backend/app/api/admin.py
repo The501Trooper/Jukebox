@@ -374,9 +374,11 @@ class AppConfigResponse(BaseModel):
     bumper_interval_songs: int
     ytdlp_preferred_format: str
     ytdlp_path_template: str
+    ytdlp_audio_format: str
 
 
 _ALLOWED_YTDLP_FORMATS = {"mkv", "mp4", "webm", "mov"}
+_ALLOWED_YTDLP_AUDIO_FORMATS = {"m4a", "mp3"}
 _YTDLP_TEMPLATE_VAR_RE = re.compile(r'\{(\w+)\}')
 _ALLOWED_YTDLP_TEMPLATE_VARS = {"artist", "title"}
 
@@ -388,6 +390,7 @@ class AppConfigUpdate(BaseModel):
     bumper_interval_songs: int | None = Field(None, ge=1)
     ytdlp_preferred_format: str | None = None
     ytdlp_path_template: str | None = None
+    ytdlp_audio_format: str | None = None
 
     @field_validator("jukebox_name")
     @classmethod
@@ -403,6 +406,13 @@ class AppConfigUpdate(BaseModel):
     def validate_ytdlp_format(cls, v: str | None) -> str | None:
         if v is not None and v not in _ALLOWED_YTDLP_FORMATS:
             raise ValueError(f"Must be one of: {', '.join(sorted(_ALLOWED_YTDLP_FORMATS))}")
+        return v
+
+    @field_validator("ytdlp_audio_format")
+    @classmethod
+    def validate_ytdlp_audio_format(cls, v: str | None) -> str | None:
+        if v is not None and v not in _ALLOWED_YTDLP_AUDIO_FORMATS:
+            raise ValueError(f"Must be one of: {', '.join(sorted(_ALLOWED_YTDLP_AUDIO_FORMATS))}")
         return v
 
     @field_validator("ytdlp_path_template")
@@ -439,6 +449,7 @@ async def get_config(
         bumper_interval_songs=int(await _get_config_value(db, "bumper_interval_songs")),
         ytdlp_preferred_format=await _get_config_value(db, "ytdlp_preferred_format"),
         ytdlp_path_template=await _get_config_value(db, "ytdlp_path_template"),
+        ytdlp_audio_format=await _get_config_value(db, "ytdlp_audio_format"),
     )
 
 
