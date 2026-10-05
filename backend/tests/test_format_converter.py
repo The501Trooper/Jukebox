@@ -3,7 +3,7 @@ import os
 import shutil
 import subprocess
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from mutagen import File as MutagenFile
@@ -382,3 +382,40 @@ def test_try_start_refuses_second_job(monkeypatch):
     monkeypatch.setattr(format_converter, "_running", False)
     assert format_converter.try_start() is True
     assert format_converter.try_start() is False
+
+
+# ---------------------------------------------------------------------------
+# Endpoints
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_preview_endpoint(admin_client, monkeypatch):
+    monkeypatch.setattr(format_converter, "preview", AsyncMock(return_value={"audio": 1, "video": 2, "total": 3, "running": False}))
+    r = await admin_client.get("/api/admin/ytdlp/convert/preview")
+    assert r.status_code == 200
+    assert r.json() == {"audio": 1, "video": 2, "total": 3, "running": False}
+
+
+@pytest.mark.asyncio
+async def test_start_endpoint_starts_job(admin_client, monkeypatch):
+    monkeypatch.setattr(format_converter, "_running", False)
+    with patch("app.api.admin.format_converter.run_conversion", new=Mock()) as run:
+        r = await admin_client.post("/api/admin/ytdlp/convert")
+    assert r.status_code == 202
+    run.assert_called_once_with()
+
+
+@pytest.mark.asyncio
+async def test_start_endpoint_409_when_running(admin_client, monkeypatch):
+    monkeypatch.setattr(format_converter, "_running", True)
+    with patch("app.api.admin.format_converter.run_conversion", new=Mock()) as run:
+        r = await admin_client.post("/api/admin/ytdlp/convert")
+    assert r.status_code == 409
+    run.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method,url", [("get", "/api/admin/ytdlp/convert/preview"), ("post", "/api/admin/ytdlp/convert")])
+async def test_convert_endpoints_admin_only(advanced_client, method, url):
+    r = await getattr(advanced_client, method)(url)
+    assert r.status_code == 403
