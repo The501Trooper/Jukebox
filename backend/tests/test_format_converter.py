@@ -1,13 +1,21 @@
+import asyncio
 import os
+import shutil
+import subprocess
+from unittest.mock import AsyncMock
 
 import pytest
+from mutagen import File as MutagenFile
 
 from app.services import format_converter
 from app.services.format_converter import (
+    ConversionError,
     build_audio_cmd,
     build_remux_cmd,
     build_video_reencode_cmd,
     classify,
+    convert_file,
+    probe_duration,
     target_path,
     temp_path,
 )
@@ -88,3 +96,113 @@ def test_audio_cmd_m4a_uses_aac():
     joined = " ".join(build_audio_cmd("in.mp3", "out.m4a", "m4a"))
     assert "-c:a aac -b:a 256k" in joined
     assert "-id3v2_version" not in joined
+
+
+# ---------------------------------------------------------------------------
+# convert_file (real ffmpeg)
+# ---------------------------------------------------------------------------
+
+_HAS_FFMPEG = shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is not None
+needs_ffmpeg = pytest.mark.skipif(not _HAS_FFMPEG, reason="ffmpeg/ffprobe not available")
+
+
+def _ffmpeg(*args):
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *args], check=True)
+
+
+def _make_h264_mkv(path):
+    _ffmpeg("-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=2",
+            "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(path))
+
+
+def _make_tagged_audio(path, tmp_path):
+    cover = tmp_path / "cover.jpg"
+    _ffmpeg("-f", "lavfi", "-i", "color=c=red:size=64x64", "-frames:v", "1", str(cover))
+    codec = ["-c:a", "aac"] if str(path).endswith(".m4a") else ["-c:a", "libmp3lame", "-id3v2_version", "3"]
+    _ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-i", str(cover),
+            "-map", "0:a", "-map", "1:v", *codec, "-c:v", "mjpeg", "-disposition:v", "attached_pic",
+            "-metadata", "title=Get Lucky", "-metadata", "artist=Daft Punk",
+            "-metadata", "album_artist=Daft Punk", "-metadata", "album=RAM", str(path))
+
+
+def _has_cover(path) -> bool:
+    raw = MutagenFile(str(path))
+    tags = raw.tags or {}
+    if hasattr(tags, "getall"):
+        return bool(tags.getall("APIC"))
+    return bool(tags.get("covr"))
+
+
+@needs_ffmpeg
+def test_probe_duration_reads_length(tmp_path):
+    src = tmp_path / "a.mkv"
+    _make_h264_mkv(src)
+    assert abs(asyncio.run(probe_duration(str(src))) - 2.0) < 0.2
+
+
+def test_probe_duration_unreadable_is_none(tmp_path):
+    bad = tmp_path / "bad.mp4"
+    bad.write_bytes(b"nope")
+    assert asyncio.run(probe_duration(str(bad))) is None
+
+
+@needs_ffmpeg
+def test_convert_mkv_to_mp4_remuxes(tmp_path):
+    src = tmp_path / "Clip.mkv"
+    _make_h264_mkv(src)
+    assert asyncio.run(convert_file(str(src), "video", "mp4")) == "remuxed"
+    assert not src.exists()
+    assert (tmp_path / "Clip.mp4").exists()
+    assert not (tmp_path / ".Clip.converting.mp4").exists()
+
+
+@needs_ffmpeg
+def test_convert_h264_to_webm_falls_back_to_reencode(tmp_path):
+    src = tmp_path / "Clip.mkv"
+    _make_h264_mkv(src)
+    assert asyncio.run(convert_file(str(src), "video", "webm")) == "reencoded"
+    out = tmp_path / "Clip.webm"
+    assert out.exists() and not src.exists()
+    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "stream=codec_name", "-of", "default=nw=1:nk=1", str(out)],
+                           capture_output=True, text=True).stdout.strip()
+    assert probe == "vp9"
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("src_ext,dst_ext", [("m4a", "mp3"), ("mp3", "m4a")])
+def test_convert_audio_keeps_tags_and_cover(tmp_path, src_ext, dst_ext):
+    src = tmp_path / f"Song.{src_ext}"
+    _make_tagged_audio(src, tmp_path)
+    assert asyncio.run(convert_file(str(src), "audio", dst_ext)) == "audio"
+    out = tmp_path / f"Song.{dst_ext}"
+    assert out.exists() and not src.exists()
+    tags = MutagenFile(str(out), easy=True)
+    assert tags["title"] == ["Get Lucky"]
+    assert tags["artist"] == ["Daft Punk"]
+    assert tags["albumartist"] == ["Daft Punk"]
+    assert tags["album"] == ["RAM"]
+    assert _has_cover(out)
+
+
+@needs_ffmpeg
+def test_convert_duration_mismatch_keeps_original(tmp_path, monkeypatch):
+    src = tmp_path / "Clip.mkv"
+    _make_h264_mkv(src)
+    monkeypatch.setattr(format_converter, "probe_duration", AsyncMock(side_effect=[2.0, 0.4]))
+    with pytest.raises(ConversionError, match="duration"):
+        asyncio.run(convert_file(str(src), "video", "mp4"))
+    assert src.exists()
+    assert not (tmp_path / "Clip.mp4").exists()
+    assert not (tmp_path / ".Clip.converting.mp4").exists()
+
+
+@needs_ffmpeg
+def test_convert_unreadable_source_raises_and_cleans_up(tmp_path):
+    src = tmp_path / "Broken.mkv"
+    src.write_bytes(b"not a video")
+    with pytest.raises(ConversionError):
+        asyncio.run(convert_file(str(src), "video", "mp4"))
+    assert src.exists()
+    assert list(tmp_path.iterdir()) == [src]

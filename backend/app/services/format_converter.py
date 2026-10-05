@@ -1,4 +1,5 @@
 """Convert downloaded files into the admin's preferred audio/video formats."""
+import asyncio
 import logging
 import os
 import shutil
@@ -83,3 +84,77 @@ def build_audio_cmd(src: str, dst: str, target_ext: str) -> list[str]:
         "-map_metadata", "0",
         dst,
     ]
+
+
+DURATION_TOLERANCE = 1.0
+
+
+class ConversionError(RuntimeError):
+    pass
+
+
+async def _run(cmd: list[str]) -> tuple[int, str]:
+    proc = await asyncio.create_subprocess_exec(
+        *cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+    )
+    _, err = await proc.communicate()
+    return proc.returncode, err.decode(errors="replace")
+
+
+async def probe_duration(path: str) -> float | None:
+    proc = await asyncio.create_subprocess_exec(
+        "ffprobe", "-v", "error", "-show_entries", "format=duration",
+        "-of", "default=noprint_wrappers=1:nokey=1", path,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+    )
+    out, _ = await proc.communicate()
+    if proc.returncode != 0:
+        return None
+    try:
+        return float(out.decode().strip())
+    except ValueError:
+        return None
+
+
+def _unlink_quietly(path: str) -> None:
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+
+
+async def convert_file(src: str, kind: str, target_ext: str) -> str:
+    """Convert src into target_ext beside it, replacing the original. Returns the outcome."""
+    dst = target_path(src, target_ext)
+    tmp = temp_path(dst)
+    try:
+        src_duration = await probe_duration(src)
+        if src_duration is None:
+            raise ConversionError("source file could not be read")
+
+        if kind == "audio":
+            rc, err = await _run(build_audio_cmd(src, tmp, target_ext))
+            outcome = "audio"
+        else:
+            rc, err = await _run(build_remux_cmd(src, tmp, target_ext))
+            outcome = "remuxed"
+            if rc != 0:
+                log.info("Remux of %s to %s failed, re-encoding: %s", src, target_ext, err[-300:])
+                _unlink_quietly(tmp)
+                rc, err = await _run(build_video_reencode_cmd(src, tmp, target_ext))
+                outcome = "reencoded"
+        if rc != 0:
+            raise ConversionError(f"ffmpeg failed: {err[-300:].strip()}")
+
+        new_duration = await probe_duration(tmp)
+        if new_duration is None:
+            raise ConversionError("converted file could not be read")
+        if abs(new_duration - src_duration) > DURATION_TOLERANCE:
+            raise ConversionError(f"duration mismatch ({src_duration:.1f}s → {new_duration:.1f}s)")
+
+        os.replace(tmp, dst)
+        os.unlink(src)
+        return outcome
+    except BaseException:
+        _unlink_quietly(tmp)
+        raise
