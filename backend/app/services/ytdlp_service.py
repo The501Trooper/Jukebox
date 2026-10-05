@@ -164,9 +164,9 @@ async def run_download(url: str, artist: str, title: str) -> None:
             root = await _ensure_media_root(session, download_path)
             await scanner_service.scan_root(session, root, settings.covers_dir)
 
-            await manager.broadcast({"event": "ytdlp_complete", "status": "success", "title": title, "artist": artist})
+            await manager.broadcast({"event": "ytdlp_complete", "mode": "video", "status": "success", "title": title, "artist": artist})
             log.info("yt-dlp download complete: %s / %s", artist, title)
 
         except Exception as exc:
             log.error("yt-dlp download failed: %s", exc)
-            await manager.broadcast({"event": "ytdlp_complete", "status": "error", "message": str(exc)})
+            await manager.broadcast({"event": "ytdlp_complete", "mode": "video", "status": "error", "message": str(exc)})

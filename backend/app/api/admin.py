@@ -1,6 +1,7 @@
 import enum
 import os
 import re
+from typing import Literal
 from datetime import datetime
 from urllib.parse import parse_qs, urlparse
 
@@ -29,7 +30,7 @@ from app.services import backup_service
 from app.services import enrichment as enrichment_service
 from app.services import queue_manager
 from app.services import scanner as scanner_service
-from app.services import ytdlp_service
+from app.services import ytdlp_audio, ytdlp_service
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -633,13 +634,14 @@ async def trigger_update_metadata(
 
 
 # ---------------------------------------------------------------------------
-# yt-dlp video downloader
+# yt-dlp downloader (video + audio)
 # ---------------------------------------------------------------------------
 
 class YtDlpDownloadRequest(BaseModel):
     url: str
-    artist: str
-    title: str
+    mode: Literal["video", "audio"] = "video"
+    artist: str = ""
+    title: str = ""
 
 
 _YT_HOSTS = {"www.youtube.com", "youtube.com", "music.youtube.com", "youtu.be"}
@@ -722,6 +724,16 @@ async def start_ytdlp_download(
 ):
     """Kick off a yt-dlp download in the background. Requires Advanced or Admin role."""
     url = body.url.strip()
+    if body.mode == "audio":
+        if not url:
+            raise HTTPException(status_code=422, detail="url is required")
+        try:
+            url, is_album = _sanitize_youtube_audio_url(url)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        background_tasks.add_task(ytdlp_audio.run_audio_download, url, is_album)
+        return {"status": "started"}
+
     artist = body.artist.strip()
     title = body.title.strip()
     if not url or not artist or not title:

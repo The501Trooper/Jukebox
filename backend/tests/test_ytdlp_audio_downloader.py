@@ -2,7 +2,7 @@ import json
 import os
 import shutil
 import subprocess
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from httpx import AsyncClient
@@ -407,3 +407,67 @@ async def test_run_audio_download_only_skips_does_not_scan(pipeline):
     assert existing.read_bytes() == b"original"
     pipeline["scan"].assert_not_awaited()
     assert not pipeline["staging"].exists()
+
+
+# ---------------------------------------------------------------------------
+# Endpoint
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_endpoint_audio_single_needs_no_artist_or_title(advanced_client):
+    with patch("app.api.admin.ytdlp_audio.run_audio_download", new=Mock()) as run:
+        r = await advanced_client.post("/api/admin/ytdlp", json={
+            "url": "https://music.youtube.com/watch?v=dQw4w9WgXcQ", "mode": "audio"})
+    assert r.status_code == 202
+    run.assert_called_once_with("https://www.youtube.com/watch?v=dQw4w9WgXcQ", False)
+
+
+@pytest.mark.asyncio
+async def test_endpoint_audio_album(advanced_client):
+    with patch("app.api.admin.ytdlp_audio.run_audio_download", new=Mock()) as run:
+        r = await advanced_client.post("/api/admin/ytdlp", json={
+            "url": "https://music.youtube.com/playlist?list=OLAK5uy_abc", "mode": "audio"})
+    assert r.status_code == 202
+    run.assert_called_once_with("https://music.youtube.com/playlist?list=OLAK5uy_abc", True)
+
+
+@pytest.mark.asyncio
+async def test_endpoint_audio_rejects_playlist(advanced_client):
+    r = await advanced_client.post("/api/admin/ytdlp", json={
+        "url": "https://www.youtube.com/playlist?list=PLabc", "mode": "audio"})
+    assert r.status_code == 422
+    assert "Playlists aren't supported" in r.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_endpoint_audio_requires_url(advanced_client):
+    r = await advanced_client.post("/api/admin/ytdlp", json={"url": "  ", "mode": "audio"})
+    assert r.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_endpoint_video_still_requires_artist_and_title(advanced_client):
+    r = await advanced_client.post("/api/admin/ytdlp", json={
+        "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "mode": "video"})
+    assert r.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_endpoint_video_rejects_album_url(advanced_client):
+    r = await advanced_client.post("/api/admin/ytdlp", json={
+        "url": "https://music.youtube.com/playlist?list=OLAK5uy_abc", "artist": "A", "title": "T"})
+    assert r.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_endpoint_rejects_unknown_mode(advanced_client):
+    r = await advanced_client.post("/api/admin/ytdlp", json={
+        "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "mode": "podcast"})
+    assert r.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_endpoint_audio_requires_advanced(basic_client):
+    r = await basic_client.post("/api/admin/ytdlp", json={
+        "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "mode": "audio"})
+    assert r.status_code == 403
