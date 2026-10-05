@@ -28,6 +28,7 @@ from app.db.session import get_db
 from app.services import app_config as app_config_service
 from app.services import backup_service
 from app.services import enrichment as enrichment_service
+from app.services import format_converter
 from app.services import queue_manager
 from app.services import scanner as scanner_service
 from app.services import ytdlp_audio, ytdlp_service
@@ -750,6 +751,31 @@ async def start_ytdlp_download(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     background_tasks.add_task(ytdlp_service.run_download, url, artist, title)
+    return {"status": "started"}
+
+
+# ---------------------------------------------------------------------------
+# Convert downloads to preferred format
+# ---------------------------------------------------------------------------
+
+@router.get("/ytdlp/convert/preview")
+async def preview_format_conversion(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role("admin")),
+):
+    """Count downloaded files that aren't in the preferred audio/video format."""
+    return await format_converter.preview(db)
+
+
+@router.post("/ytdlp/convert", status_code=202)
+async def start_format_conversion(
+    background_tasks: BackgroundTasks,
+    _: User = Depends(require_role("admin")),
+):
+    """Convert downloaded files to the preferred formats in the background."""
+    if not format_converter.try_start():
+        raise HTTPException(status_code=409, detail="A conversion is already running")
+    background_tasks.add_task(format_converter.run_conversion)
     return {"status": "started"}
 
 

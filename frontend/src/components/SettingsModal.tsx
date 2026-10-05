@@ -16,6 +16,7 @@ import {
   apiUploadDefaultCover, apiDeleteDefaultCover,
   apiListProblemFiles, apiClearProblemFile,
   apiBumpersStatus,
+  apiGetConvertPreview, apiStartConvert, type ConvertPreview,
   type ScanStatus, type EnrichStatus, type EnrichMetadataStatus, type BackupEntry, type ProblemFile,
 } from '../api/admin'
 import DirectoryBrowserModal from './DirectoryBrowserModal'
@@ -1208,6 +1209,95 @@ function IssuesTab() {
 // Downloader tab
 // ---------------------------------------------------------------------------
 
+function ConvertMaintenance({ formats }: { formats: string }) {
+  const { convertProgress, convertResult, setConvertResult } = useUiStore()
+  const [preview, setPreview] = useState<ConvertPreview | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const [startError, setStartError] = useState('')
+
+  useEffect(() => {
+    apiGetConvertPreview().then(setPreview).catch(() => setPreview(null))
+  }, [formats, convertResult])
+
+  const running = !!convertProgress || !!preview?.running
+  const total = preview?.total ?? 0
+
+  let summary = 'Checking…'
+  if (running) summary = 'Conversion in progress…'
+  else if (preview && total === 0) summary = 'All downloaded files are already in your preferred formats.'
+  else if (preview) {
+    summary = `${total} downloaded file${total === 1 ? '' : 's'} aren't in your preferred formats `
+      + `(${preview.video} video, ${preview.audio} audio).`
+  }
+
+  async function start() {
+    setConfirming(false)
+    setStartError('')
+    setConvertResult(null)
+    try {
+      await apiStartConvert()
+      setPreview((p) => (p ? { ...p, running: true } : p))
+    } catch (err: unknown) {
+      setStartError(err instanceof Error ? err.message : 'Failed to start conversion')
+    }
+  }
+
+  return (
+    <div style={s.section}>
+      <div style={s.sectionLabel}>Maintenance</div>
+      <div style={s.row}>
+        <div>
+          <div style={s.fieldLabel}>Convert downloads to preferred format</div>
+          <div style={s.fieldHint}>{summary}</div>
+        </div>
+        <button
+          style={{ ...s.smallBtn, opacity: running || total === 0 ? 0.5 : 1 }}
+          disabled={running || total === 0}
+          onClick={() => setConfirming(true)}
+        >
+          Convert…
+        </button>
+      </div>
+
+      {confirming && (
+        <div role="alertdialog" aria-label="Confirm conversion" style={{ ...s.row, flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+          <div style={s.fieldHint}>
+            Originals are replaced. Audio conversions are lossy. Videos that can't be remuxed are
+            re-encoded at low priority and can take several minutes each.
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+            <button style={s.smallBtn} onClick={() => setConfirming(false)}>Cancel</button>
+            <button style={s.smallBtn} onClick={start}>Convert {total} files</button>
+          </div>
+        </div>
+      )}
+
+      {startError && <div style={s.errorText}>{startError}</div>}
+
+      {convertProgress && (
+        <div style={{ ...s.row, flexDirection: 'column', alignItems: 'stretch', gap: 4 }}>
+          <progress value={convertProgress.done} max={convertProgress.total} aria-label="Conversion progress" style={{ width: '100%' }} />
+          <div style={s.fieldHint}>{convertProgress.done}/{convertProgress.total} — {convertProgress.current}</div>
+        </div>
+      )}
+
+      {convertResult && !convertProgress && (
+        <div style={{ ...s.row, flexDirection: 'column', alignItems: 'stretch', gap: 4 }}>
+          <div style={s.fieldHint}>
+            Converted {convertResult.converted} ({convertResult.remuxed} remuxed, {convertResult.reencoded} re-encoded,{' '}
+            {convertResult.audio} audio) · {convertResult.skipped} skipped · {convertResult.failed} failed
+          </div>
+          {convertResult.errors.length > 0 && (
+            <div style={{ ...s.fieldHint, maxHeight: 90, overflowY: 'auto' }}>
+              {convertResult.errors.map((e, i) => <div key={i}>{e}</div>)}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function DownloaderTab() {
   const [format, setFormat] = useState('mkv')
   const [formatFeedback, setFormatFeedback] = useState('')
@@ -1346,6 +1436,7 @@ function DownloaderTab() {
           </div>
         </div>
       </div>
+      <ConvertMaintenance formats={`${format}/${audioFormat}`} />
     </>
   )
 }

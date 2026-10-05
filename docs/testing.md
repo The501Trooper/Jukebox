@@ -232,7 +232,7 @@ npx playwright test tests/queue.spec.ts
 - `tests/queue.spec.ts` — enqueue from the library, drag-reorder (`@dnd-kit`), remove, clear queue
 - `tests/playback.spec.ts` — pause/resume, volume, skip — driven by real FFmpeg playback of the fixture tracks
 - `tests/settings.spec.ts` — theme switch (auto/light/dark), admin Library tab shows the seeded media root
-- `tests/downloader.spec.ts` — YouTube download modal: Video/Audio toggle, audio mode accepts album links and rejects playlists, video mode still asks for artist/title (the `POST /api/admin/ytdlp` call is intercepted with `page.route`, so nothing is downloaded)
+- `tests/downloader.spec.ts` — YouTube download modal: Video/Audio toggle, audio mode accepts album links and rejects playlists, video mode still asks for artist/title (the `POST /api/admin/ytdlp` call is intercepted with `page.route`, so nothing is downloaded); Settings → Downloader "Convert downloads to preferred format" count and confirm step (preview and convert requests intercepted)
 
 Shared helpers (`loginAsAdmin`, `openUserMenu`, `E2E_ADMIN_USERNAME`/`E2E_ADMIN_PIN`) live in `tests/helpers.ts`.
 

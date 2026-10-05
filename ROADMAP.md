@@ -436,6 +436,10 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
   YouTube-downloaded audio/video file not already in the preferred audio/video
   format into that format (YouTube doesn't always offer the preferred format at
   download time). Manual trigger only — not run automatically after downloads.
+  Design approved 2026-10-04 — see
+  `docs/phases/ytdlp-convert-preferred-format-todo.md`.
+  *Implemented 2026-10-04 on `feature/ytdlp-convert-preferred-format/base`;
+  Docker verification pending.*
 
 #### Playback / Ambience
 - [ ] **Bumper videos** — optional MTV/Adult-Swim-style interstitial clips
