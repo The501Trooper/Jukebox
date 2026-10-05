@@ -1,14 +1,21 @@
+import json
 import os
 import shutil
 import subprocess
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from httpx import AsyncClient
 from mutagen import File as MutagenFile
 
 from app.api.admin import _sanitize_youtube_audio_url
+from app.services import ytdlp_audio
 from app.services.ytdlp_audio import (
     AudioTags,
+    _build_ytdlp_audio_cmd,
+    _collect_staged_downloads,
+    _finalize_downloads,
+    _ytdlp_error_lines,
     _audio_dest_path,
     _audio_tags_from_info,
     _choose_album_artist,
@@ -237,3 +244,166 @@ def test_write_audio_tags_rejects_non_audio(tmp_path):
     path.write_bytes(b"not audio")
     with pytest.raises(RuntimeError):
         _write_audio_tags(str(path), _tags())
+
+
+# ---------------------------------------------------------------------------
+# Command builder
+# ---------------------------------------------------------------------------
+
+def test_build_audio_cmd_single(tmp_path, monkeypatch):
+    monkeypatch.setattr(ytdlp_audio.settings, "ytdlp_cookies_path", "")
+    monkeypatch.setattr(ytdlp_audio.settings, "ytdlp_archive_path", "/arch")
+    cmd = _build_ytdlp_audio_cmd("https://www.youtube.com/watch?v=abc", str(tmp_path), "m4a", is_album=False)
+    assert cmd[0] == "yt-dlp"
+    assert cmd[cmd.index("-f") + 1] == "bestaudio[ext=m4a]/bestaudio"
+    assert "-x" in cmd and cmd[cmd.index("--audio-format") + 1] == "m4a"
+    assert "--embed-thumbnail" in cmd and "--embed-metadata" in cmd and "--write-info-json" in cmd
+    assert "--no-playlist" in cmd and "--yes-playlist" not in cmd
+    assert cmd[cmd.index("--download-archive") + 1] == os.path.join("/arch", "archive-audio.txt")
+    assert cmd[cmd.index("-o") + 1] == os.path.join(str(tmp_path), "%(id)s.%(ext)s")
+    assert "--cookies" not in cmd
+    assert cmd[-1] == "https://www.youtube.com/watch?v=abc"
+
+
+def test_build_audio_cmd_album_mp3(tmp_path, monkeypatch):
+    monkeypatch.setattr(ytdlp_audio.settings, "ytdlp_cookies_path", "/c")
+    monkeypatch.setattr(ytdlp_audio.settings, "ytdlp_archive_path", "")
+    cmd = _build_ytdlp_audio_cmd("https://music.youtube.com/playlist?list=OLAK5uy_x", str(tmp_path), "mp3", is_album=True)
+    assert cmd[cmd.index("--audio-format") + 1] == "mp3"
+    assert "--yes-playlist" in cmd and "--ignore-errors" in cmd and "--no-playlist" not in cmd
+    assert cmd[cmd.index("--cookies") + 1] == os.path.join("/c", "cookies.txt")
+    assert "--download-archive" not in cmd
+
+
+# ---------------------------------------------------------------------------
+# Staging / finalize
+# ---------------------------------------------------------------------------
+
+def _stage(staging, vid, info, ext=".m4a", payload=b"audio"):
+    (staging / f"{vid}{ext}").write_bytes(payload)
+    (staging / f"{vid}.info.json").write_text(json.dumps(info), encoding="utf-8")
+
+
+def test_collect_staged_downloads_pairs_info_with_audio(tmp_path):
+    _stage(tmp_path, "aaa", {"id": "aaa"})
+    (tmp_path / "bbb.info.json").write_text("{}", encoding="utf-8")  # failed track: info only
+    (tmp_path / "ccc.jpg").write_bytes(b"thumb")
+    result = _collect_staged_downloads(str(tmp_path))
+    assert result == [(str(tmp_path / "aaa.m4a"), {"id": "aaa"})]
+
+
+def test_ytdlp_error_lines():
+    out = "[youtube] x: Downloading\nERROR: [youtube] bbb: Video unavailable\nWARNING: meh\n"
+    assert _ytdlp_error_lines(out) == ["[youtube] bbb: Video unavailable"]
+
+
+def test_finalize_album_moves_and_skips_existing(tmp_path):
+    staging = tmp_path / "stage"
+    staging.mkdir()
+    dl = tmp_path / "dl"
+    _stage(staging, "t1", {"track": "One", "artists": ["Main"], "album": "LP", "playlist_index": 1})
+    _stage(staging, "t2", {"track": "Two", "artists": ["Guest", "Main"], "album": "LP", "playlist_index": 2})
+    existing = dl / "Main" / "LP" / "02 - Two.m4a"
+    existing.parent.mkdir(parents=True)
+    existing.write_bytes(b"original")
+
+    downloads = _collect_staged_downloads(str(staging))
+    with patch("app.services.ytdlp_audio._write_audio_tags") as write_tags:
+        result = _finalize_downloads(downloads, str(dl), is_album=True)
+
+    assert result.added == ["One"] and result.skipped == ["Two"]
+    assert result.album == "LP" and result.artist == "Main"
+    assert (dl / "Main" / "LP" / "01 - One.m4a").read_bytes() == b"audio"
+    assert existing.read_bytes() == b"original"
+    write_tags.assert_called_once()
+
+
+# ---------------------------------------------------------------------------
+# run_audio_download (subprocess, DB, scan, broadcast mocked)
+# ---------------------------------------------------------------------------
+
+class _FakeSessionCtx:
+    async def __aenter__(self):
+        return object()
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+@pytest.fixture
+def pipeline(tmp_path, monkeypatch):
+    dl = tmp_path / "dl"
+    staging = tmp_path / "stage"
+    staging.mkdir()
+    monkeypatch.setattr(ytdlp_audio, "_resolve_download_path", lambda: str(dl))
+    monkeypatch.setattr(ytdlp_audio.tempfile, "mkdtemp", lambda **kw: str(staging))
+    monkeypatch.setattr(ytdlp_audio, "AsyncSessionLocal", lambda: _FakeSessionCtx())
+    monkeypatch.setattr(ytdlp_audio, "get_config_value", AsyncMock(return_value="m4a"))
+    monkeypatch.setattr(ytdlp_audio, "_write_audio_tags", lambda path, tags: None)
+    monkeypatch.setattr(ytdlp_audio, "_ensure_media_root", AsyncMock(return_value=object()))
+    scan = AsyncMock()
+    monkeypatch.setattr(ytdlp_audio.scanner_service, "scan_root", scan)
+    broadcast = AsyncMock()
+    monkeypatch.setattr(ytdlp_audio.manager, "broadcast", broadcast)
+    return {"dl": dl, "staging": staging, "scan": scan, "broadcast": broadcast, "monkeypatch": monkeypatch}
+
+
+def _fake_ytdlp(pipeline, returncode, stdout="", stderr="", stage=None):
+    async def run(cmd):
+        if stage:
+            stage(pipeline["staging"])
+        return returncode, stdout, stderr
+    pipeline["monkeypatch"].setattr(ytdlp_audio, "_run_ytdlp", run)
+
+
+@pytest.mark.asyncio
+async def test_run_audio_download_partial_album_failure_is_success(pipeline):
+    def stage(s):
+        _stage(s, "t1", {"track": "One", "artists": ["Main"], "album": "LP", "playlist_index": 1})
+    _fake_ytdlp(pipeline, 1, stderr="ERROR: [youtube] t2: Video unavailable\n", stage=stage)
+
+    await ytdlp_audio.run_audio_download("https://music.youtube.com/playlist?list=OLAK5uy_x", True)
+
+    msg = pipeline["broadcast"].await_args.args[0]
+    assert msg["event"] == "ytdlp_complete" and msg["mode"] == "audio" and msg["status"] == "success"
+    assert msg["added"] == 1 and msg["skipped"] == 0
+    assert msg["errors"] == ["[youtube] t2: Video unavailable"]
+    assert msg["album"] == "LP" and msg["artist"] == "Main"
+    pipeline["scan"].assert_awaited_once()
+    assert not pipeline["staging"].exists()
+
+
+@pytest.mark.asyncio
+async def test_run_audio_download_all_archived_reports_nothing_new(pipeline):
+    _fake_ytdlp(pipeline, 0, stdout="[download] abc: has already been recorded in the archive\n")
+    await ytdlp_audio.run_audio_download("https://www.youtube.com/watch?v=abc", False)
+    msg = pipeline["broadcast"].await_args.args[0]
+    assert msg["status"] == "error" and msg["mode"] == "audio"
+    assert "audio download archive" in msg["message"]
+    pipeline["scan"].assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_run_audio_download_hard_failure(pipeline):
+    _fake_ytdlp(pipeline, 1, stderr="ERROR: Sign in to confirm you're not a bot\n")
+    await ytdlp_audio.run_audio_download("https://www.youtube.com/watch?v=abc", False)
+    msg = pipeline["broadcast"].await_args.args[0]
+    assert msg["status"] == "error"
+    assert "Sign in to confirm" in msg["message"]
+    assert not pipeline["staging"].exists()
+
+
+@pytest.mark.asyncio
+async def test_run_audio_download_only_skips_does_not_scan(pipeline):
+    existing = pipeline["dl"] / "A" / "Singles" / "Song.m4a"
+    existing.parent.mkdir(parents=True)
+    existing.write_bytes(b"original")
+    _fake_ytdlp(pipeline, 0, stage=lambda s: _stage(s, "abc", {"title": "Song", "artists": ["A"]}))
+
+    await ytdlp_audio.run_audio_download("https://www.youtube.com/watch?v=abc", False)
+
+    msg = pipeline["broadcast"].await_args.args[0]
+    assert msg["status"] == "success" and msg["added"] == 0 and msg["skipped"] == 1
+    assert existing.read_bytes() == b"original"
+    pipeline["scan"].assert_not_awaited()
+    assert not pipeline["staging"].exists()

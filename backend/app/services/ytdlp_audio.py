@@ -1,20 +1,39 @@
 """yt-dlp audio-only downloads (single tracks + YouTube Music albums)."""
+import asyncio
+import glob
+import json
 import logging
 import os
 import re
+import shutil
+import tempfile
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from mutagen import File as MutagenFile
 
+from app.config import settings
+from app.db.session import AsyncSessionLocal
+from app.services import scanner as scanner_service
+from app.services.app_config import get_config_value
 from app.services.scanner import _first_artist
-from app.services.ytdlp_service import _sanitize_for_path
+from app.services.ytdlp_service import _ensure_media_root, _resolve_download_path, _sanitize_for_path
+from app.ws.state import manager
 
 log = logging.getLogger(__name__)
 
 _TOPIC_SUFFIX = " - Topic"
 _ALBUM_TITLE_PREFIX_RE = re.compile(r"^Album\s*[-–]\s*")
 _MAX_COMPONENT_LEN = 150
+
+AUDIO_ARCHIVE_FILENAME = "archive-audio.txt"
+_INFO_SUFFIX = ".info.json"
+_NON_AUDIO_EXTS = {".json", ".jpg", ".jpeg", ".png", ".webp", ".part", ".ytdl"}
+# Center-crop the (often 16:9) YouTube thumbnail to a square before embedding.
+_SQUARE_COVER_PPA = (
+    "ThumbnailsConvertor+FFmpeg_o:-c:v mjpeg -qmin 1 -qscale:v 1 "
+    "-vf crop=\"'if(gt(ih,iw),iw,ih)':'if(gt(iw,ih),ih,iw)'\""
+)
 
 
 @dataclass
@@ -116,3 +135,125 @@ def _write_audio_tags(file_path: str, tags: AudioTags) -> None:
         elif key in audio:
             del audio[key]
     audio.save()
+
+
+def _build_ytdlp_audio_cmd(url: str, staging_dir: str, audio_format: str, is_album: bool) -> list[str]:
+    cmd = [
+        "yt-dlp",
+        "-f", "bestaudio[ext=m4a]/bestaudio",
+        "-x", "--audio-format", audio_format,
+        "--embed-thumbnail", "--convert-thumbnails", "jpg",
+        "--ppa", _SQUARE_COVER_PPA,
+        "--embed-metadata",
+        "--write-info-json", "--no-write-playlist-metafiles",
+        "--referer", "https://www.youtube.com/",
+        # YouTube's player JS needs a JS runtime to deobfuscate signatures.
+        "--js-runtimes", "deno",
+        "--remote-components", "ejs:github",
+    ]
+    cmd += ["--yes-playlist", "--ignore-errors"] if is_album else ["--no-playlist"]
+    if settings.ytdlp_cookies_path:
+        cmd += ["--cookies", os.path.join(settings.ytdlp_cookies_path, "cookies.txt")]
+    if settings.ytdlp_archive_path:
+        cmd += ["--download-archive", os.path.join(settings.ytdlp_archive_path, AUDIO_ARCHIVE_FILENAME)]
+    cmd += ["-o", os.path.join(staging_dir, "%(id)s.%(ext)s"), url]
+    return cmd
+
+
+async def _run_ytdlp(cmd: list[str]) -> tuple[int, str, str]:
+    """Run yt-dlp and return (returncode, stdout, stderr)."""
+    proc = await asyncio.create_subprocess_exec(
+        *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+    )
+    out, err = await proc.communicate()
+    return proc.returncode, out.decode(errors="replace"), err.decode(errors="replace")
+
+
+def _collect_staged_downloads(staging_dir: str) -> list[tuple[str, dict]]:
+    """Pair each <id>.info.json with its extracted audio file; info-only entries are dropped."""
+    downloads = []
+    for info_path in sorted(glob.glob(os.path.join(glob.escape(staging_dir), f"*{_INFO_SUFFIX}"))):
+        stem = info_path[: -len(_INFO_SUFFIX)]
+        audio = [
+            p for p in glob.glob(f"{glob.escape(stem)}.*")
+            if os.path.splitext(p)[1].lower() not in _NON_AUDIO_EXTS
+        ]
+        if not audio:
+            continue
+        with open(info_path, encoding="utf-8") as f:
+            downloads.append((audio[0], json.load(f)))
+    return downloads
+
+
+def _ytdlp_error_lines(output: str) -> list[str]:
+    return [line[len("ERROR: "):].strip() for line in output.splitlines() if line.startswith("ERROR: ")]
+
+
+@dataclass
+class FinalizeResult:
+    added: list[str] = field(default_factory=list)
+    skipped: list[str] = field(default_factory=list)
+    album: str | None = None
+    artist: str | None = None
+
+
+def _finalize_downloads(downloads: list[tuple[str, dict]], download_path: str, is_album: bool) -> FinalizeResult:
+    """Tag each staged file and move it into the library; skip files whose destination exists."""
+    result = FinalizeResult()
+    album_artist = _choose_album_artist([info for _, info in downloads]) if is_album else None
+    for audio_path, info in sorted(downloads, key=lambda d: d[1].get("playlist_index") or 0):
+        tags = _audio_tags_from_info(info, album_artist=album_artist, is_album=is_album)
+        result.album = result.album or tags.album
+        result.artist = result.artist or tags.albumartist
+        dest = _audio_dest_path(download_path, tags, os.path.splitext(audio_path)[1])
+        if os.path.exists(dest):
+            log.info("Audio download skipped, destination exists: %s", dest)
+            result.skipped.append(tags.title)
+            continue
+        _write_audio_tags(audio_path, tags)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        shutil.move(audio_path, dest)
+        result.added.append(tags.title)
+    return result
+
+
+async def run_audio_download(url: str, is_album: bool) -> None:
+    """Full pipeline: yt-dlp → tag → move into library → scan → broadcast."""
+    download_path = _resolve_download_path()
+    # System temp, not under download_path, so a concurrent scan never sees half-processed files.
+    staging_dir = tempfile.mkdtemp(prefix="jukebox-ytdlp-")
+    async with AsyncSessionLocal() as session:
+        try:
+            audio_format = await get_config_value(session, "ytdlp_audio_format")
+            cmd = _build_ytdlp_audio_cmd(url, staging_dir, audio_format, is_album)
+            log.info("Starting yt-dlp (audio): %s", " ".join(cmd))
+            returncode, stdout, stderr = await _run_ytdlp(cmd)
+
+            downloads = _collect_staged_downloads(staging_dir)
+            if not downloads:
+                if "has already been recorded in the archive" in stdout + stderr:
+                    raise RuntimeError("Already in the audio download archive — nothing new to download.")
+                raise RuntimeError(f"yt-dlp failed (exit {returncode}):\n{stderr[-1000:]}")
+
+            result = await asyncio.to_thread(_finalize_downloads, downloads, download_path, is_album)
+            if result.added:
+                root = await _ensure_media_root(session, download_path)
+                await scanner_service.scan_root(session, root, settings.covers_dir)
+
+            await manager.broadcast({
+                "event": "ytdlp_complete",
+                "mode": "audio",
+                "status": "success",
+                "added": len(result.added),
+                "skipped": len(result.skipped),
+                "errors": _ytdlp_error_lines(stderr),
+                "album": result.album,
+                "artist": result.artist,
+            })
+            log.info("yt-dlp audio download complete: %d added, %d skipped", len(result.added), len(result.skipped))
+
+        except Exception as exc:
+            log.error("yt-dlp audio download failed: %s", exc)
+            await manager.broadcast({"event": "ytdlp_complete", "mode": "audio", "status": "error", "message": str(exc)})
+        finally:
+            shutil.rmtree(staging_dir, ignore_errors=True)
