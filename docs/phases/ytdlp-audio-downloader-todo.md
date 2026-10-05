@@ -121,6 +121,8 @@ broadcast). Files are laid out like the rest of the music library.
 
 Verified offline 2026-10-04: square-crop `--ppa` args produce 720×720 from 1280×720; the container's yt-dlp accepts the full audio flag set; `MPREb_` links redirect to the `OLAK5uy_` album list and the playlist title format is `Album - <name>`. A real YouTube download could not be run because the container's `cookies.txt` is rejected by YouTube's bot check.
 
+Verified with real YouTube data 2026-10-04 (after cookies refresh): the branch's yt-dlp command run inside the container downloaded a single (`watch?v=_vOcbrUsmjM`) and a full album (`browse/MPREb_K8qWMWVqXGi`, 13 tracks, no errors); `_collect_staged_downloads` + `_finalize_downloads` filed them as `Daft Punk/Random Access Memories/01 - … 13 - ….m4a` with correct tags (featured-artist tracks keep `artist`/`albumartist` = Daft Punk, one album folder), year 2013, and an embedded 720×720 cover. Not yet run end-to-end through the UI + scanner (needs a container rebuild). Confirmed caveat: YouTube gives singles no `track_number`, so a single from an album files as `Album/Title.m4a` and a later album download adds `NN - Title.m4a` beside it (duplicate).
+
 
 - [ ] Real single download through the UI lands at
   `Artist/Album/NN - Title.m4a` (or `Artist/Singles/…`), tags correct
