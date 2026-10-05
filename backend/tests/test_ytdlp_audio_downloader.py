@@ -1,7 +1,16 @@
+import os
+
 import pytest
 from httpx import AsyncClient
 
 from app.api.admin import _sanitize_youtube_audio_url
+from app.services.ytdlp_audio import (
+    AudioTags,
+    _audio_dest_path,
+    _audio_tags_from_info,
+    _choose_album_artist,
+    _primary_artist,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -73,3 +82,106 @@ def test_audio_url_rejects_playlists(url):
 
 def test_audio_url_passes_through_non_youtube():
     assert _sanitize_youtube_audio_url("https://example.com/a.mp3") == ("https://example.com/a.mp3", False)
+
+
+# ---------------------------------------------------------------------------
+# Tag derivation
+# ---------------------------------------------------------------------------
+
+def test_primary_artist_prefers_artists_list():
+    assert _primary_artist({"artists": ["Daft Punk", "Pharrell"], "artist": "Daft Punk, Pharrell"}) == "Daft Punk"
+
+
+def test_primary_artist_strips_topic_suffix():
+    assert _primary_artist({"uploader": "Daft Punk - Topic"}) == "Daft Punk"
+
+
+def test_primary_artist_reduces_semicolon_compound():
+    assert _primary_artist({"artist": "A; B"}) == "A"
+
+
+def test_primary_artist_unknown():
+    assert _primary_artist({}) == "Unknown Artist"
+
+
+def test_choose_album_artist_majority_wins_over_featured():
+    infos = [
+        {"playlist_index": 2, "artists": ["Guest", "Main"]},
+        {"playlist_index": 1, "artists": ["Main"]},
+        {"playlist_index": 3, "artists": ["Main", "Guest"]},
+    ]
+    assert _choose_album_artist(infos) == "Main"
+
+
+def test_choose_album_artist_tie_uses_first_track():
+    infos = [{"playlist_index": 2, "artists": ["B"]}, {"playlist_index": 1, "artists": ["A"]}]
+    assert _choose_album_artist(infos) == "A"
+
+
+def test_tags_single_with_album():
+    info = {"track": "Get Lucky", "title": "Daft Punk - Get Lucky (Official Audio)",
+            "artists": ["Daft Punk", "Pharrell Williams"], "album": "Random Access Memories",
+            "release_year": 2013, "track_number": 8, "playlist_index": None}
+    assert _audio_tags_from_info(info) == AudioTags(
+        title="Get Lucky", artist="Daft Punk", albumartist="Daft Punk",
+        album="Random Access Memories", tracknumber=8, year=2013,
+    )
+
+
+def test_tags_single_without_album_or_track():
+    info = {"title": "Some Song", "uploader": "Indie - Topic", "upload_date": "20210305"}
+    assert _audio_tags_from_info(info) == AudioTags(
+        title="Some Song", artist="Indie", albumartist="Indie", album=None, tracknumber=None, year=2021,
+    )
+
+
+def test_tags_album_uses_playlist_index_and_album_artist():
+    info = {"track": "Lose Yourself to Dance", "artists": ["Pharrell Williams", "Daft Punk"],
+            "album": "Random Access Memories", "playlist_index": 6, "track_number": 99,
+            "release_date": "20130517"}
+    tags = _audio_tags_from_info(info, album_artist="Daft Punk", is_album=True)
+    assert tags.artist == "Pharrell Williams"
+    assert tags.albumartist == "Daft Punk"
+    assert tags.tracknumber == 6
+    assert tags.year == 2013
+
+
+def test_tags_album_falls_back_to_playlist_title():
+    info = {"title": "T", "artists": ["A"], "playlist_index": 1, "playlist_title": "Album - Discovery"}
+    assert _audio_tags_from_info(info, album_artist="A", is_album=True).album == "Discovery"
+
+
+# ---------------------------------------------------------------------------
+# Destination path
+# ---------------------------------------------------------------------------
+
+def _tags(**kw):
+    base = dict(title="Get Lucky", artist="Daft Punk", albumartist="Daft Punk",
+                album="Random Access Memories", tracknumber=8, year=2013)
+    base.update(kw)
+    return AudioTags(**base)
+
+
+def test_dest_path_album(tmp_path):
+    assert _audio_dest_path(str(tmp_path), _tags(), ".m4a") == \
+        os.path.join(str(tmp_path), "Daft Punk", "Random Access Memories", "08 - Get Lucky.m4a")
+
+
+def test_dest_path_album_without_track_number(tmp_path):
+    assert _audio_dest_path(str(tmp_path), _tags(tracknumber=None), ".m4a").endswith(
+        os.path.join("Random Access Memories", "Get Lucky.m4a"))
+
+
+def test_dest_path_single_goes_to_singles(tmp_path):
+    assert _audio_dest_path(str(tmp_path), _tags(album=None), ".mp3") == \
+        os.path.join(str(tmp_path), "Daft Punk", "Singles", "Get Lucky.mp3")
+
+
+def test_dest_path_sanitizes_unsafe_components(tmp_path):
+    path = _audio_dest_path(str(tmp_path), _tags(albumartist="AC/DC", album="..", title="What?. "), ".m4a")
+    assert path == os.path.join(str(tmp_path), "AC_DC", "Unknown Album", "08 - What_.m4a")
+
+
+def test_dest_path_truncates_long_components(tmp_path):
+    path = _audio_dest_path(str(tmp_path), _tags(title="x" * 400), ".m4a")
+    assert len(os.path.basename(path)) <= 160
