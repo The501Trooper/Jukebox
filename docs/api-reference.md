@@ -452,6 +452,31 @@ Audio mode only accepts YouTube hosts (`youtube.com`, `www.`, `m.`, `music.`, `y
 
 ---
 
+### GET /api/admin/ytdlp/convert/preview _(implemented — 2026-10)_
+Count downloaded files (everything under the yt-dlp download root) that aren't in the preferred formats. Admin only.
+
+**Response**
+```json
+{ "audio": 5, "video": 9, "total": 14, "running": false }
+```
+
+---
+
+### POST /api/admin/ytdlp/convert _(implemented — 2026-10)_
+Convert those files in the background. Admin only. `409` if a conversion is already running.
+
+Video is remuxed losslessly when possible (`-c copy`), otherwise re-encoded at low priority (`nice -n 19`, 2 threads). Audio is always re-encoded (m4a ↔ mp3) with tags and cover art carried over. Each file is written to a hidden temp file, checked with ffprobe (duration within 1 s), swapped in, and the original is deleted. The `media_files` row is updated in place so play history, playlists and the queue keep working. The currently playing song and files whose target name already exists are skipped.
+
+**Response:** `202 Accepted` — `{ "status": "started" }`
+
+**WebSocket events**
+```json
+{ "event": "ytdlp_convert_progress", "done": 3, "total": 14, "current": "Song.webm" }
+{ "event": "ytdlp_convert_complete", "converted": 12, "remuxed": 7, "reencoded": 1, "audio": 4, "skipped": 1, "failed": 1, "errors": ["Song.webm: currently playing", "Clip.mkv: duration mismatch (210.0s → 12.3s)"] }
+```
+
+---
+
 ## Smart Playlists
 
 ### GET /api/smart-playlists _(implemented)_

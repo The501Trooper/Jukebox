@@ -1,6 +1,6 @@
 # Convert Downloads to Preferred Format — TODO
 
-**Status:** Not started (design approved 2026-10-04)
+**Status:** Implemented 2026-10-04 — awaiting Docker verification
 **Branch:** `feature/ytdlp-convert-preferred-format/base` (branched from
 `feature/ytdlp-audio-downloader/base` — needs `ytdlp_audio_format`; merge after it)
 
@@ -56,32 +56,32 @@ automatically after a download.
 
 ## Backend
 
-- [ ] New `backend/app/services/format_converter.py`
-  - [ ] `classify(path) -> ("audio" | "video" | None)`
-  - [ ] `target_path(path, target_ext) -> str`
-  - [ ] `build_remux_cmd`, `build_video_reencode_cmd`, `build_audio_cmd`
-  - [ ] `probe_duration(path) -> float | None` (ffprobe)
-  - [ ] `convert_file(path, kind, target_ext) -> ConvertOutcome`
+- [x] New `backend/app/services/format_converter.py`
+  - [x] `classify(path) -> ("audio" | "video" | None)`
+  - [x] `target_path(path, target_ext) -> str`
+  - [x] `build_remux_cmd`, `build_video_reencode_cmd`, `build_audio_cmd`
+  - [x] `probe_duration(path) -> float | None` (ffprobe)
+  - [x] `convert_file(path, kind, target_ext) -> ConvertOutcome`
     (`remuxed` | `reencoded` | `converted`), raises on failure, cleans temp
-  - [ ] `find_candidates(session, download_root, video_ext, audio_ext)`
-  - [ ] `run_conversion()` — orchestrates, skips, updates rows, broadcasts,
+  - [x] `find_candidates(session, download_root, video_ext, audio_ext)`
+  - [x] `run_conversion()` — orchestrates, skips, updates rows, broadcasts,
     running flag
-- [ ] `backend/app/api/admin.py`
-  - [ ] `GET /api/admin/ytdlp/convert/preview` (admin) → `{audio, video, total, running}`
-  - [ ] `POST /api/admin/ytdlp/convert` (admin) → 202 / 409
+- [x] `backend/app/api/admin.py`
+  - [x] `GET /api/admin/ytdlp/convert/preview` (admin) → `{audio, video, total, running}`
+  - [x] `POST /api/admin/ytdlp/convert` (admin) → 202 / 409
 
 ## Frontend
 
-- [ ] `frontend/src/api/admin.ts` — `apiGetConvertPreview`, `apiStartConvert`
-- [ ] `frontend/src/store/uiStore.ts` — `convertProgress`, `convertResult`
-- [ ] `frontend/src/api/websocket.ts` — handle both events
-- [ ] `frontend/src/components/SettingsModal.tsx` — Downloader tab
+- [x] `frontend/src/api/admin.ts` — `apiGetConvertPreview`, `apiStartConvert`
+- [x] `frontend/src/store/uiStore.ts` — `convertProgress`, `convertResult`
+- [x] `frontend/src/api/websocket.ts` — handle both events
+- [x] `frontend/src/components/SettingsModal.tsx` — Downloader tab
   "Maintenance" section: count text, **Convert…** button, confirm step,
   progress bar, result summary
 
 ## Tests
 
-- [ ] `backend/tests/test_format_converter.py` (real ffmpeg on tiny generated
+- [x] `backend/tests/test_format_converter.py` (real ffmpeg on tiny generated
   files; skip if ffmpeg missing): classify/target path; m4a→mp3 and mp3→m4a keep
   title/artist/album tags and cover; mkv(h264/aac)→mp4 remux; mp4(h264)→webm
   falls back to re-encode; failed duration check leaves original and no temp;
@@ -89,20 +89,20 @@ automatically after a download.
   orchestrator skips now-playing media and name collisions, updates the
   `media_files` row in place, broadcasts progress/complete; 409 when running;
   admin-only.
-- [ ] `frontend/tests/downloader.spec.ts` — Maintenance section shows the
+- [x] `frontend/tests/downloader.spec.ts` — Maintenance section shows the
   count (intercepted preview) and the confirm step posts the convert request
   (intercepted).
 
 ## Verification
 
-- [ ] Full `pytest` + Playwright downloader spec pass
+- [x] Full `pytest` + Playwright downloader spec pass
 - [ ] Docker: convert a few real downloads (one mkv→mp4 remux, one audio
   m4a→mp3); files replaced, still play, still in the same playlists, cover art
   intact
 
 ## Docs
 
-- [ ] `docs/api-reference.md` — two endpoints + two WebSocket events
+- [x] `docs/api-reference.md` — two endpoints + two WebSocket events
 - [ ] `CLAUDE.md` Current Status; ROADMAP item → `[x]`
 
 ## Out of scope
