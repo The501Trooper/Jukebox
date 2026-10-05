@@ -677,6 +677,43 @@ def _sanitize_youtube_url(raw: str) -> str:
     return f"https://www.youtube.com/watch?v={video_id}"
 
 
+_ALBUM_LIST_PREFIX = "OLAK5uy_"
+_ALBUM_BROWSE_PREFIX = "MPREb_"
+_YT_LIST_ID_RE = re.compile(r'^[A-Za-z0-9_-]+$')
+_AUDIO_PLAYLIST_ERROR = (
+    "Playlists aren't supported. Paste a single track or a YouTube Music album link."
+)
+
+
+def _sanitize_youtube_audio_url(raw: str) -> tuple[str, bool]:
+    """Return (clean URL, is_album) for audio downloads.
+
+    Single tracks are canonicalised exactly like video downloads. YouTube Music
+    album links (OLAK5uy_ list IDs or MPREb_ browse IDs) are accepted; any other
+    playlist raises ValueError.
+    """
+    try:
+        return _sanitize_youtube_url(raw), False
+    except ValueError:
+        pass
+
+    parsed = urlparse(raw.strip())
+    list_id = (parse_qs(parsed.query).get("list") or [""])[0]
+    if list_id.startswith(_ALBUM_LIST_PREFIX) and _YT_LIST_ID_RE.match(list_id):
+        return f"https://music.youtube.com/playlist?list={list_id}", True
+
+    segments = [s for s in parsed.path.split("/") if s]
+    if (
+        len(segments) >= 2
+        and segments[0] == "browse"
+        and segments[1].startswith(_ALBUM_BROWSE_PREFIX)
+        and _YT_LIST_ID_RE.match(segments[1])
+    ):
+        return f"https://music.youtube.com/browse/{segments[1]}", True
+
+    raise ValueError(_AUDIO_PLAYLIST_ERROR)
+
+
 @router.post("/ytdlp", status_code=202)
 async def start_ytdlp_download(
     body: YtDlpDownloadRequest,
