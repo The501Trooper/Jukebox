@@ -45,6 +45,15 @@ automatically after a download.
   update `media_files.file_path` in place (same row id, so play history,
   playlists and queue keep working). Any failure: delete temp, original
   untouched, error recorded, continue with next file.
+- **Final-review hardening (2026-10-04):** order is swap → update row →
+  delete original (a failed row update removes the new file and keeps the
+  original; a failed delete of the original is only a warning). The swap and
+  row update run under `scanner.root_lock(root_id)`, which `scan_root` holds
+  for a whole scan, so a scan triggered by a finishing download can't race a
+  swap. The scanner now ignores hidden (dot) files, so `.converting` temps are
+  never indexed, and each job starts by deleting leftover `.*.converting.*`
+  temps under the download root. Ogg/Opus sources take tags from the audio
+  stream (`-map_metadata 0:s:a:0`). Audio maps `0:a:0` (first audio stream).
 - **One job at a time:** module-level running flag; `POST` while running → 409.
 - **Progress:** WebSocket `ytdlp_convert_progress {done, total, current}`
   after each file; `ytdlp_convert_complete {converted, remuxed, reencoded,

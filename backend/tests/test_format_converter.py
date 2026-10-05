@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import Media, MediaFile, MediaRoot, MediaType
-from app.services import format_converter
+from app.services import format_converter, scanner
 from app.services.format_converter import (
     ConversionError,
     build_audio_cmd,
@@ -25,6 +25,14 @@ from app.services.format_converter import (
     target_path,
     temp_path,
 )
+
+
+@pytest.fixture(autouse=True)
+def _fresh_root_locks():
+    """asyncio.Locks bind to the loop that first waits on them; tests use many loops."""
+    scanner._root_locks.clear()
+    yield
+    scanner._root_locks.clear()
 
 
 # ---------------------------------------------------------------------------
@@ -280,9 +288,10 @@ def orchestrator(db_engine, monkeypatch, tmp_path):
     monkeypatch.setattr(format_converter.manager, "broadcast", broadcast)
     monkeypatch.setattr(format_converter, "_running", False)
 
-    async def fake_convert(src, kind, target_ext):
+    async def fake_convert(src, kind, target_ext, *, record=None, guard=None):
         dst = target_path(src, target_ext)
         os.replace(src, dst)
+        await record(dst)
         return "remuxed" if kind == "video" else "audio"
     monkeypatch.setattr(format_converter, "convert_file", fake_convert)
     return {"root": root, "broadcast": broadcast, "monkeypatch": monkeypatch}
@@ -346,10 +355,12 @@ async def test_run_conversion_records_failure_and_continues(orchestrator, db_ses
     root = orchestrator["root"]
     await _seed_files(db_session, root, ["bad.webm", "good.webm"])
 
-    async def flaky(src, kind, target_ext):
+    async def flaky(src, kind, target_ext, *, record=None, guard=None):
         if src.endswith("bad.webm"):
             raise ConversionError("source file could not be read")
-        os.replace(src, target_path(src, target_ext))
+        dst = target_path(src, target_ext)
+        os.replace(src, dst)
+        await record(dst)
         return "reencoded"
     orchestrator["monkeypatch"].setattr(format_converter, "convert_file", flaky)
 
@@ -419,3 +430,152 @@ async def test_start_endpoint_409_when_running(admin_client, monkeypatch):
 async def test_convert_endpoints_admin_only(advanced_client, method, url):
     r = await getattr(advanced_client, method)(url)
     assert r.status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# Final-review fixes
+# ---------------------------------------------------------------------------
+
+def _make_tagged_opus(path):
+    _ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-c:a", "libopus",
+            "-metadata", "title=Get Lucky", "-metadata", "artist=Daft Punk",
+            "-metadata", "album_artist=Daft Punk", "-metadata", "album=RAM", str(path))
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("dst_ext", ["mp3", "m4a"])
+def test_convert_opus_keeps_tags(tmp_path, dst_ext):
+    src = tmp_path / "Song.opus"
+    _make_tagged_opus(src)
+    asyncio.run(convert_file(str(src), "audio", dst_ext))
+    tags = MutagenFile(str(tmp_path / f"Song.{dst_ext}"), easy=True)
+    assert tags["title"] == ["Get Lucky"]
+    assert tags["artist"] == ["Daft Punk"]
+    assert tags["albumartist"] == ["Daft Punk"]
+    assert tags["album"] == ["RAM"]
+
+
+@needs_ffmpeg
+def test_convert_record_failure_keeps_original(tmp_path):
+    src = tmp_path / "Clip.mkv"
+    _make_h264_mkv(src)
+
+    async def record(dst):
+        raise RuntimeError("database is locked")
+
+    with pytest.raises(RuntimeError, match="database is locked"):
+        asyncio.run(convert_file(str(src), "video", "mp4", record=record))
+    assert list(tmp_path.iterdir()) == [src]
+
+
+@needs_ffmpeg
+def test_convert_records_before_deleting_original(tmp_path):
+    src = tmp_path / "Clip.mkv"
+    _make_h264_mkv(src)
+    seen = {}
+
+    async def record(dst):
+        seen["dst_exists"] = os.path.exists(dst)
+        seen["src_exists"] = src.exists()
+
+    asyncio.run(convert_file(str(src), "video", "mp4", record=record))
+    assert seen == {"dst_exists": True, "src_exists": True}
+    assert not src.exists()
+
+
+@needs_ffmpeg
+def test_convert_original_delete_failure_is_not_a_failure(tmp_path, monkeypatch):
+    src = tmp_path / "Clip.mkv"
+    _make_h264_mkv(src)
+    real_unlink = os.unlink
+
+    def unlink(path, *a, **kw):
+        if os.fspath(path) == str(src):
+            raise PermissionError(13, "in use")
+        return real_unlink(path, *a, **kw)
+    monkeypatch.setattr(os, "unlink", unlink)
+
+    assert asyncio.run(convert_file(str(src), "video", "mp4")) == "remuxed"
+    assert (tmp_path / "Clip.mp4").exists()
+
+
+@needs_ffmpeg
+def test_convert_swap_waits_for_guard(tmp_path):
+    src = tmp_path / "Clip.mkv"
+    _make_h264_mkv(src)
+
+    async def scenario():
+        guard = asyncio.Lock()
+        await guard.acquire()
+        task = asyncio.create_task(convert_file(str(src), "video", "mp4", guard=guard))
+        done, _ = await asyncio.wait({task}, timeout=5)
+        assert not done
+        assert not (tmp_path / "Clip.mp4").exists()
+        assert src.exists()
+        guard.release()
+        assert await task == "remuxed"
+
+    asyncio.run(scenario())
+    assert (tmp_path / "Clip.mp4").exists() and not src.exists()
+
+
+@needs_ffmpeg
+@pytest.mark.asyncio
+async def test_scanner_ignores_hidden_converting_files(db_session, tmp_path):
+    root_dir = tmp_path / "downloads"
+    root_dir.mkdir()
+    _make_tagged_audio(root_dir / "Song.mp3", tmp_path)
+    shutil.copy(root_dir / "Song.mp3", root_dir / ".Song.converting.m4a.mp3")
+    root = MediaRoot(path=str(root_dir), label="Downloads", enabled=True)
+    db_session.add(root)
+    await db_session.commit()
+
+    await scanner.scan_root(db_session, root, str(tmp_path / "covers"))
+
+    paths = [mf.file_path for mf in (await db_session.execute(select(MediaFile))).scalars()]
+    assert paths == [str(root_dir / "Song.mp3")]
+
+
+@pytest.mark.asyncio
+async def test_scan_root_holds_root_lock(db_session, tmp_path):
+    root = MediaRoot(path=str(tmp_path), label="Downloads", enabled=True)
+    db_session.add(root)
+    await db_session.commit()
+    lock = scanner.root_lock(root.id)
+    assert scanner.root_lock(root.id) is lock
+
+    await lock.acquire()
+    try:
+        with pytest.raises(asyncio.TimeoutError):
+            await asyncio.wait_for(scanner.scan_root(db_session, root, str(tmp_path / "covers")), 0.3)
+    finally:
+        lock.release()
+    await scanner.scan_root(db_session, root, str(tmp_path / "covers"))
+
+
+@pytest.mark.asyncio
+async def test_run_conversion_passes_root_lock_and_cleans_stale_temps(orchestrator, db_session):
+    root = orchestrator["root"]
+    await _seed_files(db_session, root, ["a.webm"])
+    stale = root / "sub" / ".old.converting.mp4"
+    stale.parent.mkdir()
+    stale.write_bytes(b"leftover")
+    keep = root / ".hidden-but-not-ours.mp3"
+    keep.write_bytes(b"x")
+    root_id = (await db_session.execute(select(MediaRoot.id))).scalar_one()
+    guards = []
+
+    async def spy(src, kind, target_ext, *, record=None, guard=None):
+        guards.append(guard)
+        dst = target_path(src, target_ext)
+        os.replace(src, dst)
+        await record(dst)
+        return "remuxed"
+    orchestrator["monkeypatch"].setattr(format_converter, "convert_file", spy)
+
+    format_converter.try_start()
+    await format_converter.run_conversion()
+
+    assert guards == [scanner.root_lock(root_id)]
+    assert not stale.exists()
+    assert keep.exists()

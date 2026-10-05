@@ -643,7 +643,23 @@ async def _lookup_existing_media_files(
     return {mf.file_path: mf for mf in existing.scalars().all()}
 
 
+_root_locks: dict[int, asyncio.Lock] = {}
+
+
+def root_lock(root_id: int) -> asyncio.Lock:
+    """Per-media-root lock. Held for a whole scan, and by the format converter
+    while it swaps a converted file in and updates its row, so a scan never
+    sees a half-swapped file or races the row update."""
+    return _root_locks.setdefault(root_id, asyncio.Lock())
+
+
 async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: str, force: bool = False, fast: bool = False) -> int:
+    """Scan one media_root under its root lock. See _scan_root_unlocked."""
+    async with root_lock(media_root.id):
+        return await _scan_root_unlocked(session, media_root, covers_dir, force=force, fast=fast)
+
+
+async def _scan_root_unlocked(session: AsyncSession, media_root: MediaRoot, covers_dir: str, force: bool = False, fast: bool = False) -> int:
     """Scan one media_root. Returns count of upserted files.
 
     If `force` is True, re-extract metadata for every file even if it has
@@ -689,6 +705,9 @@ async def scan_root(session: AsyncSession, media_root: MediaRoot, covers_dir: st
         scan_dirs_map = {sd.relative_path: sd for sd in existing_dirs.scalars().all()}
 
     for dirpath, _dirs, filenames in os.walk(root_path):
+        # Hidden files are never media we want: format-converter temp files
+        # (".<stem>.converting.<ext>"), macOS "._*" resource forks, etc.
+        filenames = [f for f in filenames if not f.startswith(".")]
         folders_scanned += 1
         if time.monotonic() - last_progress_broadcast > 1.0:
             last_progress_broadcast = time.monotonic()

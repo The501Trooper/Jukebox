@@ -1,7 +1,9 @@
 """Convert downloaded files into the admin's preferred audio/video formats."""
 import asyncio
+import contextlib
 import logging
 import os
+import re
 import shutil
 from dataclasses import dataclass, field
 
@@ -10,6 +12,7 @@ from sqlalchemy import select, update
 from app.config import settings
 from app.db.models import MediaFile, MediaRoot
 from app.db.session import AsyncSessionLocal
+from app.services import scanner
 from app.services.app_config import get_config_value
 from app.services.ffmpeg_player import ffmpeg_player
 from app.services.ytdlp_service import _resolve_download_path
@@ -20,6 +23,9 @@ log = logging.getLogger(__name__)
 AUDIO_EXTS = {".m4a", ".mp3", ".opus", ".ogg", ".flac", ".wav", ".aac"}
 VIDEO_EXTS = {".mkv", ".mp4", ".webm", ".mov", ".avi", ".m4v"}
 _FASTSTART_EXTS = {"mp4", "mov"}
+# Ogg containers keep tags on the audio stream, not globally.
+_STREAM_TAGGED_EXTS = {".opus", ".ogg"}
+_TEMP_NAME_RE = re.compile(r"^\..+\.converting\.[^.]+$")
 _IS_POSIX = os.name == "posix"
 
 
@@ -90,9 +96,13 @@ def build_audio_cmd(src: str, dst: str, target_ext: str) -> list[str]:
         "-map", "0:a:0", "-map", "0:v?",
         *codec,
         "-c:v", "copy", "-disposition:v", "attached_pic",
-        "-map_metadata", "0",
+        "-map_metadata", _metadata_source(src),
         dst,
     ]
+
+
+def _metadata_source(src: str) -> str:
+    return "0:s:a:0" if os.path.splitext(src)[1].lower() in _STREAM_TAGGED_EXTS else "0"
 
 
 DURATION_TOLERANCE = 1.0
@@ -132,8 +142,14 @@ def _unlink_quietly(path: str) -> None:
         pass
 
 
-async def convert_file(src: str, kind: str, target_ext: str) -> str:
-    """Convert src into target_ext beside it, replacing the original. Returns the outcome."""
+async def convert_file(src: str, kind: str, target_ext: str, *, record=None, guard=None) -> str:
+    """Convert src into target_ext beside it, replacing the original. Returns the outcome.
+
+    After the new file is verified it is swapped in under `guard` (an async
+    lock, e.g. the media root's scan lock) and `record(dst)` is awaited to
+    persist the new path. Only then is the original deleted. If `record`
+    fails, the new file is removed and the original is left untouched.
+    """
     dst = target_path(src, target_ext)
     tmp = temp_path(dst)
     try:
@@ -161,12 +177,23 @@ async def convert_file(src: str, kind: str, target_ext: str) -> str:
         if abs(new_duration - src_duration) > DURATION_TOLERANCE:
             raise ConversionError(f"duration mismatch ({src_duration:.1f}s → {new_duration:.1f}s)")
 
-        os.replace(tmp, dst)
-        os.unlink(src)
-        return outcome
+        async with guard if guard is not None else contextlib.nullcontext():
+            os.replace(tmp, dst)
+            if record is not None:
+                try:
+                    await record(dst)
+                except BaseException:
+                    _unlink_quietly(dst)
+                    raise
     except BaseException:
         _unlink_quietly(tmp)
         raise
+
+    try:
+        os.unlink(src)
+    except OSError as exc:
+        log.warning("Converted %s but could not delete the original: %s", src, exc)
+    return outcome
 
 
 _running = False
@@ -207,6 +234,14 @@ async def preview(session) -> dict:
     found = await find_candidates(session, _resolve_download_path(), video_ext, audio_ext)
     audio = sum(1 for mf in found if classify(mf.file_path) == "audio")
     return {"audio": audio, "video": len(found) - audio, "total": len(found), "running": _running}
+
+
+def _remove_stale_temps(download_root: str) -> None:
+    """Delete temp files left behind by an interrupted conversion."""
+    for dirpath, _dirs, filenames in os.walk(download_root):
+        for filename in filenames:
+            if _TEMP_NAME_RE.match(filename):
+                _unlink_quietly(os.path.join(dirpath, filename))
 
 
 def try_start() -> bool:
@@ -257,11 +292,13 @@ async def run_conversion() -> None:
     try:
         async with AsyncSessionLocal() as session:
             video_ext, audio_ext = await _preferred_formats(session)
-            found = await find_candidates(session, _resolve_download_path(), video_ext, audio_ext)
+            download_root = _resolve_download_path()
+            await asyncio.to_thread(_remove_stale_temps, download_root)
+            found = await find_candidates(session, download_root, video_ext, audio_ext)
             # Plain tuples: ORM rows expire on rollback and can't lazy-load in async code.
-            candidates = [(mf.id, mf.media_id, mf.file_path) for mf in found]
+            candidates = [(mf.id, mf.media_id, mf.media_root_id, mf.file_path) for mf in found]
             total = len(candidates)
-            for done, (file_id, media_id, path) in enumerate(candidates, start=1):
+            for done, (file_id, media_id, root_id, path) in enumerate(candidates, start=1):
                 name = os.path.basename(path)
                 kind = classify(path)
                 target_ext = video_ext if kind == "video" else audio_ext
@@ -272,16 +309,23 @@ async def run_conversion() -> None:
                 elif os.path.exists(dst):
                     summary.skip(name, f"{os.path.basename(dst)} already exists")
                 else:
+                    async def record(new_path: str, file_id: int = file_id) -> None:
+                        try:
+                            await session.execute(
+                                update(MediaFile).where(MediaFile.id == file_id).values(file_path=new_path)
+                            )
+                            await session.commit()
+                        except BaseException:
+                            await session.rollback()
+                            raise
+
                     try:
-                        outcome = await convert_file(path, kind, target_ext)
-                        await session.execute(
-                            update(MediaFile).where(MediaFile.id == file_id).values(file_path=dst)
+                        outcome = await convert_file(
+                            path, kind, target_ext, record=record, guard=scanner.root_lock(root_id),
                         )
-                        await session.commit()
                         summary.record(outcome)
                     except Exception as exc:
                         log.error("Conversion failed for %s: %s", path, exc)
-                        await session.rollback()
                         summary.fail(name, exc)
                 await manager.broadcast({"event": "ytdlp_convert_progress", "done": done, "total": total, "current": name})
     except Exception as exc:
