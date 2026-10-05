@@ -1,6 +1,6 @@
 # YouTube Audio Downloader (Singles + Albums) — TODO
 
-**Status:** Not started (design approved 2026-10-04)
+**Status:** Implemented 2026-10-04 — awaiting real-download verification (see Verification)
 **Branch:** `feature/ytdlp-audio-downloader/base`
 
 Adds an audio-only mode to the existing YouTube downloader. Command flags come
@@ -50,81 +50,84 @@ broadcast). Files are laid out like the rest of the music library.
 
 ## Backend
 
-- [ ] `backend/app/services/app_config.py` — add `ytdlp_audio_format: "m4a"`
+- [x] `backend/app/services/app_config.py` — add `ytdlp_audio_format: "m4a"`
   to `_CONFIG_DEFAULTS`
-- [ ] `backend/app/api/admin.py`
-  - [ ] `AppConfigResponse` / `AppConfigUpdate` / `get_config` — add
+- [x] `backend/app/api/admin.py`
+  - [x] `AppConfigResponse` / `AppConfigUpdate` / `get_config` — add
     `ytdlp_audio_format` + validator (`{"m4a", "mp3"}`)
-  - [ ] `YtDlpDownloadRequest` — add `mode: Literal["video", "audio"] = "video"`;
+  - [x] `YtDlpDownloadRequest` — add `mode: Literal["video", "audio"] = "video"`;
     `artist`/`title` optional, required only when `mode == "video"`
-  - [ ] New `_sanitize_youtube_audio_url(raw) -> (url, is_album)` — wraps the
+  - [x] New `_sanitize_youtube_audio_url(raw) -> (url, is_album)` — wraps the
     existing `_sanitize_youtube_url` (unchanged); on its playlist error,
     returns a canonical album URL for `OLAK5uy_` lists / `MPREb_` browse IDs,
     else raises
-  - [ ] `start_ytdlp_download()` — dispatch to `run_audio_download(url,
+  - [x] `start_ytdlp_download()` — dispatch to `run_audio_download(url,
     is_album)` for audio mode
-- [ ] New `backend/app/services/ytdlp_audio.py` (reuses helpers from
+- [x] New `backend/app/services/ytdlp_audio.py` (reuses helpers from
   `ytdlp_service.py`)
-  - [ ] `_build_ytdlp_audio_cmd(url, staging_dir, audio_format, is_album)` —
+  - [x] `_build_ytdlp_audio_cmd(url, staging_dir, audio_format, is_album)` —
     `-f bestaudio[ext=m4a]/bestaudio -x --audio-format <fmt>
     --embed-thumbnail --convert-thumbnails jpg` + square-crop ppa,
     `--embed-metadata --write-info-json --referer`, `--js-runtimes deno
     --remote-components ejs:github`, cookies, `archive-audio.txt`,
     `--yes-playlist --ignore-errors` for albums / `--no-playlist` for singles,
     `--no-write-playlist-metafiles`, `-o <staging>/%(id)s.%(ext)s`
-  - [ ] `_audio_tags_from_info(info, album_artist_override)` → dataclass
+  - [x] `_audio_tags_from_info(info, album_artist_override)` → dataclass
     (artist, albumartist, album, title, tracknumber, year)
-  - [ ] `_audio_dest_path(download_path, tags, ext)`
-  - [ ] `_write_audio_tags(file_path, tags)` — Mutagen easy tags (EasyMP4 /
+  - [x] `_audio_dest_path(download_path, tags, ext)`
+  - [x] `_write_audio_tags(file_path, tags)` — Mutagen easy tags (EasyMP4 /
     EasyID3)
-  - [ ] `run_audio_download(url, is_album)` — staging → yt-dlp → per-file
+  - [x] `run_audio_download(url, is_album)` — staging → yt-dlp → per-file
     tag + move → `_ensure_media_root` → `scan_root` → broadcast
     `{"event": "ytdlp_complete", "mode": "audio", "status", "added",
     "skipped", "errors", "album", "artist"}`; cleanup staging in `finally`
-- [ ] `backend/app/services/ytdlp_service.py` — video broadcast gains
+- [x] `backend/app/services/ytdlp_service.py` — video broadcast gains
   `"mode": "video"` (additive)
 
 ## Frontend
 
-- [ ] `frontend/src/api/admin.ts` — `AppConfig.ytdlp_audio_format`
-- [ ] `frontend/src/api/client.ts` — `downloadVideo` → `startDownload({url,
+- [x] `frontend/src/api/admin.ts` — `AppConfig.ytdlp_audio_format`
+- [x] `frontend/src/api/client.ts` — `downloadVideo` → `startDownload({url,
   mode, artist?, title?})` (keep call sites working)
-- [ ] `frontend/src/store/uiStore.ts` — `YtdlpResult` type with `mode`,
+- [x] `frontend/src/store/uiStore.ts` — `YtdlpResult` type with `mode`,
   `added`, `skipped`, `errors`, `album`
-- [ ] `frontend/src/api/websocket.ts` — pass new fields through
-- [ ] `frontend/src/components/DownloadVideoModal.tsx`
-  - [ ] Header "Download"; Video | Audio segmented toggle on URL step
-  - [ ] `sanitizeYouTubeUrl(raw, allowAlbum)` mirrors backend album rules
-  - [ ] Audio: URL → Download (skip meta step) → loading → success
+- [x] `frontend/src/api/websocket.ts` — pass new fields through
+- [x] `frontend/src/components/DownloadVideoModal.tsx`
+  - [x] Header "Download"; Video | Audio segmented toggle on URL step
+  - [x] `sanitizeYouTubeUrl(raw, allowAlbum)` mirrors backend album rules
+  - [x] Audio: URL → Download (skip meta step) → loading → success
     ("Added N tracks — Album", plus skipped/errors if any) / error
-  - [ ] Video flow unchanged
-- [ ] `frontend/src/components/SettingsModal.tsx` — Downloader tab: "Preferred
+  - [x] Video flow unchanged
+- [x] `frontend/src/components/SettingsModal.tsx` — Downloader tab: "Preferred
   audio format" `<select>` (m4a / mp3)
 
 ## Tests
 
-- [ ] `backend/tests/test_ytdlp_audio_downloader.py`
-  - [ ] URL sanitizer: single, `watch?v=&list=OLAK…` → single, album list,
+- [x] `backend/tests/test_ytdlp_audio_downloader.py`
+  - [x] URL sanitizer: single, `watch?v=&list=OLAK…` → single, album list,
     `MPREb_` browse, `PL…` rejected, video mode still rejects albums
-  - [ ] `_build_ytdlp_audio_cmd` flags for single vs album, format, archive
-  - [ ] `_audio_tags_from_info`: multiple artists, ` - Topic` suffix, no
+  - [x] `_build_ytdlp_audio_cmd` flags for single vs album, format, archive
+  - [x] `_audio_tags_from_info`: multiple artists, ` - Topic` suffix, no
     album, album track numbers, year fallback
-  - [ ] `_audio_dest_path`: album, singles, unsafe characters
-  - [ ] `_write_audio_tags` round-trip on generated tiny m4a and mp3
-  - [ ] `run_audio_download` with mocked subprocess: partial failure,
+  - [x] `_audio_dest_path`: album, singles, unsafe characters
+  - [x] `_write_audio_tags` round-trip on generated tiny m4a and mp3
+  - [x] `run_audio_download` with mocked subprocess: partial failure,
     staging cleanup, existing-destination skip
-  - [ ] Config: `ytdlp_audio_format` default + validator
-  - [ ] Endpoint: audio mode needs no artist/title; video still does
-- [ ] Full `pytest` passes
+  - [x] Config: `ytdlp_audio_format` default + validator
+  - [x] Endpoint: audio mode needs no artist/title; video still does
+- [x] Full `pytest` passes
 
 ## Verification
+
+Verified offline 2026-10-04: square-crop `--ppa` args produce 720×720 from 1280×720; the container's yt-dlp accepts the full audio flag set; `MPREb_` links redirect to the `OLAK5uy_` album list and the playlist title format is `Album - <name>`. A real YouTube download could not be run because the container's `cookies.txt` is rejected by YouTube's bot check.
+
 
 - [ ] Real single download through the UI lands at
   `Artist/Album/NN - Title.m4a` (or `Artist/Singles/…`), tags correct
   (ffprobe), square cover shows in Library tree, plays
 - [ ] Real album download: all tracks numbered, single album in the tree,
   progress/result message correct
-- [ ] Playlist URL in audio mode → inline error, no request
+- [x] Playlist URL in audio mode → inline error, no request
 - [ ] `mp3` preferred format produces `.mp3`
 - [ ] Downloading the video then the audio of the same ID both succeed
   (separate archives)
@@ -132,8 +135,8 @@ broadcast). Files are laid out like the rest of the music library.
 
 ## Docs
 
-- [ ] `docs/api-reference.md` — `POST /api/admin/ytdlp` `mode`, config key
-- [ ] `docs/environment-variables.md` — note `archive-audio.txt` beside
+- [x] `docs/api-reference.md` — `POST /api/admin/ytdlp` `mode`, config key
+- [x] `docs/environment-variables.md` — note `archive-audio.txt` beside
   `archive.txt` under `JUKEBOX_YTDLP_ARCHIVE_PATH`
 - [ ] `CLAUDE.md` Current Status; ROADMAP item → `[x]`
 

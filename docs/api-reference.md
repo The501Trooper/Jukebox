@@ -419,6 +419,37 @@ Return the result of the last metadata enrichment run. Admin only.
 
 ---
 
+### POST /api/admin/ytdlp _(implemented — video post-v1, audio 2026-10)_
+Start a yt-dlp download in the background. Advanced or Admin role. Returns immediately; the result arrives via the `ytdlp_complete` WebSocket event.
+
+**Body**
+```json
+{ "url": "https://www.youtube.com/watch?v=...", "mode": "video", "artist": "Artist", "title": "Title" }
+{ "url": "https://music.youtube.com/playlist?list=OLAK5uy_...", "mode": "audio" }
+```
+
+- `mode` — `"video"` (default) or `"audio"`.
+- **Video:** `artist` and `title` are required. Single videos only — any playlist URL → `422`. Saved using the `ytdlp_path_template` config value in `ytdlp_preferred_format`.
+- **Audio:** `artist`/`title` are ignored — tags come from yt-dlp's metadata. Accepts single tracks and YouTube Music albums (`list=OLAK5uy_…` or `/browse/MPREb_…`); any other playlist → `422` (`"Playlists aren't supported…"`). A URL with `v=` is treated as a single track even if it also has `list=`. Files are tagged (title, artist, album artist, album, track number, year) and saved as `{albumartist}/{album}/{NN} - {title}.{ext}`, or `{albumartist}/Singles/{title}.{ext}` when there's no album, in the `ytdlp_audio_format` config value (`m4a` default, or `mp3`). A file whose destination already exists is skipped. Audio uses its own archive file, `archive-audio.txt`.
+
+**Response:** `202 Accepted`
+```json
+{ "status": "started" }
+```
+
+**`ytdlp_complete` event**
+```json
+{ "event": "ytdlp_complete", "mode": "video", "status": "success", "artist": "Artist", "title": "Title" }
+{ "event": "ytdlp_complete", "mode": "audio", "status": "success", "added": 11, "skipped": 1, "errors": ["[youtube] abc: Video unavailable"], "album": "Album", "artist": "Album Artist" }
+{ "event": "ytdlp_complete", "mode": "audio", "status": "error", "message": "Already in the audio download archive — nothing new to download." }
+```
+
+An audio album where some tracks fail still reports `success` as long as at least one track downloaded; the failures are listed in `errors`.
+
+**Related config** (`GET`/`PATCH /api/admin/config`, Admin): `ytdlp_preferred_format` (`mkv`/`mp4`/`webm`/`mov`), `ytdlp_path_template` (video only), `ytdlp_audio_format` (`m4a`/`mp3`).
+
+---
+
 ## Smart Playlists
 
 ### GET /api/smart-playlists _(implemented)_

@@ -429,7 +429,8 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
   year), writes them with Mutagen, and files tracks at
   `Artist/Album/NN - Title.ext` (`Artist/Singles/Title.ext` when no album).
   Fully automatic — no metadata step. Separate `archive-audio.txt`. See
-  `docs/phases/ytdlp-audio-downloader-todo.md`.
+  `docs/phases/ytdlp-audio-downloader-todo.md`. *Implemented 2026-10-04;
+  real-download verification pending (YouTube cookies need refreshing).*
 - [ ] **Convert downloads to preferred format** — *future, not scheduled.*
   Admin-only action in Settings → Downloader that converts every
   YouTube-downloaded audio/video file not already in the preferred audio/video
