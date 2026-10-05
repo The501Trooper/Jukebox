@@ -145,9 +145,14 @@ function connect() {
       case 'ytdlp_complete':
         useUiStore.getState().setYtdlpResult({
           status: msg.status as 'success' | 'error',
+          mode: msg.mode as 'video' | 'audio' | undefined,
           message: msg.message as string | undefined,
           title: msg.title as string | undefined,
           artist: msg.artist as string | undefined,
+          album: (msg.album as string | null | undefined) ?? undefined,
+          added: msg.added as number | undefined,
+          skipped: msg.skipped as number | undefined,
+          errors: msg.errors as string[] | undefined,
         })
         break
 

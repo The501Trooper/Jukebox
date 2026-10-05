@@ -1,6 +1,7 @@
 import enum
 import os
 import re
+from typing import Literal
 from datetime import datetime
 from urllib.parse import parse_qs, urlparse
 
@@ -29,7 +30,7 @@ from app.services import backup_service
 from app.services import enrichment as enrichment_service
 from app.services import queue_manager
 from app.services import scanner as scanner_service
-from app.services import ytdlp_service
+from app.services import ytdlp_audio, ytdlp_service
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -374,9 +375,11 @@ class AppConfigResponse(BaseModel):
     bumper_interval_songs: int
     ytdlp_preferred_format: str
     ytdlp_path_template: str
+    ytdlp_audio_format: str
 
 
 _ALLOWED_YTDLP_FORMATS = {"mkv", "mp4", "webm", "mov"}
+_ALLOWED_YTDLP_AUDIO_FORMATS = {"m4a", "mp3"}
 _YTDLP_TEMPLATE_VAR_RE = re.compile(r'\{(\w+)\}')
 _ALLOWED_YTDLP_TEMPLATE_VARS = {"artist", "title"}
 
@@ -388,6 +391,7 @@ class AppConfigUpdate(BaseModel):
     bumper_interval_songs: int | None = Field(None, ge=1)
     ytdlp_preferred_format: str | None = None
     ytdlp_path_template: str | None = None
+    ytdlp_audio_format: str | None = None
 
     @field_validator("jukebox_name")
     @classmethod
@@ -403,6 +407,13 @@ class AppConfigUpdate(BaseModel):
     def validate_ytdlp_format(cls, v: str | None) -> str | None:
         if v is not None and v not in _ALLOWED_YTDLP_FORMATS:
             raise ValueError(f"Must be one of: {', '.join(sorted(_ALLOWED_YTDLP_FORMATS))}")
+        return v
+
+    @field_validator("ytdlp_audio_format")
+    @classmethod
+    def validate_ytdlp_audio_format(cls, v: str | None) -> str | None:
+        if v is not None and v not in _ALLOWED_YTDLP_AUDIO_FORMATS:
+            raise ValueError(f"Must be one of: {', '.join(sorted(_ALLOWED_YTDLP_AUDIO_FORMATS))}")
         return v
 
     @field_validator("ytdlp_path_template")
@@ -439,6 +450,7 @@ async def get_config(
         bumper_interval_songs=int(await _get_config_value(db, "bumper_interval_songs")),
         ytdlp_preferred_format=await _get_config_value(db, "ytdlp_preferred_format"),
         ytdlp_path_template=await _get_config_value(db, "ytdlp_path_template"),
+        ytdlp_audio_format=await _get_config_value(db, "ytdlp_audio_format"),
     )
 
 
@@ -622,16 +634,17 @@ async def trigger_update_metadata(
 
 
 # ---------------------------------------------------------------------------
-# yt-dlp video downloader
+# yt-dlp downloader (video + audio)
 # ---------------------------------------------------------------------------
 
 class YtDlpDownloadRequest(BaseModel):
     url: str
-    artist: str
-    title: str
+    mode: Literal["video", "audio"] = "video"
+    artist: str = ""
+    title: str = ""
 
 
-_YT_HOSTS = {"www.youtube.com", "youtube.com", "music.youtube.com", "youtu.be"}
+_YT_HOSTS = {"www.youtube.com", "youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
 _YT_ID_RE = re.compile(r'^[A-Za-z0-9_-]{11}$')
 
 
@@ -666,6 +679,50 @@ def _sanitize_youtube_url(raw: str) -> str:
     return f"https://www.youtube.com/watch?v={video_id}"
 
 
+_ALBUM_LIST_PREFIX = "OLAK5uy_"
+_ALBUM_BROWSE_PREFIX = "MPREb_"
+_YT_LIST_ID_RE = re.compile(r'^[A-Za-z0-9_-]+$')
+_AUDIO_PLAYLIST_ERROR = (
+    "Playlists aren't supported. Paste a single track or a YouTube Music album link."
+)
+
+
+def _sanitize_youtube_audio_url(raw: str) -> tuple[str, bool]:
+    """Return (clean URL, is_album) for audio downloads.
+
+    Single tracks are canonicalised exactly like video downloads. YouTube Music
+    album links (OLAK5uy_ list IDs or MPREb_ browse IDs) are accepted; any other
+    playlist raises ValueError. Only YouTube hosts are accepted, so arbitrary
+    text can never reach yt-dlp.
+    """
+    raw = raw.strip()
+    if "://" not in raw:
+        raw = f"https://{raw}"
+    parsed = urlparse(raw)
+    if parsed.hostname not in _YT_HOSTS:
+        raise ValueError("Only YouTube and YouTube Music links are supported.")
+
+    try:
+        return _sanitize_youtube_url(raw), False
+    except ValueError:
+        pass
+
+    list_id = (parse_qs(parsed.query).get("list") or [""])[0]
+    if list_id.startswith(_ALBUM_LIST_PREFIX) and _YT_LIST_ID_RE.match(list_id):
+        return f"https://music.youtube.com/playlist?list={list_id}", True
+
+    segments = [s for s in parsed.path.split("/") if s]
+    if (
+        len(segments) >= 2
+        and segments[0] == "browse"
+        and segments[1].startswith(_ALBUM_BROWSE_PREFIX)
+        and _YT_LIST_ID_RE.match(segments[1])
+    ):
+        return f"https://music.youtube.com/browse/{segments[1]}", True
+
+    raise ValueError(_AUDIO_PLAYLIST_ERROR)
+
+
 @router.post("/ytdlp", status_code=202)
 async def start_ytdlp_download(
     body: YtDlpDownloadRequest,
@@ -674,6 +731,16 @@ async def start_ytdlp_download(
 ):
     """Kick off a yt-dlp download in the background. Requires Advanced or Admin role."""
     url = body.url.strip()
+    if body.mode == "audio":
+        if not url:
+            raise HTTPException(status_code=422, detail="url is required")
+        try:
+            url, is_album = _sanitize_youtube_audio_url(url)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        background_tasks.add_task(ytdlp_audio.run_audio_download, url, is_album)
+        return {"status": "started"}
+
     artist = body.artist.strip()
     title = body.title.strip()
     if not url or not artist or not title:

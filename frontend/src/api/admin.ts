@@ -6,6 +6,7 @@ export interface AppConfig {
   bumper_interval_songs: number
   ytdlp_preferred_format: string
   ytdlp_path_template: string
+  ytdlp_audio_format: string
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {

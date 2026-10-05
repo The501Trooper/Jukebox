@@ -59,7 +59,7 @@ shows where each one comes from in a standard Docker deployment.
 | `JUKEBOX_MEDIA_BROWSE_ROOT` | `/media` | `docker-compose.yml` | Root directory the Settings → Library "Add Root" folder picker (`GET /api/admin/browse-directories`) is allowed to browse. Requests outside this tree are rejected. |
 | `JUKEBOX_YTDLP_DOWNLOAD_PATH` | _(empty)_ | `docker-compose.yml` → `/media/downloads` | Where yt-dlp saves downloaded videos. |
 | `JUKEBOX_YTDLP_COOKIES_PATH` | _(empty)_ | `docker-compose.yml` → `/data/ytdlp` | Directory containing `cookies.txt` for authenticated YouTube downloads. |
-| `JUKEBOX_YTDLP_ARCHIVE_PATH` | _(empty)_ | `docker-compose.yml` → `/data/ytdlp` | Directory containing `archive.txt`, yt-dlp's download-history file (prevents re-downloading). |
+| `JUKEBOX_YTDLP_ARCHIVE_PATH` | _(empty)_ | `docker-compose.yml` → `/data/ytdlp` | Directory containing `archive.txt`, yt-dlp's download-history file (prevents re-downloading). Audio-only downloads use a separate `archive-audio.txt` in the same directory, so downloading a song's video doesn't block downloading its audio (or the reverse). |
 | `JUKEBOX_SECRET_KEY` | _(empty)_ | not set — auto-generated | JWT signing key. If blank, a random key is generated on first boot and persisted in the `app_config` table, so sessions survive restarts without setting this manually. |
 | `JUKEBOX_ADMIN_USERNAME` | _(empty)_ | from `.env` via `docker-compose.yml` | If set (with `JUKEBOX_ADMIN_PIN`), bootstraps an admin account with this username on first boot. |
 | `JUKEBOX_ADMIN_PIN` | _(empty)_ | from `.env` via `docker-compose.yml` | PIN (4–6 digits) for the bootstrapped admin account above. |

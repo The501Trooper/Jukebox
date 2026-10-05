@@ -279,8 +279,8 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
             <button
               style={styles.headerBtn}
               onClick={() => setDownloadVideoOpen(true)}
-              aria-label="Download music video"
-              title="Download music video"
+              aria-label="Download from YouTube"
+              title="Download from YouTube"
             >
               <IconDownload size={14} aria-hidden="true" />
             </button>

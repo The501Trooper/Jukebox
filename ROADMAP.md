@@ -420,6 +420,23 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
 #### Admin Settings
 - [x] **Downloader settings tab + yt-dlp configurability** — new admin-only "Downloader" tab in Settings (preferred output format, configurable download path template); yt-dlp auto-updates itself non-fatally on container start; pasted YouTube URLs are sanitized to strip playlist/radio parameters before download. See `docs/phases/ytdlp-downloader-settings-todo.md`.
 
+#### Downloader
+- [ ] **YouTube audio downloader (singles + albums)** — Download modal gains a
+  Video | Audio toggle. Audio mode accepts single tracks and YouTube Music album
+  URLs (`OLAK5uy_…` / `MPREb_…`; other playlists rejected), downloads
+  best audio in the admin's preferred audio format (m4a default, mp3), cleans
+  tags from yt-dlp's info JSON (first artist, album artist, album, track number,
+  year), writes them with Mutagen, and files tracks at
+  `Artist/Album/NN - Title.ext` (`Artist/Singles/Title.ext` when no album).
+  Fully automatic — no metadata step. Separate `archive-audio.txt`. See
+  `docs/phases/ytdlp-audio-downloader-todo.md`. *Implemented 2026-10-04;
+  real-download verification pending (YouTube cookies need refreshing).*
+- [ ] **Convert downloads to preferred format** — *future, not scheduled.*
+  Admin-only action in Settings → Downloader that converts every
+  YouTube-downloaded audio/video file not already in the preferred audio/video
+  format into that format (YouTube doesn't always offer the preferred format at
+  download time). Manual trigger only — not run automatically after downloads.
+
 #### Playback / Ambience
 - [ ] **Bumper videos** — optional MTV/Adult-Swim-style interstitial clips
   inserted into the queue every N songs; configurable media root
@@ -450,6 +467,15 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
   while investigating HLS playback stalls (see `docs/hls-playback-fixes-2026-06-27.md`)
   — a long-running scan with many bad filenames can starve the asyncio event
   loop, which was initially mistaken for a playback-specific bug.
+- [ ] **Audio downloader: single + album of the same song duplicate** — YouTube
+  gives single tracks no `track_number`, so an audio download of one album track
+  files as `Artist/Album/Title.m4a`; downloading the album later adds
+  `NN - Title.m4a` beside it (the scanner sees different track numbers, so both
+  stay as separate media). The two archive IDs can also differ, so the archive
+  doesn't prevent it. Possible fixes: look up the track's album position when
+  downloading a single, or have the album download adopt/rename an existing
+  un-numbered file with the same title. Confirmed with real data 2026-10-04
+  (Daft Punk — The Game of Love). See `ytdlp_audio.py` `_finalize_downloads`.
 - [ ] **`/api/config/default-cover` returns 404** — no fallback image is served
   when a track has no cover art; the frontend should get a real placeholder
   image or a documented 204/blank response instead of a bare 404. Found

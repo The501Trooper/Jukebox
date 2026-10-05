@@ -17,6 +17,7 @@ _CONFIG_DEFAULTS = {
     "bumper_interval_songs": "5",
     "ytdlp_preferred_format": "mkv",
     "ytdlp_path_template": "{artist}/{artist} - {title}",
+    "ytdlp_audio_format": "m4a",
 }
 
 _CONFIG_KEYS = set(_CONFIG_DEFAULTS.keys())
