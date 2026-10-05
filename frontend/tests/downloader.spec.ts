@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { loginAsAdmin } from './helpers'
+import { loginAsAdmin, openUserMenu } from './helpers'
 
 test.describe('YouTube downloader modal', () => {
   test.beforeEach(async ({ page }) => {
@@ -49,5 +49,31 @@ test.describe('YouTube downloader modal', () => {
     await dialog.getByRole('button', { name: 'Next →' }).click()
     await expect(dialog.getByLabel('Artist')).toBeVisible()
     await expect(dialog.getByLabel('Title')).toBeVisible()
+  })
+})
+
+test.describe('Convert downloads to preferred format', () => {
+  test('shows the count and starts a conversion after confirming', async ({ page }) => {
+    await page.route('**/api/admin/ytdlp/convert/preview', (route) =>
+      route.fulfill({ json: { audio: 5, video: 9, total: 14, running: false } }))
+    let started = false
+    await page.route('**/api/admin/ytdlp/convert', async (route) => {
+      started = route.request().method() === 'POST'
+      await route.fulfill({ status: 202, json: { status: 'started' } })
+    })
+
+    await loginAsAdmin(page)
+    await openUserMenu(page)
+    await page.getByRole('menuitem', { name: 'Settings' }).click()
+    const settings = page.getByRole('dialog', { name: 'Settings' })
+    await settings.getByRole('button', { name: 'Downloader', exact: true }).click()
+
+    await expect(settings.getByText("14 downloaded files aren't in your preferred formats (9 video, 5 audio).")).toBeVisible()
+    await settings.getByRole('button', { name: 'Convert…' }).click()
+    const confirm = settings.getByRole('alertdialog', { name: 'Confirm conversion' })
+    await expect(confirm.getByText(/Originals are replaced/)).toBeVisible()
+    await confirm.getByRole('button', { name: 'Convert 14 files' }).click()
+    await expect.poll(() => started).toBe(true)
+    await expect(confirm).not.toBeVisible()
   })
 })

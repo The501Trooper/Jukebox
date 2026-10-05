@@ -34,6 +34,22 @@ export interface YtdlpResult {
   errors?: string[]
 }
 
+export interface ConvertProgress {
+  done: number
+  total: number
+  current: string
+}
+
+export interface ConvertResult {
+  converted: number
+  remuxed: number
+  reencoded: number
+  audio: number
+  skipped: number
+  failed: number
+  errors: string[]
+}
+
 interface UiState {
   activeTab: 'library' | 'queue'
   userMenuOpen: boolean
@@ -48,6 +64,8 @@ interface UiState {
   playlistsOpen: boolean
   downloadVideoOpen: boolean
   ytdlpResult: YtdlpResult | null
+  convertProgress: ConvertProgress | null
+  convertResult: ConvertResult | null
   toast: { id: number; message: string; type: 'success' | 'error' } | null
   scanProgress: Record<number, { label: string; foldersScanned: number; filesUpserted: number }>
   setActiveTab: (tab: 'library' | 'queue') => void
@@ -64,6 +82,8 @@ interface UiState {
   setPlaylistsOpen: (open: boolean) => void
   setDownloadVideoOpen: (open: boolean) => void
   setYtdlpResult: (result: YtdlpResult | null) => void
+  setConvertProgress: (progress: ConvertProgress | null) => void
+  setConvertResult: (result: ConvertResult | null) => void
   showToast: (message: string, type?: 'success' | 'error') => void
   hideToast: () => void
   setScanProgress: (rootId: number, progress: { label: string; foldersScanned: number; filesUpserted: number } | null) => void
@@ -85,6 +105,8 @@ export const useUiStore = create<UiState>((set) => ({
   playlistsOpen: false,
   downloadVideoOpen: false,
   ytdlpResult: null,
+  convertProgress: null,
+  convertResult: null,
   toast: null,
   scanProgress: {},
   setActiveTab: (activeTab) => set({ activeTab }),
@@ -104,6 +126,8 @@ export const useUiStore = create<UiState>((set) => ({
   setPlaylistsOpen: (playlistsOpen) => set({ playlistsOpen }),
   setDownloadVideoOpen: (downloadVideoOpen) => set({ downloadVideoOpen }),
   setYtdlpResult: (ytdlpResult) => set({ ytdlpResult }),
+  setConvertProgress: (convertProgress) => set({ convertProgress }),
+  setConvertResult: (convertResult) => set({ convertResult }),
   showToast: (message, type = 'success') => set({ toast: { id: ++toastIdCounter, message, type } }),
   hideToast: () => set({ toast: null }),
   setScanProgress: (rootId, progress) => set((s) => {

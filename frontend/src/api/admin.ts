@@ -166,6 +166,20 @@ export const apiEnrichMetadataStatus = () =>
 export const apiTriggerUpdateMetadata = () =>
   request<{ status: string }>('/api/admin/update-metadata', { method: 'POST' })
 
+// Convert downloads to preferred format
+export interface ConvertPreview {
+  audio: number
+  video: number
+  total: number
+  running: boolean
+}
+
+export const apiGetConvertPreview = () =>
+  request<ConvertPreview>('/api/admin/ytdlp/convert/preview')
+
+export const apiStartConvert = () =>
+  request<{ status: string }>('/api/admin/ytdlp/convert', { method: 'POST' })
+
 // Backup / restore
 export interface BackupEntry {
   filename: string

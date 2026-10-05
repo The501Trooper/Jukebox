@@ -156,6 +156,27 @@ function connect() {
         })
         break
 
+      case 'ytdlp_convert_progress':
+        useUiStore.getState().setConvertProgress({
+          done: msg.done as number,
+          total: msg.total as number,
+          current: msg.current as string,
+        })
+        break
+
+      case 'ytdlp_convert_complete':
+        useUiStore.getState().setConvertProgress(null)
+        useUiStore.getState().setConvertResult({
+          converted: msg.converted as number,
+          remuxed: msg.remuxed as number,
+          reencoded: msg.reencoded as number,
+          audio: msg.audio as number,
+          skipped: msg.skipped as number,
+          failed: msg.failed as number,
+          errors: (msg.errors as string[]) ?? [],
+        })
+        break
+
       case 'library_scan_started':
         useUiStore.getState().setScanProgress(msg.root_id as number, {
           label: msg.label as string,
