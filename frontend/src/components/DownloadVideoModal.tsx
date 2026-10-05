@@ -6,21 +6,28 @@ import { startDownload } from '../api/client'
 type Step = 'url' | 'meta' | 'loading' | 'success' | 'error'
 type Mode = 'video' | 'audio'
 
-const YT_HOST_RE = /^(www\.|music\.)?youtube\.com$|^youtu\.be$/
+const YT_HOST_RE = /^(www\.|music\.|m\.)?youtube\.com$|^youtu\.be$/
 const YT_ID_RE = /^[A-Za-z0-9_-]{11}$/
 const ALBUM_LIST_PREFIX = 'OLAK5uy_'
 const ALBUM_BROWSE_PREFIX = 'MPREb_'
 const YT_LIST_ID_RE = /^[A-Za-z0-9_-]+$/
+const ONLY_YOUTUBE_ERROR = 'Only YouTube and YouTube Music links are supported.'
 
 function sanitizeYouTubeUrl(raw: string, mode: Mode): { url: string; error?: string } {
+  const trimmed = raw.trim()
+  // Audio mode mirrors the backend: scheme-less input is treated as https, and
+  // anything that isn't a YouTube host is rejected rather than passed through.
+  const input = mode === 'audio' && !trimmed.includes('://') ? `https://${trimmed}` : trimmed
   let parsed: URL
   try {
-    parsed = new URL(raw.trim())
+    parsed = new URL(input)
   } catch {
+    if (mode === 'audio') return { url: raw, error: ONLY_YOUTUBE_ERROR }
     return { url: raw }  // not a URL at all — let the backend handle it
   }
 
   if (!YT_HOST_RE.test(parsed.hostname)) {
+    if (mode === 'audio') return { url: raw, error: ONLY_YOUTUBE_ERROR }
     return { url: raw }  // not YouTube — pass through
   }
 

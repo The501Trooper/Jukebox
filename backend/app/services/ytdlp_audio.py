@@ -24,7 +24,10 @@ log = logging.getLogger(__name__)
 
 _TOPIC_SUFFIX = " - Topic"
 _ALBUM_TITLE_PREFIX_RE = re.compile(r"^Album\s*[-–]\s*")
-_MAX_COMPONENT_LEN = 150
+# Linux/SMB limit a path component to 255 *bytes*. Directories get 200; file names
+# are capped so the name plus the ".<name>.part" temp copy still fits.
+_MAX_DIR_BYTES = 200
+_MAX_FILENAME_BYTES = 240
 
 AUDIO_ARCHIVE_FILENAME = "archive-audio.txt"
 _INFO_SUFFIX = ".info.json"
@@ -92,22 +95,28 @@ def _audio_tags_from_info(info: dict, album_artist: str | None = None, is_album:
     )
 
 
-def _safe_component(value: str, fallback: str) -> str:
-    """Filesystem-safe single path component (no traversal, NAS-safe, length-capped)."""
-    cleaned = _sanitize_for_path(value)[:_MAX_COMPONENT_LEN].rstrip(". ")
+def _truncate_bytes(value: str, max_bytes: int) -> str:
+    """Trim to at most max_bytes of UTF-8 without splitting a character."""
+    return value.encode("utf-8")[:max_bytes].decode("utf-8", "ignore")
+
+
+def _safe_component(value: str, fallback: str, max_bytes: int = _MAX_DIR_BYTES) -> str:
+    """Filesystem-safe single path component (no traversal, NAS-safe, byte-length-capped)."""
+    cleaned = _truncate_bytes(_sanitize_for_path(value), max_bytes).rstrip(". ")
     return cleaned or fallback
 
 
 def _audio_dest_path(download_path: str, tags: AudioTags, ext: str) -> str:
     artist_dir = _safe_component(tags.albumartist, "Unknown Artist")
-    title = _safe_component(tags.title, "Unknown Title")
     if tags.album:
         album_dir = _safe_component(tags.album, "Unknown Album")
-        name = f"{tags.tracknumber:02d} - {title}" if tags.tracknumber else title
+        prefix = f"{tags.tracknumber:02d} - " if tags.tracknumber else ""
     else:
         album_dir = "Singles"
-        name = title
-    return os.path.join(download_path, artist_dir, album_dir, f"{name}{ext}")
+        prefix = ""
+    title_budget = _MAX_FILENAME_BYTES - len(prefix.encode("utf-8")) - len(ext.encode("utf-8"))
+    title = _safe_component(tags.title, "Unknown Title", max_bytes=title_budget)
+    return os.path.join(download_path, artist_dir, album_dir, f"{prefix}{title}{ext}")
 
 
 def _write_audio_tags(file_path: str, tags: AudioTags) -> None:
@@ -156,7 +165,8 @@ def _build_ytdlp_audio_cmd(url: str, staging_dir: str, audio_format: str, is_alb
         cmd += ["--cookies", os.path.join(settings.ytdlp_cookies_path, "cookies.txt")]
     if settings.ytdlp_archive_path:
         cmd += ["--download-archive", os.path.join(settings.ytdlp_archive_path, AUDIO_ARCHIVE_FILENAME)]
-    cmd += ["-o", os.path.join(staging_dir, "%(id)s.%(ext)s"), url]
+    # "--" stops yt-dlp from parsing the URL as an option (e.g. "--exec=...").
+    cmd += ["-o", os.path.join(staging_dir, "%(id)s.%(ext)s"), "--", url]
     return cmd
 
 
@@ -193,28 +203,71 @@ def _ytdlp_error_lines(output: str) -> list[str]:
 class FinalizeResult:
     added: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+    failed_ids: list[str] = field(default_factory=list)  # yt-dlp archive IDs, e.g. "youtube abc"
     album: str | None = None
     artist: str | None = None
 
 
+def _archive_id(audio_path: str, info: dict) -> str:
+    """The line yt-dlp writes to --download-archive for this entry."""
+    video_id = info.get("id") or os.path.basename(audio_path).split(".", 1)[0]
+    extractor = (info.get("extractor_key") or "Youtube").lower()
+    return f"{extractor} {video_id}"
+
+
+def _place_file(src: str, dest: str) -> None:
+    """Copy to a hidden temp name beside dest, then rename, so dest is never half-written
+    (the staging dir is usually on a different filesystem than the library)."""
+    dest_dir = os.path.dirname(dest)
+    os.makedirs(dest_dir, exist_ok=True)
+    tmp = os.path.join(dest_dir, f".{os.path.basename(dest)}.part")
+    try:
+        shutil.copyfile(src, tmp)
+        os.replace(tmp, dest)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+    os.unlink(src)
+
+
 def _finalize_downloads(downloads: list[tuple[str, dict]], download_path: str, is_album: bool) -> FinalizeResult:
-    """Tag each staged file and move it into the library; skip files whose destination exists."""
+    """Tag each staged file and move it into the library; skip files whose destination exists.
+
+    A failure on one file is recorded and the rest of the batch continues.
+    """
     result = FinalizeResult()
     album_artist = _choose_album_artist([info for _, info in downloads]) if is_album else None
     for audio_path, info in sorted(downloads, key=lambda d: d[1].get("playlist_index") or 0):
         tags = _audio_tags_from_info(info, album_artist=album_artist, is_album=is_album)
         result.album = result.album or tags.album
         result.artist = result.artist or tags.albumartist
-        dest = _audio_dest_path(download_path, tags, os.path.splitext(audio_path)[1])
-        if os.path.exists(dest):
-            log.info("Audio download skipped, destination exists: %s", dest)
-            result.skipped.append(tags.title)
-            continue
-        _write_audio_tags(audio_path, tags)
-        os.makedirs(os.path.dirname(dest), exist_ok=True)
-        shutil.move(audio_path, dest)
-        result.added.append(tags.title)
+        try:
+            dest = _audio_dest_path(download_path, tags, os.path.splitext(audio_path)[1])
+            if os.path.exists(dest):
+                log.info("Audio download skipped, destination exists: %s", dest)
+                result.skipped.append(tags.title)
+                continue
+            _write_audio_tags(audio_path, tags)
+            _place_file(audio_path, dest)
+            result.added.append(tags.title)
+        except Exception as exc:
+            log.error("Audio download failed to finalize %r: %s", tags.title, exc)
+            result.errors.append(f"{tags.title}: {exc}")
+            result.failed_ids.append(_archive_id(audio_path, info))
     return result
+
+
+def _forget_archived(archive_path: str, archive_ids: list[str]) -> None:
+    """Remove entries from the yt-dlp archive so a failed track can be retried."""
+    if not archive_ids or not os.path.exists(archive_path):
+        return
+    drop = set(archive_ids)
+    with open(archive_path, encoding="utf-8") as f:
+        lines = f.readlines()
+    with open(archive_path, "w", encoding="utf-8") as f:
+        f.writelines(line for line in lines if line.strip() not in drop)
 
 
 async def run_audio_download(url: str, is_album: bool) -> None:
@@ -236,6 +289,14 @@ async def run_audio_download(url: str, is_album: bool) -> None:
                 raise RuntimeError(f"yt-dlp failed (exit {returncode}):\n{stderr[-1000:]}")
 
             result = await asyncio.to_thread(_finalize_downloads, downloads, download_path, is_album)
+            if result.failed_ids and settings.ytdlp_archive_path:
+                await asyncio.to_thread(
+                    _forget_archived,
+                    os.path.join(settings.ytdlp_archive_path, AUDIO_ARCHIVE_FILENAME),
+                    result.failed_ids,
+                )
+            if result.errors and not result.added and not result.skipped:
+                raise RuntimeError("\n".join(result.errors))
             if result.added:
                 root = await _ensure_media_root(session, download_path)
                 await scanner_service.scan_root(session, root, settings.covers_dir)
@@ -246,7 +307,7 @@ async def run_audio_download(url: str, is_album: bool) -> None:
                 "status": "success",
                 "added": len(result.added),
                 "skipped": len(result.skipped),
-                "errors": _ytdlp_error_lines(stderr),
+                "errors": _ytdlp_error_lines(stderr) + result.errors,
                 "album": result.album,
                 "artist": result.artist,
             })

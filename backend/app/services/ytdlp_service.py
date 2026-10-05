@@ -74,7 +74,8 @@ def _build_ytdlp_cmd(
     subpath = _render_path_template(path_template, artist, title)
     output_template = os.path.join(download_path, f"{subpath}.%(ext)s")
     os.makedirs(os.path.dirname(output_template), exist_ok=True)
-    cmd += ["-o", output_template, url]
+    # "--" stops yt-dlp from parsing a user-supplied URL as an option (e.g. "--exec=...").
+    cmd += ["-o", output_template, "--", url]
     return cmd
 
 

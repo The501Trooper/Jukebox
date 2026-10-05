@@ -91,8 +91,26 @@ def test_audio_url_rejects_playlists(url):
         _sanitize_youtube_audio_url(url)
 
 
-def test_audio_url_passes_through_non_youtube():
-    assert _sanitize_youtube_audio_url("https://example.com/a.mp3") == ("https://example.com/a.mp3", False)
+@pytest.mark.parametrize("url", ["https://example.com/a.mp3", "--exec=touch /tmp/pwned"])
+def test_audio_url_rejects_non_youtube(url):
+    with pytest.raises(ValueError, match="Only YouTube"):
+        _sanitize_youtube_audio_url(url)
+
+
+@pytest.mark.parametrize("url", [
+    "https://m.youtube.com/playlist?list=PLAbc123",
+    "youtube.com/playlist?list=PLAbc123",
+])
+def test_audio_url_rejects_mobile_and_schemeless_playlists(url):
+    with pytest.raises(ValueError, match="Playlists aren't supported"):
+        _sanitize_youtube_audio_url(url)
+
+
+def test_audio_url_accepts_mobile_and_schemeless_single():
+    assert _sanitize_youtube_audio_url("https://m.youtube.com/watch?v=dQw4w9WgXcQ") == \
+        ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", False)
+    assert _sanitize_youtube_audio_url("youtube.com/watch?v=dQw4w9WgXcQ") == \
+        ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", False)
 
 
 # ---------------------------------------------------------------------------
@@ -193,9 +211,16 @@ def test_dest_path_sanitizes_unsafe_components(tmp_path):
     assert path == os.path.join(str(tmp_path), "AC_DC", "Unknown Album", "08 - What_.m4a")
 
 
-def test_dest_path_truncates_long_components(tmp_path):
-    path = _audio_dest_path(str(tmp_path), _tags(title="x" * 400), ".m4a")
-    assert len(os.path.basename(path)) <= 160
+@pytest.mark.parametrize("text", ["x" * 400, "日本語" * 100, "Ñandú " * 80])
+def test_dest_path_components_fit_255_bytes(tmp_path, text):
+    path = _audio_dest_path(str(tmp_path), _tags(albumartist=text, album=text, title=text), ".m4a")
+    rel = os.path.relpath(path, str(tmp_path))
+    parts = rel.split(os.sep)
+    assert len(parts) == 3
+    for part in parts:
+        assert len(part.encode("utf-8")) <= 255
+        assert part.encode("utf-8").decode("utf-8") == part  # no split multibyte chars
+    assert parts[2].startswith("08 - ") and parts[2].endswith(".m4a")
 
 
 # ---------------------------------------------------------------------------
@@ -471,3 +496,111 @@ async def test_endpoint_audio_requires_advanced(basic_client):
     r = await basic_client.post("/api/admin/ytdlp", json={
         "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "mode": "audio"})
     assert r.status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# Final-review fixes
+# ---------------------------------------------------------------------------
+
+def test_build_audio_cmd_separates_url_from_options(tmp_path):
+    cmd = _build_ytdlp_audio_cmd("--exec=touch /tmp/x", str(tmp_path), "m4a", is_album=False)
+    assert cmd[-2:] == ["--", "--exec=touch /tmp/x"]
+
+
+def test_build_video_cmd_separates_url_from_options(tmp_path):
+    from app.services.ytdlp_service import _build_ytdlp_cmd
+    cmd = _build_ytdlp_cmd("--exec=touch /tmp/x", "A", "T", str(tmp_path))
+    assert cmd[-2:] == ["--", "--exec=touch /tmp/x"]
+
+
+def test_finalize_continues_after_per_file_failure(tmp_path):
+    staging = tmp_path / "stage"
+    staging.mkdir()
+    dl = tmp_path / "dl"
+    _stage(staging, "t1", {"id": "t1", "extractor_key": "Youtube", "track": "One", "artists": ["Main"], "album": "LP", "playlist_index": 1})
+    _stage(staging, "t2", {"id": "t2", "extractor_key": "Youtube", "track": "Two", "artists": ["Main"], "album": "LP", "playlist_index": 2})
+
+    def write_tags(path, tags):
+        if tags.title == "One":
+            raise RuntimeError("Unsupported audio file")
+
+    with patch("app.services.ytdlp_audio._write_audio_tags", side_effect=write_tags):
+        result = _finalize_downloads(_collect_staged_downloads(str(staging)), str(dl), is_album=True)
+
+    assert result.added == ["Two"]
+    assert result.failed_ids == ["youtube t1"]
+    assert len(result.errors) == 1 and "One" in result.errors[0] and "Unsupported audio file" in result.errors[0]
+    assert (dl / "Main" / "LP" / "02 - Two.m4a").exists()
+    assert not (dl / "Main" / "LP" / "01 - One.m4a").exists()
+
+
+def test_finalize_failed_copy_leaves_no_partial_file(tmp_path):
+    staging = tmp_path / "stage"
+    staging.mkdir()
+    dl = tmp_path / "dl"
+    _stage(staging, "t1", {"id": "t1", "title": "Song", "artists": ["A"]})
+
+    def broken_copy(src, dst, *a, **kw):
+        with open(dst, "wb") as f:
+            f.write(b"half")
+        raise OSError(5, "Input/output error")
+
+    with patch("app.services.ytdlp_audio._write_audio_tags"), \
+            patch("app.services.ytdlp_audio.shutil.copyfile", side_effect=broken_copy):
+        result = _finalize_downloads(_collect_staged_downloads(str(staging)), str(dl), is_album=False)
+
+    assert result.added == [] and result.failed_ids == ["youtube t1"]
+    singles = dl / "A" / "Singles"
+    assert not singles.exists() or list(singles.iterdir()) == []
+
+
+def test_forget_archived_removes_only_failed_ids(tmp_path):
+    archive = tmp_path / "archive-audio.txt"
+    archive.write_text("youtube aaa\nyoutube bbb\nyoutube ccc\n", encoding="utf-8")
+    ytdlp_audio._forget_archived(str(archive), ["youtube bbb"])
+    assert archive.read_text(encoding="utf-8") == "youtube aaa\nyoutube ccc\n"
+
+
+def test_forget_archived_missing_file_is_noop(tmp_path):
+    ytdlp_audio._forget_archived(str(tmp_path / "nope.txt"), ["youtube bbb"])
+
+
+@pytest.mark.asyncio
+async def test_run_audio_download_finalize_failure_scans_and_frees_archive(pipeline, tmp_path):
+    arch_dir = tmp_path / "arch"
+    arch_dir.mkdir()
+    (arch_dir / "archive-audio.txt").write_text("youtube t1\nyoutube t2\n", encoding="utf-8")
+    pipeline["monkeypatch"].setattr(ytdlp_audio.settings, "ytdlp_archive_path", str(arch_dir))
+
+    def write_tags(path, tags):
+        if tags.title == "One":
+            raise RuntimeError("Unsupported audio file")
+    pipeline["monkeypatch"].setattr(ytdlp_audio, "_write_audio_tags", write_tags)
+
+    def stage(s):
+        _stage(s, "t1", {"id": "t1", "extractor_key": "Youtube", "track": "One", "artists": ["Main"], "album": "LP", "playlist_index": 1})
+        _stage(s, "t2", {"id": "t2", "extractor_key": "Youtube", "track": "Two", "artists": ["Main"], "album": "LP", "playlist_index": 2})
+    _fake_ytdlp(pipeline, 0, stage=stage)
+
+    await ytdlp_audio.run_audio_download("https://music.youtube.com/playlist?list=OLAK5uy_x", True)
+
+    msg = pipeline["broadcast"].await_args.args[0]
+    assert msg["status"] == "success" and msg["added"] == 1
+    assert any("Unsupported audio file" in e for e in msg["errors"])
+    pipeline["scan"].assert_awaited_once()
+    assert (arch_dir / "archive-audio.txt").read_text(encoding="utf-8") == "youtube t2\n"
+    assert not pipeline["staging"].exists()
+
+
+@pytest.mark.asyncio
+async def test_run_audio_download_all_tracks_fail_finalize_is_error(pipeline):
+    def write_tags(path, tags):
+        raise RuntimeError("Unsupported audio file")
+    pipeline["monkeypatch"].setattr(ytdlp_audio, "_write_audio_tags", write_tags)
+    _fake_ytdlp(pipeline, 0, stage=lambda s: _stage(s, "abc", {"id": "abc", "title": "Song", "artists": ["A"]}))
+
+    await ytdlp_audio.run_audio_download("https://www.youtube.com/watch?v=abc", False)
+
+    msg = pipeline["broadcast"].await_args.args[0]
+    assert msg["status"] == "error" and "Unsupported audio file" in msg["message"]
+    pipeline["scan"].assert_not_awaited()

@@ -15,6 +15,19 @@ test.describe('YouTube downloader modal', () => {
     await expect(dialog.getByRole('button', { name: 'Download', exact: true })).toBeDisabled()
   })
 
+  test('audio mode blocks mobile playlists and non-YouTube links', async ({ page }) => {
+    const dialog = page.getByRole('dialog', { name: 'Download' })
+    await dialog.getByRole('button', { name: 'Audio', exact: true }).click()
+    const input = dialog.getByLabel('YouTube URL')
+    await input.fill('https://m.youtube.com/playlist?list=PLabc123')
+    await expect(dialog.getByText(/Playlists aren't supported/)).toBeVisible()
+    await input.fill('youtube.com/playlist?list=PLabc123')
+    await expect(dialog.getByText(/Playlists aren't supported/)).toBeVisible()
+    await input.fill('https://example.com/song.mp3')
+    await expect(dialog.getByText(/Only YouTube/)).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Download', exact: true })).toBeDisabled()
+  })
+
   test('audio mode accepts an album link and posts mode=audio', async ({ page }) => {
     let body: unknown = null
     await page.route('**/api/admin/ytdlp', async (route) => {
