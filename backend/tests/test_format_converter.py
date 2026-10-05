@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock
 import pytest
 from mutagen import File as MutagenFile
 
+from app.db.models import Media, MediaFile, MediaRoot, MediaType
 from app.services import format_converter
 from app.services.format_converter import (
     ConversionError,
@@ -15,6 +16,8 @@ from app.services.format_converter import (
     build_video_reencode_cmd,
     classify,
     convert_file,
+    find_candidates,
+    preview,
     probe_duration,
     target_path,
     temp_path,
@@ -206,3 +209,54 @@ def test_convert_unreadable_source_raises_and_cleans_up(tmp_path):
         asyncio.run(convert_file(str(src), "video", "mp4"))
     assert src.exists()
     assert list(tmp_path.iterdir()) == [src]
+
+
+# ---------------------------------------------------------------------------
+# Candidates / preview (DB)
+# ---------------------------------------------------------------------------
+
+async def _seed(db_session, root_path, files):
+    """files: list of (file_path, is_missing). Returns the MediaRoot."""
+    root = MediaRoot(path=root_path, label="Downloads", enabled=True)
+    db_session.add(root)
+    await db_session.flush()
+    for i, (path, missing) in enumerate(files):
+        media = Media(title=f"t{i}", type=MediaType.AUDIO)
+        db_session.add(media)
+        await db_session.flush()
+        db_session.add(MediaFile(media_id=media.id, media_root_id=root.id, file_path=path, is_missing=missing))
+    await db_session.commit()
+    return root
+
+
+@pytest.mark.asyncio
+async def test_find_candidates_filters_format_missing_and_other_roots(db_session):
+    await _seed(db_session, "/media/downloads", [
+        ("/media/downloads/A/x.mkv", False),     # video, not mp4 -> candidate
+        ("/media/downloads/A/y.mp4", False),     # already preferred video
+        ("/media/downloads/A/z.mp3", False),     # audio, not m4a -> candidate
+        ("/media/downloads/A/w.m4a", False),     # already preferred audio
+        ("/media/downloads/A/gone.webm", True),  # missing
+        ("/media/downloads/A/cover.jpg", False), # not media
+    ])
+    await _seed(db_session, "/media/library1", [("/media/library1/B/q.mkv", False)])
+
+    found = await find_candidates(db_session, "/media/downloads/", "mp4", "m4a")
+    assert [mf.file_path for mf in found] == ["/media/downloads/A/x.mkv", "/media/downloads/A/z.mp3"]
+
+
+@pytest.mark.asyncio
+async def test_find_candidates_root_stored_with_trailing_slash(db_session):
+    await _seed(db_session, "/media/downloads/", [("/media/downloads/x.webm", False)])
+    found = await find_candidates(db_session, "/media/downloads", "mkv", "m4a")
+    assert [mf.file_path for mf in found] == ["/media/downloads/x.webm"]
+
+
+@pytest.mark.asyncio
+async def test_preview_counts(db_session, monkeypatch):
+    await _seed(db_session, "/media/downloads", [
+        ("/media/downloads/a.mkv", False), ("/media/downloads/b.webm", False), ("/media/downloads/c.mp3", False),
+    ])
+    monkeypatch.setattr(format_converter, "_resolve_download_path", lambda: "/media/downloads")
+    # Defaults: video -> mkv, audio -> m4a, so a.mkv is already in format.
+    assert await preview(db_session) == {"audio": 1, "video": 1, "total": 2, "running": False}

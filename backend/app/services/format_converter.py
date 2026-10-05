@@ -4,7 +4,12 @@ import logging
 import os
 import shutil
 
+from sqlalchemy import select, update
+
 from app.config import settings
+from app.db.models import MediaFile, MediaRoot
+from app.services.app_config import get_config_value
+from app.services.ytdlp_service import _resolve_download_path
 
 log = logging.getLogger(__name__)
 
@@ -158,3 +163,43 @@ async def convert_file(src: str, kind: str, target_ext: str) -> str:
     except BaseException:
         _unlink_quietly(tmp)
         raise
+
+
+_running = False
+
+
+def is_running() -> bool:
+    return _running
+
+
+def _root_variants(download_root: str) -> list[str]:
+    base = download_root.rstrip("/\\") or download_root
+    return [base, base + "/"]
+
+
+async def find_candidates(session, download_root: str, video_ext: str, audio_ext: str) -> list[MediaFile]:
+    rows = (await session.execute(
+        select(MediaFile)
+        .join(MediaRoot, MediaFile.media_root_id == MediaRoot.id)
+        .where(MediaRoot.path.in_(_root_variants(download_root)), MediaFile.is_missing == False)  # noqa: E712
+        .order_by(MediaFile.id)
+    )).scalars().all()
+    wanted = {"video": f".{video_ext}", "audio": f".{audio_ext}"}
+    return [
+        mf for mf in rows
+        if (kind := classify(mf.file_path)) and os.path.splitext(mf.file_path)[1].lower() != wanted[kind]
+    ]
+
+
+async def _preferred_formats(session) -> tuple[str, str]:
+    return (
+        await get_config_value(session, "ytdlp_preferred_format"),
+        await get_config_value(session, "ytdlp_audio_format"),
+    )
+
+
+async def preview(session) -> dict:
+    video_ext, audio_ext = await _preferred_formats(session)
+    found = await find_candidates(session, _resolve_download_path(), video_ext, audio_ext)
+    audio = sum(1 for mf in found if classify(mf.file_path) == "audio")
+    return {"audio": audio, "video": len(found) - audio, "total": len(found), "running": _running}
