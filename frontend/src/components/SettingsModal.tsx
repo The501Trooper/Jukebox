@@ -1212,6 +1212,9 @@ function DownloaderTab() {
   const [format, setFormat] = useState('mkv')
   const [formatFeedback, setFormatFeedback] = useState('')
 
+  const [audioFormat, setAudioFormat] = useState('m4a')
+  const [audioFormatFeedback, setAudioFormatFeedback] = useState('')
+
   const [templateValue, setTemplateValue] = useState<string | null>(null)
   const [templateDraft, setTemplateDraft] = useState('')
   const [templateFeedback, setTemplateFeedback] = useState('')
@@ -1219,6 +1222,7 @@ function DownloaderTab() {
   useEffect(() => {
     apiGetConfig().then(cfg => {
       setFormat(cfg.ytdlp_preferred_format)
+      setAudioFormat(cfg.ytdlp_audio_format)
       setTemplateValue(cfg.ytdlp_path_template)
       setTemplateDraft(cfg.ytdlp_path_template)
     }).catch(() => {})
@@ -1234,6 +1238,19 @@ function DownloaderTab() {
       setTimeout(() => setFormatFeedback(''), 2000)
     } catch {
       setFormatFeedback('Failed to save')
+    }
+  }
+
+  async function handleAudioFormatChange(e: React.ChangeEvent<HTMLSelectElement>) {
+    const val = e.target.value
+    setAudioFormat(val)
+    setAudioFormatFeedback('')
+    try {
+      await apiUpdateConfig({ ytdlp_audio_format: val })
+      setAudioFormatFeedback('Saved')
+      setTimeout(() => setAudioFormatFeedback(''), 2000)
+    } catch {
+      setAudioFormatFeedback('Failed to save')
     }
   }
 
@@ -1258,7 +1275,7 @@ function DownloaderTab() {
         <div style={s.sectionLabel}>YouTube Downloader</div>
         <div style={s.row}>
           <div>
-            <div style={s.fieldLabel}>Preferred Download Format</div>
+            <div style={s.fieldLabel}>Preferred Video Format</div>
             <div style={s.fieldHint}>Container yt-dlp targets for downloads. Falls back to MKV if the streams can't be muxed into it.</div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -1282,9 +1299,32 @@ function DownloaderTab() {
         </div>
         <div style={s.row}>
           <div>
+            <div style={s.fieldLabel}>Preferred Audio Format</div>
+            <div style={s.fieldHint}>Format for audio-only downloads. Saved as Artist/Album/NN - Title.</div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <select
+              style={s.select}
+              value={audioFormat}
+              onChange={handleAudioFormatChange}
+              disabled={templateValue === null}
+              aria-label="Preferred audio format"
+            >
+              <option value="m4a">M4A / AAC (default — no re-encode)</option>
+              <option value="mp3">MP3 (re-encoded)</option>
+            </select>
+            {audioFormatFeedback && (
+              <span style={{ fontSize: 11, color: audioFormatFeedback === 'Saved' ? 'var(--text-info)' : 'var(--text-danger)' }}>
+                {audioFormatFeedback}
+              </span>
+            )}
+          </div>
+        </div>
+        <div style={s.row}>
+          <div>
             <div style={s.fieldLabel}>Download Path Template</div>
             <div style={s.fieldHint}>
-              Relative path within the download folder. Variables: <code>{'{artist}'}</code>, <code>{'{title}'}</code>.
+              Video downloads only. Relative path within the download folder. Variables: <code>{'{artist}'}</code>, <code>{'{title}'}</code>.
               Default: <code>{'{artist}/{artist} - {title}'}</code>
             </div>
           </div>

@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { IconX, IconDownload, IconCheck, IconAlertCircle } from '@tabler/icons-react'
 import { useUiStore } from '../store/uiStore'
-import { downloadVideo } from '../api/client'
+import { startDownload } from '../api/client'
 
 type Step = 'url' | 'meta' | 'loading' | 'success' | 'error'
+type Mode = 'video' | 'audio'
 
 const YT_HOST_RE = /^(www\.|music\.)?youtube\.com$|^youtu\.be$/
 const YT_ID_RE = /^[A-Za-z0-9_-]{11}$/
+const ALBUM_LIST_PREFIX = 'OLAK5uy_'
+const ALBUM_BROWSE_PREFIX = 'MPREb_'
+const YT_LIST_ID_RE = /^[A-Za-z0-9_-]+$/
 
-function sanitizeYouTubeUrl(raw: string): { url: string; error?: string } {
+function sanitizeYouTubeUrl(raw: string, mode: Mode): { url: string; error?: string } {
   let parsed: URL
   try {
     parsed = new URL(raw.trim())
@@ -35,6 +39,20 @@ function sanitizeYouTubeUrl(raw: string): { url: string; error?: string } {
   }
 
   if (!videoId) {
+    if (mode === 'audio') {
+      const listId = parsed.searchParams.get('list') ?? ''
+      if (listId.startsWith(ALBUM_LIST_PREFIX) && YT_LIST_ID_RE.test(listId)) {
+        return { url: `https://music.youtube.com/playlist?list=${listId}` }
+      }
+      const segments = parsed.pathname.split('/').filter(Boolean)
+      if (segments[0] === 'browse' && segments[1]?.startsWith(ALBUM_BROWSE_PREFIX) && YT_LIST_ID_RE.test(segments[1])) {
+        return { url: `https://music.youtube.com/browse/${segments[1]}` }
+      }
+      return {
+        url: raw,
+        error: "Playlists aren't supported. Paste a single track or a YouTube Music album link.",
+      }
+    }
     return {
       url: raw,
       error: 'This looks like a playlist URL. Paste a single video URL instead.',
@@ -54,20 +72,16 @@ function sanitizeYouTubeUrl(raw: string): { url: string; error?: string } {
 export default function DownloadVideoModal() {
   const { setDownloadVideoOpen, ytdlpResult, setYtdlpResult } = useUiStore()
   const [step, setStep] = useState<Step>('url')
-  const [url, setUrl] = useState('')
-  const [urlError, setUrlError] = useState('')
+  const [mode, setMode] = useState<Mode>('video')
+  const [rawUrl, setRawUrl] = useState('')
+  const sanitized = sanitizeYouTubeUrl(rawUrl, mode)
+  const urlError = rawUrl.trim() ? sanitized.error ?? '' : ''
+  const urlReady = !!rawUrl.trim() && !urlError
   const [artist, setArtist] = useState('')
   const [title, setTitle] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
   const urlInputRef = useRef<HTMLInputElement>(null)
   const artistInputRef = useRef<HTMLInputElement>(null)
-
-  function handleUrlChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const raw = e.target.value
-    const { url: cleaned, error } = sanitizeYouTubeUrl(raw)
-    setUrl(cleaned)
-    setUrlError(error ?? '')
-  }
 
   function close() {
     setDownloadVideoOpen(false)
@@ -75,8 +89,8 @@ export default function DownloadVideoModal() {
     // Reset state for next open
     setTimeout(() => {
       setStep('url')
-      setUrl('')
-      setUrlError('')
+      setMode('video')
+      setRawUrl('')
       setArtist('')
       setTitle('')
       setErrorMsg('')
@@ -103,6 +117,7 @@ export default function DownloadVideoModal() {
     if (step !== 'loading' || ytdlpResult === null) return
     if (ytdlpResult.status === 'success') {
       setStep('success')
+      if (ytdlpResult.errors?.length) return
       // Auto-close after 2.5 s
       const t = setTimeout(close, 2500)
       return () => clearTimeout(t)
@@ -116,7 +131,11 @@ export default function DownloadVideoModal() {
     setStep('loading')
     setYtdlpResult(null)
     try {
-      await downloadVideo(url.trim(), artist.trim(), title.trim())
+      await startDownload(
+        mode === 'audio'
+          ? { url: sanitized.url.trim(), mode }
+          : { url: sanitized.url.trim(), mode, artist: artist.trim(), title: title.trim() },
+      )
       // Result arrives via WebSocket ytdlp_complete event → useEffect above handles it
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to start download.'
@@ -125,17 +144,23 @@ export default function DownloadVideoModal() {
     }
   }
 
+  function handleUrlSubmit() {
+    if (!urlReady) return
+    if (mode === 'audio') handleDownload()
+    else setStep('meta')
+  }
+
   return (
     <div
       style={styles.overlay}
       onMouseDown={(e) => { if (e.target === e.currentTarget) close() }}
     >
-      <div style={styles.card}>
+      <div style={styles.card} role="dialog" aria-modal="true" aria-label="Download">
         {/* Header */}
         <div style={styles.header}>
           <span style={styles.headerTitle}>
             <IconDownload size={14} aria-hidden="true" style={{ marginRight: 6 }} />
-            Download Music Video
+            Download from YouTube
           </span>
           <button style={styles.closeBtn} onClick={close} aria-label="Close">
             <IconX size={14} aria-hidden="true" />
@@ -146,15 +171,30 @@ export default function DownloadVideoModal() {
         {step === 'url' && (
           <>
             <div style={styles.body}>
+              <div style={styles.modeToggle} role="group" aria-label="Download type">
+                {(['video', 'audio'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={mode === m}
+                    onClick={() => setMode(m)}
+                    style={{ ...styles.modeBtn, ...(mode === m ? styles.modeBtnActive : {}) }}
+                  >
+                    {m === 'video' ? 'Video' : 'Audio'}
+                  </button>
+                ))}
+              </div>
               <label style={styles.label} htmlFor="yt-url">YouTube URL</label>
               <input
                 id="yt-url"
                 ref={urlInputRef}
                 type="url"
-                value={url}
-                onChange={handleUrlChange}
-                onKeyDown={(e) => { if (e.key === 'Enter' && url.trim() && !urlError) setStep('meta') }}
-                placeholder="https://www.youtube.com/watch?v=..."
+                value={rawUrl}
+                onChange={(e) => setRawUrl(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') handleUrlSubmit() }}
+                placeholder={mode === 'audio'
+                  ? 'Track or YouTube Music album URL'
+                  : 'https://www.youtube.com/watch?v=...'}
                 style={styles.input}
               />
               {urlError && (
@@ -162,15 +202,20 @@ export default function DownloadVideoModal() {
                   {urlError}
                 </div>
               )}
+              {mode === 'audio' && (
+                <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 6 }}>
+                  Artist, album, and track info are filled in automatically.
+                </div>
+              )}
             </div>
             <div style={styles.footer}>
               <button style={styles.secondaryBtn} onClick={close}>Cancel</button>
               <button
-                style={{ ...styles.primaryBtn, opacity: url.trim() && !urlError ? 1 : 0.4 }}
-                disabled={!url.trim() || !!urlError}
-                onClick={() => setStep('meta')}
+                style={{ ...styles.primaryBtn, opacity: urlReady ? 1 : 0.4 }}
+                disabled={!urlReady}
+                onClick={handleUrlSubmit}
               >
-                Next →
+                {mode === 'audio' ? 'Download' : 'Next →'}
               </button>
             </div>
           </>
@@ -230,12 +275,26 @@ export default function DownloadVideoModal() {
         {step === 'success' && (
           <div style={styles.centeredBody}>
             <IconCheck size={32} style={{ color: 'var(--text-primary)', marginBottom: 8 }} aria-hidden="true" />
-            <div style={styles.statusText}>Added to library!</div>
-            <div style={styles.statusSub}>
-              {ytdlpResult?.artist && ytdlpResult?.title
-                ? `${ytdlpResult.artist} — ${ytdlpResult.title}`
-                : 'The video is now available in the library.'}
+            <div style={styles.statusText}>
+              {ytdlpResult?.mode === 'audio' && !ytdlpResult.added ? 'Already in library' : 'Added to library!'}
             </div>
+            <div style={styles.statusSub}>
+              {ytdlpResult?.mode === 'audio'
+                ? [
+                    `${ytdlpResult.added ?? 0} track${ytdlpResult.added === 1 ? '' : 's'} added`
+                      + (ytdlpResult.album ? ` — ${ytdlpResult.album}` : ''),
+                    ytdlpResult.skipped ? `${ytdlpResult.skipped} already existed` : null,
+                    ytdlpResult.errors?.length ? `${ytdlpResult.errors.length} failed` : null,
+                  ].filter(Boolean).join(' · ')
+                : ytdlpResult?.artist && ytdlpResult?.title
+                  ? `${ytdlpResult.artist} — ${ytdlpResult.title}`
+                  : 'The video is now available in the library.'}
+            </div>
+            {!!ytdlpResult?.errors?.length && (
+              <div style={{ ...styles.statusSub, maxHeight: 90, overflowY: 'auto', textAlign: 'left', background: 'var(--bg-secondary)', padding: '8px 10px', borderRadius: 6, marginTop: 8 }}>
+                {ytdlpResult.errors.map((e, i) => <div key={i}>{e}</div>)}
+              </div>
+            )}
           </div>
         )}
 
@@ -315,6 +374,31 @@ const styles: Record<string, React.CSSProperties> = {
     flexDirection: 'column',
     alignItems: 'center',
     textAlign: 'center',
+  },
+  modeToggle: {
+    display: 'flex',
+    gap: 4,
+    padding: 3,
+    marginBottom: 14,
+    background: 'var(--bg-secondary)',
+    borderRadius: 'var(--radius-md)',
+  },
+  modeBtn: {
+    flex: 1,
+    background: 'transparent',
+    border: 'none',
+    borderRadius: 6,
+    padding: '5px 0',
+    fontSize: 12,
+    fontWeight: 600,
+    color: 'var(--text-secondary)',
+    cursor: 'pointer',
+    fontFamily: 'inherit',
+  },
+  modeBtnActive: {
+    background: 'var(--bg-primary)',
+    color: 'var(--text-primary)',
+    boxShadow: '0 1px 2px rgba(0,0,0,0.12)',
   },
   label: {
     fontSize: 11,

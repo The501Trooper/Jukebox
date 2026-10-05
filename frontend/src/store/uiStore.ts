@@ -22,6 +22,18 @@ export function loadStoredScale(userId: string | null): number {
   return 1.0
 }
 
+export interface YtdlpResult {
+  status: 'success' | 'error'
+  mode?: 'video' | 'audio'
+  message?: string
+  title?: string
+  artist?: string
+  album?: string
+  added?: number
+  skipped?: number
+  errors?: string[]
+}
+
 interface UiState {
   activeTab: 'library' | 'queue'
   userMenuOpen: boolean
@@ -35,7 +47,7 @@ interface UiState {
   loginOpen: boolean
   playlistsOpen: boolean
   downloadVideoOpen: boolean
-  ytdlpResult: { status: 'success' | 'error'; message?: string; title?: string; artist?: string } | null
+  ytdlpResult: YtdlpResult | null
   toast: { id: number; message: string; type: 'success' | 'error' } | null
   scanProgress: Record<number, { label: string; foldersScanned: number; filesUpserted: number }>
   setActiveTab: (tab: 'library' | 'queue') => void
@@ -51,7 +63,7 @@ interface UiState {
   setLoginOpen: (open: boolean) => void
   setPlaylistsOpen: (open: boolean) => void
   setDownloadVideoOpen: (open: boolean) => void
-  setYtdlpResult: (result: { status: 'success' | 'error'; message?: string; title?: string; artist?: string } | null) => void
+  setYtdlpResult: (result: YtdlpResult | null) => void
   showToast: (message: string, type?: 'success' | 'error') => void
   hideToast: () => void
   setScanProgress: (rootId: number, progress: { label: string; foldersScanned: number; filesUpserted: number } | null) => void

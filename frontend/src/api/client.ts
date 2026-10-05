@@ -120,9 +120,16 @@ export const searchLibrary = (q: string, type = 'all', opts: SearchOptions = {})
 export const getLibraryFilters = () =>
   request<import('./types').LibraryFilters>('/api/library/filters')
 
-// yt-dlp video downloader
-export const downloadVideo = (url: string, artist: string, title: string) =>
+// yt-dlp downloader (video + audio)
+export interface DownloadRequest {
+  url: string
+  mode: 'video' | 'audio'
+  artist?: string
+  title?: string
+}
+
+export const startDownload = (req: DownloadRequest) =>
   request<{ status: string }>('/api/admin/ytdlp', {
     method: 'POST',
-    body: JSON.stringify({ url, artist, title }),
+    body: JSON.stringify(req),
   })
