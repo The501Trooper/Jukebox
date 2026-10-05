@@ -3,13 +3,17 @@ import asyncio
 import logging
 import os
 import shutil
+from dataclasses import dataclass, field
 
 from sqlalchemy import select, update
 
 from app.config import settings
 from app.db.models import MediaFile, MediaRoot
+from app.db.session import AsyncSessionLocal
 from app.services.app_config import get_config_value
+from app.services.ffmpeg_player import ffmpeg_player
 from app.services.ytdlp_service import _resolve_download_path
+from app.ws.state import manager
 
 log = logging.getLogger(__name__)
 
@@ -203,3 +207,86 @@ async def preview(session) -> dict:
     found = await find_candidates(session, _resolve_download_path(), video_ext, audio_ext)
     audio = sum(1 for mf in found if classify(mf.file_path) == "audio")
     return {"audio": audio, "video": len(found) - audio, "total": len(found), "running": _running}
+
+
+def try_start() -> bool:
+    global _running
+    if _running:
+        return False
+    _running = True
+    return True
+
+
+@dataclass
+class ConvertSummary:
+    remuxed: int = 0
+    reencoded: int = 0
+    audio: int = 0
+    skipped: int = 0
+    failed: int = 0
+    errors: list[str] = field(default_factory=list)
+
+    def record(self, outcome: str) -> None:
+        setattr(self, outcome, getattr(self, outcome) + 1)
+
+    def skip(self, name: str, reason: str) -> None:
+        self.skipped += 1
+        self.errors.append(f"{name}: {reason}")
+
+    def fail(self, name: str, reason: object) -> None:
+        self.failed += 1
+        self.errors.append(f"{name}: {reason}")
+
+    def event(self) -> dict:
+        return {
+            "event": "ytdlp_convert_complete",
+            "converted": self.remuxed + self.reencoded + self.audio,
+            "remuxed": self.remuxed,
+            "reencoded": self.reencoded,
+            "audio": self.audio,
+            "skipped": self.skipped,
+            "failed": self.failed,
+            "errors": self.errors,
+        }
+
+
+async def run_conversion() -> None:
+    """Convert every candidate file; caller must have called try_start()."""
+    global _running
+    summary = ConvertSummary()
+    try:
+        async with AsyncSessionLocal() as session:
+            video_ext, audio_ext = await _preferred_formats(session)
+            found = await find_candidates(session, _resolve_download_path(), video_ext, audio_ext)
+            # Plain tuples: ORM rows expire on rollback and can't lazy-load in async code.
+            candidates = [(mf.id, mf.media_id, mf.file_path) for mf in found]
+            total = len(candidates)
+            for done, (file_id, media_id, path) in enumerate(candidates, start=1):
+                name = os.path.basename(path)
+                kind = classify(path)
+                target_ext = video_ext if kind == "video" else audio_ext
+                dst = target_path(path, target_ext)
+                now = ffmpeg_player.now_playing
+                if now is not None and now.media_id == media_id:
+                    summary.skip(name, "currently playing")
+                elif os.path.exists(dst):
+                    summary.skip(name, f"{os.path.basename(dst)} already exists")
+                else:
+                    try:
+                        outcome = await convert_file(path, kind, target_ext)
+                        await session.execute(
+                            update(MediaFile).where(MediaFile.id == file_id).values(file_path=dst)
+                        )
+                        await session.commit()
+                        summary.record(outcome)
+                    except Exception as exc:
+                        log.error("Conversion failed for %s: %s", path, exc)
+                        await session.rollback()
+                        summary.fail(name, exc)
+                await manager.broadcast({"event": "ytdlp_convert_progress", "done": done, "total": total, "current": name})
+    except Exception as exc:
+        log.error("Format conversion job failed: %s", exc)
+        summary.fail("conversion", exc)
+    finally:
+        _running = False
+        await manager.broadcast(summary.event())

@@ -2,10 +2,13 @@ import asyncio
 import os
 import shutil
 import subprocess
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 from mutagen import File as MutagenFile
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import Media, MediaFile, MediaRoot, MediaType
 from app.services import format_converter
@@ -260,3 +263,122 @@ async def test_preview_counts(db_session, monkeypatch):
     monkeypatch.setattr(format_converter, "_resolve_download_path", lambda: "/media/downloads")
     # Defaults: video -> mkv, audio -> m4a, so a.mkv is already in format.
     assert await preview(db_session) == {"audio": 1, "video": 1, "total": 2, "running": False}
+
+
+# ---------------------------------------------------------------------------
+# run_conversion (convert_file faked; DB real)
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def orchestrator(db_engine, monkeypatch, tmp_path):
+    root = tmp_path / "downloads"
+    root.mkdir()
+    monkeypatch.setattr(format_converter, "AsyncSessionLocal", async_sessionmaker(db_engine, expire_on_commit=False))
+    monkeypatch.setattr(format_converter, "_resolve_download_path", lambda: str(root))
+    monkeypatch.setattr(format_converter, "ffmpeg_player", SimpleNamespace(now_playing=None))
+    broadcast = AsyncMock()
+    monkeypatch.setattr(format_converter.manager, "broadcast", broadcast)
+    monkeypatch.setattr(format_converter, "_running", False)
+
+    async def fake_convert(src, kind, target_ext):
+        dst = target_path(src, target_ext)
+        os.replace(src, dst)
+        return "remuxed" if kind == "video" else "audio"
+    monkeypatch.setattr(format_converter, "convert_file", fake_convert)
+    return {"root": root, "broadcast": broadcast, "monkeypatch": monkeypatch}
+
+
+async def _seed_files(db_session, root, names):
+    paths = []
+    for name in names:
+        p = root / name
+        p.write_bytes(b"x")
+        paths.append((str(p), False))
+    await _seed(db_session, str(root), paths)
+
+
+def _events(broadcast, name):
+    return [c.args[0] for c in broadcast.await_args_list if c.args[0]["event"] == name]
+
+
+@pytest.mark.asyncio
+async def test_run_conversion_updates_rows_in_place_and_reports(orchestrator, db_session):
+    root = orchestrator["root"]
+    await _seed_files(db_session, root, ["a.webm", "b.mp3"])
+    ids_before = [mf.id for mf in (await db_session.execute(select(MediaFile).order_by(MediaFile.id))).scalars()]
+
+    assert format_converter.try_start()
+    await format_converter.run_conversion()
+
+    db_session.expire_all()
+    rows = (await db_session.execute(select(MediaFile).order_by(MediaFile.id))).scalars().all()
+    assert [mf.id for mf in rows] == ids_before
+    assert [mf.file_path for mf in rows] == [str(root / "a.mkv"), str(root / "b.m4a")]
+    progress = _events(orchestrator["broadcast"], "ytdlp_convert_progress")
+    assert [(p["done"], p["total"], p["current"]) for p in progress] == [(1, 2, "a.webm"), (2, 2, "b.mp3")]
+    complete = _events(orchestrator["broadcast"], "ytdlp_convert_complete")[0]
+    assert complete == {"event": "ytdlp_convert_complete", "converted": 2, "remuxed": 1, "reencoded": 0,
+                        "audio": 1, "skipped": 0, "failed": 0, "errors": []}
+    assert not format_converter.is_running()
+
+
+@pytest.mark.asyncio
+async def test_run_conversion_skips_now_playing_and_collisions(orchestrator, db_session):
+    root = orchestrator["root"]
+    await _seed_files(db_session, root, ["playing.webm", "clash.webm"])
+    (root / "clash.mkv").write_bytes(b"already here")
+    playing_media_id = (await db_session.execute(
+        select(MediaFile.media_id).where(MediaFile.file_path == str(root / "playing.webm")))).scalar_one()
+    orchestrator["monkeypatch"].setattr(
+        format_converter, "ffmpeg_player", SimpleNamespace(now_playing=SimpleNamespace(media_id=playing_media_id)))
+
+    format_converter.try_start()
+    await format_converter.run_conversion()
+
+    complete = _events(orchestrator["broadcast"], "ytdlp_convert_complete")[0]
+    assert complete["converted"] == 0 and complete["skipped"] == 2 and complete["failed"] == 0
+    assert complete["errors"] == ["playing.webm: currently playing", "clash.webm: clash.mkv already exists"]
+    assert (root / "playing.webm").exists() and (root / "clash.webm").exists()
+
+
+@pytest.mark.asyncio
+async def test_run_conversion_records_failure_and_continues(orchestrator, db_session):
+    root = orchestrator["root"]
+    await _seed_files(db_session, root, ["bad.webm", "good.webm"])
+
+    async def flaky(src, kind, target_ext):
+        if src.endswith("bad.webm"):
+            raise ConversionError("source file could not be read")
+        os.replace(src, target_path(src, target_ext))
+        return "reencoded"
+    orchestrator["monkeypatch"].setattr(format_converter, "convert_file", flaky)
+
+    format_converter.try_start()
+    await format_converter.run_conversion()
+
+    complete = _events(orchestrator["broadcast"], "ytdlp_convert_complete")[0]
+    assert complete["failed"] == 1 and complete["reencoded"] == 1 and complete["converted"] == 1
+    assert complete["errors"] == ["bad.webm: source file could not be read"]
+    db_session.expire_all()
+    paths = sorted(mf.file_path for mf in (await db_session.execute(select(MediaFile))).scalars())
+    assert paths == [str(root / "bad.webm"), str(root / "good.mkv")]
+
+
+@pytest.mark.asyncio
+async def test_run_conversion_crash_still_clears_flag_and_completes(orchestrator):
+    async def boom(*a, **kw):
+        raise RuntimeError("db down")
+    orchestrator["monkeypatch"].setattr(format_converter, "find_candidates", boom)
+
+    assert format_converter.try_start()
+    await format_converter.run_conversion()
+
+    assert not format_converter.is_running()
+    complete = _events(orchestrator["broadcast"], "ytdlp_convert_complete")[0]
+    assert complete["failed"] == 1 and complete["errors"] == ["conversion: db down"]
+
+
+def test_try_start_refuses_second_job(monkeypatch):
+    monkeypatch.setattr(format_converter, "_running", False)
+    assert format_converter.try_start() is True
+    assert format_converter.try_start() is False
