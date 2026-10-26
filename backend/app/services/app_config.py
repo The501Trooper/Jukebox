@@ -18,6 +18,8 @@ _CONFIG_DEFAULTS = {
     "ytdlp_preferred_format": "mkv",
     "ytdlp_path_template": "{artist}/{artist} - {title}",
     "ytdlp_audio_format": "m4a",
+    "wifi_network_name": "",
+    "guest_address": "",
 }
 
 _CONFIG_KEYS = set(_CONFIG_DEFAULTS.keys())

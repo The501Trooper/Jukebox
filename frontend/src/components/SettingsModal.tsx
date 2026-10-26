@@ -488,8 +488,18 @@ function AppTab() {
   const [bumperEligible, setBumperEligible] = useState<number | null>(null)
   const [bumperFeedback, setBumperFeedback] = useState('')
 
+  // Guest onboarding ("Join from your phone")
+  const [connectLoaded, setConnectLoaded] = useState(false)
+  const [wifiDraft, setWifiDraft] = useState('')
+  const [addressDraft, setAddressDraft] = useState('')
+  const [connectSaving, setConnectSaving] = useState(false)
+  const [connectFeedback, setConnectFeedback] = useState('')
+
   useEffect(() => {
     apiGetConfig().then(cfg => {
+      setWifiDraft(cfg.wifi_network_name)
+      setAddressDraft(cfg.guest_address)
+      setConnectLoaded(true)
       setLimit(cfg.guest_queue_limit_per_hour)
       setDraft(String(cfg.guest_queue_limit_per_hour))
       setNameValue(cfg.jukebox_name)
@@ -510,6 +520,24 @@ function AppTab() {
       setBumpersEnabled(!next) // revert optimistic update on failure
       setBumperFeedback('Failed to save')
       setTimeout(() => setBumperFeedback(''), 2000)
+    }
+  }
+
+  async function handleSaveConnect() {
+    setConnectSaving(true)
+    setConnectFeedback('')
+    try {
+      await apiUpdateConfig({ wifi_network_name: wifiDraft, guest_address: addressDraft })
+      // Backend trims and strips any pasted http:// or path — show what was stored
+      const cfg = await apiGetConfig()
+      setWifiDraft(cfg.wifi_network_name)
+      setAddressDraft(cfg.guest_address)
+      setConnectFeedback('Saved')
+      setTimeout(() => setConnectFeedback(''), 2000)
+    } catch (err: unknown) {
+      setConnectFeedback(err instanceof Error ? err.message : 'Failed to save')
+    } finally {
+      setConnectSaving(false)
     }
   }
 
@@ -719,6 +747,60 @@ function AppTab() {
                 {feedback}
               </span>
             )}
+          </div>
+        </div>
+      </div>
+      <div style={s.section}>
+        <div style={s.sectionLabel}>Guest Onboarding</div>
+        <div style={s.fieldHint}>Shown in "Join from your phone" (Kiosk and Admins, in the user menu)</div>
+        <div style={s.row}>
+          <div>
+            <label style={s.fieldLabel} htmlFor="cfg-wifi-name">Wi-Fi network name</label>
+            <div style={s.fieldHint}>The network guests should join. Leave blank to hide this step.</div>
+          </div>
+          <input
+            id="cfg-wifi-name"
+            style={{ ...s.input, width: 160 }}
+            type="text"
+            value={wifiDraft}
+            onChange={e => setWifiDraft(e.target.value)}
+            disabled={!connectLoaded || connectSaving}
+            maxLength={64}
+          />
+        </div>
+        <div style={s.row}>
+          <div>
+            <label style={s.fieldLabel} htmlFor="cfg-guest-address">Guest address</label>
+            <div style={s.fieldHint}>This machine's LAN IP or hostname, e.g. 192.168.1.50. Used for the QR code.</div>
+            {connectFeedback && (
+              <div style={{ fontSize: 11, marginTop: 2, color: connectFeedback === 'Saved' ? 'var(--text-info)' : 'var(--text-danger)' }}>
+                {connectFeedback}
+              </div>
+            )}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <input
+              id="cfg-guest-address"
+              style={{ ...s.input, width: 160 }}
+              type="text"
+              value={addressDraft}
+              onChange={e => setAddressDraft(e.target.value)}
+              disabled={!connectLoaded || connectSaving}
+              maxLength={255}
+              placeholder="192.168.1.50"
+            />
+            <button
+              style={{
+                ...s.smallBtn,
+                background: 'var(--text-primary)',
+                color: 'var(--bg-primary)',
+                opacity: connectSaving ? 0.5 : 1,
+              }}
+              onClick={handleSaveConnect}
+              disabled={connectSaving || !connectLoaded}
+            >
+              Save
+            </button>
           </div>
         </div>
       </div>

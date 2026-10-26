@@ -377,6 +377,8 @@ class AppConfigResponse(BaseModel):
     ytdlp_preferred_format: str
     ytdlp_path_template: str
     ytdlp_audio_format: str
+    wifi_network_name: str
+    guest_address: str
 
 
 _ALLOWED_YTDLP_FORMATS = {"mkv", "mp4", "webm", "mov"}
@@ -393,6 +395,26 @@ class AppConfigUpdate(BaseModel):
     ytdlp_preferred_format: str | None = None
     ytdlp_path_template: str | None = None
     ytdlp_audio_format: str | None = None
+    wifi_network_name: str | None = Field(None, max_length=64)
+    guest_address: str | None = Field(None, max_length=255)
+
+    @field_validator("wifi_network_name")
+    @classmethod
+    def strip_wifi_network_name(cls, v: str | None) -> str | None:
+        return v.strip() if v is not None else v
+
+    @field_validator("guest_address")
+    @classmethod
+    def normalize_guest_address(cls, v: str | None) -> str | None:
+        # Stored as a bare host[:port] — the frontend always builds an
+        # http:// URL from it, so drop any pasted scheme or path.
+        if v is None:
+            return v
+        v = re.sub(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", "", v.strip())
+        v = v.split("/", 1)[0]
+        if any(c.isspace() for c in v):
+            raise ValueError("Address cannot contain spaces")
+        return v
 
     @field_validator("jukebox_name")
     @classmethod
@@ -452,6 +474,8 @@ async def get_config(
         ytdlp_preferred_format=await _get_config_value(db, "ytdlp_preferred_format"),
         ytdlp_path_template=await _get_config_value(db, "ytdlp_path_template"),
         ytdlp_audio_format=await _get_config_value(db, "ytdlp_audio_format"),
+        wifi_network_name=await _get_config_value(db, "wifi_network_name"),
+        guest_address=await _get_config_value(db, "guest_address"),
     )
 
 

@@ -6,6 +6,7 @@ import {
   IconLogout,
   IconLogin,
   IconDeviceTv,
+  IconQrcode,
 } from '@tabler/icons-react'
 import { useUiStore } from '../store/uiStore'
 import { useAuthStore } from '../store/authStore'
@@ -13,9 +14,10 @@ import { useAuthStore } from '../store/authStore'
 const THEME_CYCLE = { auto: 'light', light: 'dark', dark: 'auto' } as const
 
 export default function UserMenu() {
-  const { setUserMenuOpen, theme, setTheme, setSettingsOpen, setProfileOpen, setLoginOpen } = useUiStore()
+  const { setUserMenuOpen, theme, setTheme, setSettingsOpen, setProfileOpen, setConnectOpen, setLoginOpen } = useUiStore()
   const { user, logout, kioskLogin } = useAuthStore()
   const isKiosk = user?.username === 'kiosk'
+  const canShowConnect = isKiosk || user?.role === 'admin'
   const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -45,6 +47,11 @@ export default function UserMenu() {
     setProfileOpen(true)
   }
 
+  function openConnect() {
+    setUserMenuOpen(false)
+    setConnectOpen(true)
+  }
+
   function cycleTheme() {
     setTheme(THEME_CYCLE[theme])
   }
@@ -70,6 +77,12 @@ export default function UserMenu() {
         <div style={styles.sub}>{displaySub}</div>
       </div>
       <div style={styles.section}>
+        {canShowConnect && (
+          <button role="menuitem" style={styles.item} onClick={openConnect}>
+            <IconQrcode size={16} aria-hidden="true" style={{ color: 'var(--text-secondary)' }} />
+            <span>Join from your phone</span>
+          </button>
+        )}
         <button role="menuitem" style={styles.item} onClick={openProfile}>
           <IconUser size={16} aria-hidden="true" style={{ color: 'var(--text-secondary)' }} />
           <span>Profile</span>

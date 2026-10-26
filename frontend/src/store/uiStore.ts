@@ -60,6 +60,7 @@ interface UiState {
   settingsOpen: boolean
   settingsTab: 'appearance' | 'users' | 'app' | 'library' | 'issues' | 'downloader'
   profileOpen: boolean
+  connectOpen: boolean
   loginOpen: boolean
   playlistsOpen: boolean
   downloadVideoOpen: boolean
@@ -78,6 +79,7 @@ interface UiState {
   setSettingsOpen: (open: boolean) => void
   setSettingsTab: (tab: 'appearance' | 'users' | 'app' | 'library' | 'issues' | 'downloader') => void
   setProfileOpen: (open: boolean) => void
+  setConnectOpen: (open: boolean) => void
   setLoginOpen: (open: boolean) => void
   setPlaylistsOpen: (open: boolean) => void
   setDownloadVideoOpen: (open: boolean) => void
@@ -101,6 +103,7 @@ export const useUiStore = create<UiState>((set) => ({
   settingsOpen: false,
   settingsTab: 'appearance',
   profileOpen: false,
+  connectOpen: false,
   loginOpen: false,
   playlistsOpen: false,
   downloadVideoOpen: false,
@@ -122,6 +125,7 @@ export const useUiStore = create<UiState>((set) => ({
   setSettingsOpen: (settingsOpen) => set({ settingsOpen, settingsTab: 'appearance' }),
   setSettingsTab: (settingsTab) => set({ settingsTab }),
   setProfileOpen: (profileOpen) => set({ profileOpen }),
+  setConnectOpen: (connectOpen) => set({ connectOpen }),
   setLoginOpen: (loginOpen) => set({ loginOpen }),
   setPlaylistsOpen: (playlistsOpen) => set({ playlistsOpen }),
   setDownloadVideoOpen: (downloadVideoOpen) => set({ downloadVideoOpen }),
