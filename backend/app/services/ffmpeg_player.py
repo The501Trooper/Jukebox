@@ -8,6 +8,7 @@ a continuous stream despite the per-track subprocess boundary.
 import asyncio
 import logging
 import os
+import re
 import signal
 import time
 from collections import deque
@@ -36,6 +37,15 @@ STALL_CHECK_INTERVAL = 5.0 # how often the watchdog checks
 # encoding entirely, which the stall watchdog eventually kills, cutting long /
 # high-output (e.g. VFR music video) tracks off mid-song.
 OUTPUT_TAIL_BYTES = 262144  # keep ~last 256KB (well over the 1500 chars we log)
+
+# HLS segment files are named stream%05d.ts — the padding is a minimum, so
+# the counter can grow past 5 digits.
+_SEGMENT_NAME = re.compile(r"stream(\d+)\.ts")
+
+# Segments to keep on disk behind the newest one when pruning leftovers from
+# finished tracks: 2x the -hls_list_size window (240 × 0.5s = 2 min), so a
+# client lagging behind the live edge never 404s on a segment it was handed.
+SEGMENT_RETAIN_COUNT = 240
 
 # SIGSTOP is POSIX-only (used to truly suspend the FFmpeg subprocess on
 # pause). It doesn't exist in the `signal` module on native Windows. The
@@ -330,11 +340,19 @@ class FFmpegPlayer:
         return b"".join(self._output_tail).decode(errors="replace")
 
     def _latest_segment_mtime(self) -> Optional[float]:
-        """Return the mtime of the most recently written HLS segment, if any."""
-        hls_dir = Path(settings.hls_dir)
-        ts_files = hls_dir.glob("stream?????.ts")
-        mtimes = [f.stat().st_mtime for f in ts_files if f.exists()]
-        return max(mtimes) if mtimes else None
+        """
+        Return the time the most recent HLS segment was written, if any.
+
+        FFmpeg rewrites stream.m3u8 every time it finishes a segment, so the
+        playlist's mtime tracks the newest segment. Stat'ing that one file
+        keeps this O(1) — it runs on the event loop every STALL_CHECK_INTERVAL,
+        and globbing a directory of thousands of segments blocked the loop for
+        ~100ms per check in production.
+        """
+        try:
+            return (Path(settings.hls_dir) / "stream.m3u8").stat().st_mtime
+        except FileNotFoundError:
+            return None
 
     async def _watchdog(self, started_at: float) -> None:
         """
@@ -383,12 +401,35 @@ class FFmpegPlayer:
                 return
 
     def _update_segment_counter(self) -> None:
-        """Advance the segment counter past any .ts files already on disk."""
+        """
+        Advance the segment counter past any .ts files already on disk, and
+        prune segments that have fallen far behind the live edge.
+
+        `stream%05d.ts` is only zero-padded to 5 digits — past 99999 FFmpeg
+        writes 6+ digit names, so match any number of digits (a fixed
+        `stream?????.ts` glob went blind after ~14h of cumulative streaming).
+
+        `-hls_flags delete_segments` only cleans up while that FFmpeg process
+        is running, so every finished track leaves its last ~hls_list_size
+        segments behind. A fresh FFmpeg's playlist never references a previous
+        process's segments, so anything more than SEGMENT_RETAIN_COUNT behind
+        the newest one is unreachable and safe to delete.
+        """
         hls_dir = Path(settings.hls_dir)
-        ts_files = list(hls_dir.glob("stream?????.ts"))
-        if ts_files:
-            max_num = max(int(f.stem[len("stream"):]) for f in ts_files)
-            self._segment_counter = max_num + 1
+        segments: list[tuple[int, Path]] = []
+        for path in hls_dir.iterdir():
+            match = _SEGMENT_NAME.fullmatch(path.name)
+            if match:
+                segments.append((int(match.group(1)), path))
+        if not segments:
+            return
+
+        max_num = max(num for num, _ in segments)
+        self._segment_counter = max_num + 1
+
+        for num, path in segments:
+            if num <= max_num - SEGMENT_RETAIN_COUNT:
+                path.unlink(missing_ok=True)
 
     def _build_cmd(
         self,

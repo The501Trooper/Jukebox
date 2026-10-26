@@ -69,7 +69,7 @@ The `docker-compose.yml` mounts several volumes. On Windows, paths are mapped th
 | Volume | Container path | Purpose |
 |---|---|---|
 | Named volume `jukebox-db` | `/app/jukebox.db` | SQLite database (persists across rebuilds) |
-| Named volume `jukebox-hls` | `/tmp/hls/` | HLS segment directory |
+| `tmpfs` (RAM, 512 MB cap) | `/var/www/hls/` | HLS segment directory — emptied on every container start; old segments are pruned per track (~2 min kept) |
 | Named volume `jukebox-covers` | `/app/covers/` | Extracted cover art |
 | Host bind mount | `/media/music` (configurable) | Your music files (read-only) |
 | Host bind mount | `/media/videos` (configurable) | Your video files (read-only) |
@@ -146,7 +146,7 @@ Common causes:
 ### Stream not playing (HLS segments not being written)
 1. Confirm Liquidsoap is running: `docker compose exec jukebox ps aux | grep liquidsoap`
 2. Confirm FFmpeg is running: `docker compose exec jukebox ps aux | grep ffmpeg`
-3. Check HLS directory: `docker compose exec jukebox ls -lt /tmp/hls/`
+3. Check HLS directory: `docker compose exec jukebox ls -lt /var/www/hls/`
 4. Check Liquidsoap logs for errors in the Docker Desktop Logs tab
 
 ### SQLite "database is locked"

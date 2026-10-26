@@ -42,6 +42,12 @@ services:
       # Set BACKUP_PATH in .env to a host directory where backups will be stored.
       - ${BACKUP_PATH:-./backups}:/data/backups
 
+    # HLS segments are short-lived (~2 min retained, ~120KB each), so keep them
+    # in RAM: no disk writes every 0.5s, and the directory is empty on every
+    # container start. Typical use is well under 100MB.
+    tmpfs:
+      - /var/www/hls:size=512m
+
     environment:
       # List every container path from the volumes above, comma-separated.
       # Add /media/library2, /media/library3, etc. for each extra library you

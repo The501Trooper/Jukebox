@@ -6,6 +6,7 @@ a real (but trivial) subprocess, rather than spawning real FFmpeg — this keeps
 the tests fast and independent of media files / ffmpeg availability.
 """
 import asyncio
+import os
 import sys
 import time
 
@@ -79,7 +80,7 @@ async def test_watchdog_does_not_fire_while_segments_are_fresh(player, monkeypat
     monkeypatch.setattr(ffmpeg_player_module, "STALL_TIMEOUT", 0.5)
     monkeypatch.setattr(ffmpeg_player_module, "STALL_CHECK_INTERVAL", 0.05)
 
-    (tmp_path / "stream00001.ts").write_bytes(b"data")
+    (tmp_path / "stream.m3u8").write_bytes(b"#EXTM3U")
 
     proc = await _spawn_sleeper()
     player._process = proc
@@ -193,15 +194,52 @@ def test_latest_segment_mtime_empty(player):
     assert player._latest_segment_mtime() is None
 
 
-def test_latest_segment_mtime_returns_max(player, tmp_path):
-    old = tmp_path / "stream00001.ts"
-    new = tmp_path / "stream00002.ts"
-    old.write_bytes(b"old")
-    new.write_bytes(b"new")
-
+def test_latest_segment_mtime_tracks_playlist(player, tmp_path):
+    """FFmpeg rewrites stream.m3u8 per segment, so its mtime is what counts —
+    stale leftover segments from earlier tracks must not be consulted."""
     now = time.time()
-    import os
-    os.utime(old, (now - 100, now - 100))
-    os.utime(new, (now, now))
+    leftover = tmp_path / "stream00001.ts"
+    leftover.write_bytes(b"old")
+    os.utime(leftover, (now + 500, now + 500))
 
-    assert player._latest_segment_mtime() == pytest.approx(now, abs=1.0)
+    playlist = tmp_path / "stream.m3u8"
+    playlist.write_bytes(b"#EXTM3U")
+    os.utime(playlist, (now - 30, now - 30))
+
+    assert player._latest_segment_mtime() == pytest.approx(now - 30, abs=1.0)
+
+
+def test_update_segment_counter_handles_six_digit_names(player, tmp_path):
+    """stream%05d.ts grows past 5 digits after segment 99999 — the counter
+    must keep advancing instead of resyncing to the last 5-digit name."""
+    (tmp_path / "stream99999.ts").write_bytes(b"x")
+    (tmp_path / "stream100000.ts").write_bytes(b"x")
+    (tmp_path / "stream100001.ts").write_bytes(b"x")
+
+    player._update_segment_counter()
+
+    assert player._segment_counter == 100002
+
+
+def test_update_segment_counter_prunes_old_segments(player, tmp_path, monkeypatch):
+    """Leftovers far behind the newest segment are deleted; recent ones stay."""
+    monkeypatch.setattr(ffmpeg_player_module, "SEGMENT_RETAIN_COUNT", 5)
+    for num in range(20):
+        (tmp_path / f"stream{num:05d}.ts").write_bytes(b"x")
+    (tmp_path / "stream.m3u8").write_bytes(b"#EXTM3U")
+
+    player._update_segment_counter()
+
+    remaining = sorted(p.name for p in tmp_path.iterdir())
+    assert remaining == [
+        "stream.m3u8",
+        "stream00015.ts", "stream00016.ts", "stream00017.ts",
+        "stream00018.ts", "stream00019.ts",
+    ]
+    assert player._segment_counter == 20
+
+
+def test_update_segment_counter_empty_dir_keeps_counter(player):
+    player._segment_counter = 42
+    player._update_segment_counter()
+    assert player._segment_counter == 42
