@@ -420,6 +420,14 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
 #### Admin Settings
 - [x] **Downloader settings tab + yt-dlp configurability** — new admin-only "Downloader" tab in Settings (preferred output format, configurable download path template); yt-dlp auto-updates itself non-fatally on container start; pasted YouTube URLs are sanitized to strip playlist/radio parameters before download. See `docs/phases/ytdlp-downloader-settings-todo.md`.
 
+#### Guest Onboarding
+- [ ] **"Join from your phone" panel** — new UserMenu item (Kiosk + Admin only)
+  opens a step-by-step modal: (1) Wi-Fi network name, (2) QR code to the
+  Jukebox page, (3) the address in plain text. Wi-Fi name and Guest address are
+  admin-set in Settings → App (the container can't detect the host's LAN IP or
+  Wi-Fi). QR targets `http://` to avoid the self-signed-cert warning. See
+  `docs/phases/guest-join-info-panel-todo.md`.
+
 #### Downloader
 - [ ] **YouTube audio downloader (singles + albums)** — Download modal gains a
   Video | Audio toggle. Audio mode accepts single tracks and YouTube Music album

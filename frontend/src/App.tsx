@@ -12,6 +12,7 @@ import PlayerView from './components/PlayerView'
 import PlaylistBuilderView from './components/PlaylistBuilderView'
 import SettingsModal from './components/SettingsModal'
 import ProfileModal from './components/ProfileModal'
+import ConnectModal from './components/ConnectModal'
 import LoginModal from './components/LoginModal'
 import PlaylistsModal from './components/PlaylistsModal'
 import DownloadVideoModal from './components/DownloadVideoModal'
@@ -26,7 +27,7 @@ import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { usePathname } from './router'
 
 export default function App() {
-  const { activeTab, wsConnected, theme, uiScale, settingsOpen, profileOpen, loginOpen, playlistsOpen, downloadVideoOpen, loadUiScale } = useUiStore()
+  const { activeTab, wsConnected, theme, uiScale, settingsOpen, profileOpen, connectOpen, loginOpen, playlistsOpen, downloadVideoOpen, loadUiScale } = useUiStore()
   const { checkAuth, user } = useAuthStore()
   const { jukeboxName, setJukeboxName } = useConfigStore()
 
@@ -92,6 +93,7 @@ export default function App() {
     <>
       {settingsOpen && <SettingsModal />}
       {profileOpen && <ProfileModal />}
+      {connectOpen && <ConnectModal />}
       {loginOpen && <LoginModal />}
       {playlistsOpen && <PlaylistsModal />}
       {downloadVideoOpen && <DownloadVideoModal />}
@@ -118,6 +120,7 @@ export default function App() {
         <PlaylistBuilderView playlistId={playlistId} />
         {settingsOpen && <SettingsModal />}
         {profileOpen && <ProfileModal />}
+        {connectOpen && <ConnectModal />}
         {loginOpen && <LoginModal />}
         <Toast />
       </>

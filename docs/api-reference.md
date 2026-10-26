@@ -477,6 +477,22 @@ Video is remuxed losslessly when possible (`-c copy`), otherwise re-encoded at l
 
 ---
 
+## Guest Onboarding
+
+### GET /api/connect-info _(implemented — 2026-10)_
+Info for the "Join from your phone" panel. Admins and the built-in `kiosk` account only; everyone else (including other Advanced users) gets `403`.
+
+**Response**
+```json
+{ "jukebox_name": "Jukebox", "wifi_network_name": "HomeNet-5G", "guest_address": "192.168.1.50" }
+```
+
+Both onboarding values default to `""`. The frontend builds `http://<guest_address>` for the QR code (plain HTTP on purpose — the HTTPS cert is self-signed). If `guest_address` is blank it falls back to the page's own host, unless that's `localhost`/`127.0.0.1`/`[::1]`.
+
+**Related config** (`GET`/`PATCH /api/admin/config`, Admin): `wifi_network_name` (≤64 chars, trimmed), `guest_address` (≤255 chars; a pasted scheme like `http://` and any path are stripped, so `https://10.0.0.5/player` is stored as `10.0.0.5`; whitespace inside → `422`).
+
+---
+
 ## Smart Playlists
 
 ### GET /api/smart-playlists _(implemented)_

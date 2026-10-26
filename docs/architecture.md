@@ -97,6 +97,7 @@ Jukebox-v2 is a single-container LAN jukebox. One Docker container runs all serv
 | FastAPI BackgroundTasks | Sufficient for single-host library scans; no Celery/Redis complexity |
 | `media_roots` as DB table | Clean per-root scan tracking; ready for admin UI without schema change |
 | Float `sort_order` in queue | Reorder by `(a+b)/2`; no row shifting; renormalize when precision degrades |
+| Guest onboarding address is admin-configured | The container (bridge networking under Docker Desktop/WSL2) only sees an internal `172.x` IP and can't see the host Wi-Fi, and the kiosk browser opens `localhost` — so the LAN address and Wi-Fi name for "Join from your phone" are `app_config` values, and the QR uses `http://` to avoid the self-signed-cert warning |
 
 ## Contingency: FFmpeg Concat Pipeline (Phase 2 fallback)
 

@@ -7,6 +7,8 @@ export interface AppConfig {
   ytdlp_preferred_format: string
   ytdlp_path_template: string
   ytdlp_audio_format: string
+  wifi_network_name: string
+  guest_address: string
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
@@ -42,6 +44,16 @@ export interface PublicConfig {
 
 export const apiGetPublicConfig = () =>
   request<PublicConfig>('/api/config')
+
+export interface ConnectInfo {
+  jukebox_name: string
+  wifi_network_name: string
+  guest_address: string
+}
+
+// Admin or kiosk only
+export const apiGetConnectInfo = () =>
+  request<ConnectInfo>('/api/connect-info')
 
 // Media roots
 export interface MediaRoot {
