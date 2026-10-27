@@ -390,6 +390,22 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
 
 ### Active backlog
 
+#### UI Redesign
+- [ ] **Jukebox / Player / Kiosk / Admin redesign.** This implements the Claude
+  Design handoff in `docs/design/ui-redesign-handoff/`:
+  - The queue becomes the main stage and the library becomes search-first.
+  - A "this device is silent" remote cue.
+  - A lower-third 10-foot Player with an Up Next card.
+  - A grouped-by-role user menu.
+  - A kiosk idle screen.
+  - Admin settings move to a `/admin` page.
+
+  It uses Hybrid Industry styling (Barlow type and a steel accent, no corner
+  marks, modest rounding) and swaps Tabler for Lucide icons. Work runs in six
+  phases (0 Foundation → 1 Player → 2 Queue → 3 Library → 4 Menu/Kiosk →
+  5 Admin), each on its own branch. Planned 2026-10-27; see
+  `docs/phases/ui-redesign-todo.md`.
+
 #### User & Profile
 - [x] **User First Name** — add `first_name` field to `users` table; required on signup (falls back to username); editable in Profile modal; displayed throughout the app in place of bare username
 - [x] **Kiosk Mode** — special built-in `kiosk` user (`first_name = "Jukebox"`, `pin = "0000"`, role = Advanced); bootstrapped at startup; one-click entry from UserMenu (no PIN prompt); plays count toward global stats only, not personal history; intended for the shared jukebox device

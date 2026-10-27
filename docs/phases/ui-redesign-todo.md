@@ -1,0 +1,324 @@
+# UI Redesign (Jukebox · Player · Kiosk · Admin) — TODO
+
+**Status:** Planned 2026-10-27, not started
+**Base branch:** `feature/ui-redesign/base`. It is based on
+`feature/guest-join-info-panel/base` because the redesign restyles
+`ConnectModal`, so merge that branch first.
+**Design source:** `docs/design/ui-redesign-handoff/`, a Claude Design handoff
+copied into the repo. Read `README.md` there first. Open the `.dc.html`
+prototypes in a browser for the exact layout, copy and states. The chosen
+directions are 2b (queue as stage), 2e/3c (lower-third Player) and 2h (menu IA).
+
+Each phase below is its own branch (`feature/ui-redesign-<phase>/base`), cut
+from the previous phase's branch. Each phase ships, is tested and is merged
+before the next one starts.
+
+## Decisions (agreed 2026-10-27)
+
+- **Styling: Hybrid Industry.** We take the parts of the Industry design system
+  listed below:
+  - Barlow and Barlow Condensed type.
+  - The steel accent ramp (`#5980a6`, 100–900).
+  - The bg/surface/text/divider tokens, light and dark.
+  - Hairline 1px frames, `--shadow-sm/md/lg`, and the three button tiers
+    (primary/secondary/ghost).
+  - The 2px accent focus ring.
+  - Uppercase condensed kicker labels.
+
+  We **skip** the blueprint "+" corner registration marks. We **keep modest
+  rounding**: 4px on controls, 8px on cards, dialogs and menus. We don't use
+  Industry's near-square 2/4/7px radii.
+- **Player** is always black, grey and white with no accent, whatever the theme
+  (per the handoff).
+- **Icons: Tabler → Lucide** (`lucide-react`, `strokeWidth={1.5}`). Remove
+  `@tabler/icons-react` once nothing imports it.
+- **Fonts are bundled, not loaded from Google Fonts.** The jukebox is LAN-only
+  and must work with no internet, so use `@fontsource/barlow` and
+  `@fontsource/barlow-condensed`. Do not import the DS `styles.css` directly:
+  port its tokens into `index.css`.
+- Implementation stays in the current idiom: React 19, inline style objects,
+  CSS custom properties, zustand. The handoff says React 18; the repo is on 19,
+  which makes no difference here.
+
+## Open questions (resolve before the phase that needs them)
+
+- [ ] **Player name** for the remote cue ("Sound plays on the **Living Room
+      TV**"). Either add a `player_name` app_config key (App → Player) or
+      default to `jukebox_name`. Recommendation: add the key and fall back to
+      `jukebox_name` when it's empty. Needed in Phase 2.
+- [ ] **Report problem file.** The current `NowPlayingBar` has a "report
+      problem" action that feeds Admin → Issues, but the handoff's Now Playing
+      card doesn't show it. Recommendation: keep it as a ghost icon button
+      (flag icon) in the card's control row, available to any signed-in user as
+      today. Needed in Phase 2.
+- [ ] **Add a playlist dialog.** The handoff simplifies it to rows with
+      "Add 5". Recommendation: rows with "Add 5" plus a "More…" that opens the
+      existing configure/preview flow, so the count/shuffle/type options aren't
+      lost. Needed in Phase 2.
+- [ ] **Connected-Player count** ("No Player is connected" warning). Not in the
+      prototype, so it's deferred and not in any phase below.
+
+---
+
+## Phase 0 — Foundation (`feature/ui-redesign-foundation/base`)
+
+No layout changes. The app should look like today, restyled with the new
+tokens.
+
+### Frontend
+- [ ] Add `@fontsource/barlow` (400/500/700) and `@fontsource/barlow-condensed`
+      (400/600), and import them in `main.tsx`.
+- [ ] `index.css`: replace the `:root` tokens with the Hybrid set:
+      `--color-bg/surface/text/divider`, `--color-accent` + 100–900,
+      `--color-neutral-500…800`, `--space-1…8`,
+      `--radius-sm:4px / --radius-md:8px`, `--shadow-sm/md/lg`,
+      `--font-heading/body`. Add dark overrides for both
+      `prefers-color-scheme` and `[data-theme="dark"]`, as today.
+- [ ] Map the old token names (`--bg-primary`, `--text-secondary`, …) onto the
+      new ones as aliases so untouched components keep working. Remove the
+      aliases in Phase 5.
+- [ ] Global focus ring: `:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px }`.
+- [ ] Shared primitives in `components/ui/`, inline-style based to match the
+      codebase:
+      - `Button` (primary/secondary/ghost, sizes 36/44)
+      - `IconButton` (required `aria-label`)
+      - `Kicker` (uppercase condensed label)
+      - `Dialog` (frame, 440px max, 45% text-colour backdrop, Close ×,
+        Esc/backdrop to close, focus trap)
+      - `SegmentedControl` (`aria-pressed`)
+      - `TwoTapButton` (the "Clear all?" / "Confirm?" pattern; blur cancels)
+- [ ] Swap Tabler for Lucide in every component (a mechanical 1:1 swap of
+      the nearest icons), then uninstall `@tabler/icons-react`.
+
+### Verification
+- [ ] `npm run build` is clean and `npx playwright test` shows no new failures.
+- [ ] Visual spot check in light, dark and auto at 375px and 1280px.
+
+---
+
+## Phase 1 — Player (`/player`) (`feature/ui-redesign-player/base`)
+
+This phase is self-contained and the most visible to the room, so it goes
+first.
+
+### Backend
+- [ ] New app_config key `player_up_next_seconds` (int 0–30, default 10). Add
+      it to the admin config response/update with validation, and expose it in
+      the public `GET /api/config` (`PublicConfigResponse`).
+- [ ] Fix `/api/config/default-cover` returning 404 when unset (from the
+      ROADMAP bug list). Serve a bundled neutral placeholder so the empty
+      Player and the Kiosk idle screen always have an image. Close that
+      ROADMAP bug item here.
+- [ ] Tests: config validation (bounds, 0 allowed) and the public config field.
+
+### Frontend
+- [ ] `configStore`: load `playerUpNextSeconds` from public config.
+- [ ] Rewrite `PlayerView.tsx` to the handoff spec: black/grey/white palette
+      table, sizes in vh/vw.
+      - Audio: 45vh cover plate top-right, plus a lower-third title card
+        (kicker "ADDED BY X", 11vh title, "Artist · Album") that stays up for
+        the whole track.
+      - Video: full-bleed video, bottom gradient, and a lower-third prefixed
+        "VIDEO · " that fades after 5s. Progress is hidden while no card shows.
+      - Up Next card for the last N seconds (`playerUpNextSeconds`; 0 = off),
+        reading the next pending item from `queueStore`.
+      - Track change: fade out (700ms; translateY 2vh on cards, scale .97 on
+        the cover), swap, fade in. Keyed off `displayedTrack` (already
+        latency-adjusted).
+      - A .45vh bottom progress bar with a 1s linear transition and
+        `role="progressbar"`.
+      - Empty state: the fallback image plus "Nothing queued / Add tracks from
+        the library to begin".
+      - Audio-locked plate: "Tap or press any key / to unmute the speakers".
+        Keydown unlocks too, not just click.
+      - Top-right chrome: keep the current 5s auto-hide, and hide the cursor
+        along with it.
+- [ ] Hide the Up Next card and kicker while a bumper plays, matching today's
+      blank now-playing during bumpers.
+- [ ] `StreamPlayer` is unchanged.
+
+### Tests / Verification
+- [ ] New `frontend/tests/player.spec.ts`: audio card, video card fade, Up Next
+      appears in the last N s, Up Next off at 0, empty state, locked overlay
+      unlock by key.
+- [ ] `pytest`, then `npx playwright test`.
+- [ ] Manual: `/player` on a TV or large monitor, readable from across the room.
+
+---
+
+## Phase 2 — Jukebox shell + Queue column (`feature/ui-redesign-queue/base`)
+
+### Backend
+- [ ] Guest songs-left. `POST /api/queue` returns `guest_remaining` for guests.
+      Add `GET /api/queue/guest-allowance` → `{limit, remaining}` (reusing
+      `rate_limit.py` without consuming a slot) so the count shows before the
+      first add.
+- [ ] `player_name` config key (if the open question is resolved that way) in
+      public config.
+- [ ] Tests for both.
+
+### Frontend
+- [ ] `App.tsx` desktop grid `minmax(0,5fr) minmax(0,7fr)` (Library | Queue).
+      Remove the bottom `NowPlayingBar` on desktop.
+- [ ] `AppHeader`: "JUKEBOX" brand, remote cue (desktop ghost button with the
+      "This screen is silent. Sound plays on the **{playerName}**" text; mobile
+      compact TV-icon button), and a 40px avatar button.
+- [ ] New `RemoteExplainerDialog` ("Why is this device silent?"): exact copy,
+      "Use this device as the Player" → `/player`, primary "Got it".
+- [ ] New `NowPlayingCard` (replaces `NowPlayingBar`):
+      - 132/84px cover, kicker (NOW PLAYING / PAUSED · ADDED BY X),
+        38/28px title.
+      - Display-only progress, plus "On the {playerName} · speakers about 2 s
+        behind".
+      - Pause/Skip/"Speaker n%" (inline slider row) for Advanced, Admin and
+        Kiosk; lock line plus Sign in for Guest/Basic.
+      - Report action per the open question.
+      - Keep the `handleSkip` HLS reload logic as is.
+- [ ] `QueuePanel`:
+      - "UP NEXT · n · m MIN" header, Add a playlist, two-tap Clear.
+      - Guest allowance line, and disable "+" app-wide at 0.
+      - 56px row grid (grip / 01 / title+"Artist · Added by X" / duration / ×),
+        40% opacity drag ghost and a 2px drop line.
+      - **Keyboard reorder** with ArrowUp/ArrowDown on the focused grip.
+      - Empty state, plus a one-time dismissable "Songs you add play on the
+        {playerName}" tip (localStorage, try/catch).
+- [ ] Toasts: dark style, bottom-centre, above the mobile bars. Add toast gets
+      "#pos, in about m min" plus **Undo** (removes that queue item). Pause and
+      Skip toasts use the handoff copy.
+- [ ] Reconnecting banner restyle (accent-100/800, refresh icon, keeps
+      `role="alert"`).
+- [ ] Add a playlist dialog (per the open question) and the Download from
+      YouTube dialog restyle (Video | Audio segmented control, URL, Download).
+      Behaviour unchanged.
+
+### Tests / Verification
+- [ ] Update `queue.spec.ts`, `playback.spec.ts` and `smoke.spec.ts` selectors.
+      Add tests for keyboard reorder, undo toast, two-tap clear, the guest
+      allowance line and limit, and the explainer dialog.
+- [ ] `pytest`, then `npx playwright test`.
+
+---
+
+## Phase 3 — Library column + mobile tabs (`feature/ui-redesign-library/base`)
+
+### Frontend
+- [ ] Search-first header:
+      - 44px search box with clear ×, placeholder "Search songs, artists,
+        albums…".
+      - Scope chips All/Title/Artist/Album.
+      - "Filters · n" toggle → filters row: media type (All/Audio/Video), Genre,
+        Decade, A–Z/Z–A, Reset.
+- [ ] Tree restyle:
+      - "ARTISTS · n" header with a "From YouTube" ghost button (Advanced,
+        Admin, Kiosk).
+      - Row heights 46/44/48, indents 22/46, 24px album thumbs.
+      - Playing row: accent-100 fill, volume icon and "Now playing".
+      - "In queue #n" notes, derived client-side from `queueStore`.
+      - Missing: 55% opacity, "Missing" label, "+" disabled.
+- [ ] A synthetic "Music videos" album per artist with videos, and an italic
+      "Unknown Artist" for unattributed videos. Check whether `GET
+      /api/library/videos` plus the artist albums give enough to group
+      client-side. If not, add an `artist_id` filter to the videos endpoint.
+- [ ] `AlphaScrubber` → 26px A–Z rail with dimmed empty letters. Smooth-scroll
+      to the first artist at or after the letter, respecting the sort
+      direction.
+- [ ] Grouped search results (ARTISTS / ALBUMS / TRACKS / VIDEOS with counts).
+      An artist/album chevron clears the search, expands that node and scrolls
+      to it. Track rows show "Queued" tags. Empty-results copy per the handoff.
+- [ ] Mobile (<768px):
+      - Replace `TabBar` with a three-tab bottom bar: Queue · n / Search /
+        Library (56px, `aria-current`).
+      - A slim Now Playing bar above it on Search/Library (38px cover, 2px
+        progress line; tap → Queue tab).
+      - The Search tab focuses the input and shows a hint.
+
+### Tests / Verification
+- [ ] Update `library.spec.ts`. Add tests for scope chips, filter count, the
+      media type filter, grouped results jump-to-tree, the A–Z rail, mobile
+      tabs and the slim bar (375px viewport).
+- [ ] `npx playwright test`, plus a manual pass on a real phone.
+
+---
+
+## Phase 4 — User menu IA + Kiosk (`feature/ui-redesign-kiosk/base`)
+
+### Frontend
+- [ ] `UserMenu` rebuilt as a 268px grouped popover following the role table in
+      the handoff:
+      - You
+      - This device: Theme, Text size, Use as the Player, Switch to kiosk mode
+      - House (admin): Join from your phone, Playlist builder, Admin, Issues (n)
+      - Exit kiosk
+- [ ] Text size cycles 85 → 100 → 115 → 130%. Update `UI_SCALE_OPTIONS`/labels
+      and migrate stored values to the nearest option. Set the root height to
+      `calc(100dvh / zoom)` so zoomed layouts don't overflow.
+- [ ] Kiosk header:
+      - KIOSK tag.
+      - Primary "Join from your phone" (44px, QR icon) and a fullscreen button.
+      - `monitor-cog` avatar with `aria-label="Device menu"`.
+- [ ] `ConnectModal` restyle: "1 · JOIN THE WI-FI" / "2 · SCAN, OR OPEN", 150px
+      QR, "Guests can add songs right away. No account needed." Same config
+      source as today.
+- [ ] Kiosk touch scale of 1.25 (CSS zoom), applied only for the kiosk account
+      on top of the text size.
+- [ ] Kiosk idle screen: after 60s with no pointerdown, keydown or wheel,
+      - reset the UI (clear search, close menus, dialogs and filters, go to the
+        Queue tab),
+      - then show a full-screen `#0a0a0a` layer with only the fallback image
+        (55vh, 1px white-20% frame).
+      Any tap dismisses it, and that tap must not fall through to the UI
+      underneath.
+
+### Tests / Verification
+- [ ] Menu contents per role (guest/basic/advanced/admin/kiosk) in
+      `auth.spec.ts` or a new `menu.spec.ts`. Kiosk idle (use a short test
+      override for the idle seconds). Text size cycling.
+- [ ] Manual: kiosk touchscreen at 1.25×; check the touch targets.
+
+---
+
+## Phase 5 — Admin page (`/admin`) + cleanup (`feature/ui-redesign-admin/base`)
+
+### Frontend
+- [ ] Add an `/admin` route in `App.tsx`/`router.ts` with an admin-only guard
+      that redirects others to `/`. `StreamPlayer` stays mounted.
+- [ ] `AdminView` shell:
+      - "← Jukebox" link, "ADMIN", "Changes apply to the whole house".
+      - A 220px side nav (Users / App / Library / Downloader / Issues with a
+        count tag) that becomes a tab strip under 768px.
+      - An 820px main column with H1, section labels and field rows.
+- [ ] Move the tabs out of `SettingsModal.tsx` into `components/admin/*Tab.tsx`.
+      Fields, validation and confirm flows stay the same; the layout is
+      restyled.
+      - Users rows get two-tap Delete.
+      - App gets a new **Player** section with the Up Next seconds field (with
+        the 0 = off hint) and Player name (if added). The Default cover hint
+        copy changes.
+      - Library and Downloader follow the handoff layout.
+      - Issues gets the new intro copy.
+      - "Saved" feedback shows for 2s.
+- [ ] Delete `SettingsModal` (Appearance now lives in the user menu) and the
+      `settingsOpen`/`settingsTab` UI state. Update any "open Settings → App"
+      shortcuts (e.g. in `ConnectModal`) to navigate to `/admin?tab=app`.
+- [ ] Remove the Phase 0 legacy token aliases and confirm nothing references
+      them.
+
+### Tests / Verification
+- [ ] Rewrite `settings.spec.ts` → `admin.spec.ts`. Update `connect.spec.ts`
+      and `downloader.spec.ts` paths.
+- [ ] Full `pytest` plus `npx playwright test`.
+- [ ] `docker compose up --build`, then a full UI pass from a second device:
+      phone remote, kiosk, `/player` on the TV, `/admin`.
+
+---
+
+## Docs (each phase)
+- [ ] `docs/architecture.md`: frontend surfaces (Jukebox/Player/Kiosk/Admin),
+      tokens, UI primitives.
+- [ ] `docs/api-reference.md`: new config keys and the guest allowance
+      endpoint.
+- [ ] `docs/testing.md`: new spec files.
+- [ ] Update `docs/ui-spec.md` / `Jukebox_UI_Spec.md` to point at the handoff
+      as the current spec.
+- [ ] CLAUDE.md: Current Status, plus fix the stale "No Tailwind / Tabler"
+      key-frontend-decisions lines.
