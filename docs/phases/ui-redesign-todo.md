@@ -40,21 +40,20 @@ before the next one starts.
   CSS custom properties, zustand. The handoff says React 18; the repo is on 19,
   which makes no difference here.
 
-## Open questions (resolve before the phase that needs them)
+## Open questions (resolved 2026-10-27)
 
-- [ ] **Player name** for the remote cue ("Sound plays on the **Living Room
-      TV**"). Either add a `player_name` app_config key (App → Player) or
-      default to `jukebox_name`. Recommendation: add the key and fall back to
-      `jukebox_name` when it's empty. Needed in Phase 2.
-- [ ] **Report problem file.** The current `NowPlayingBar` has a "report
-      problem" action that feeds Admin → Issues, but the handoff's Now Playing
-      card doesn't show it. Recommendation: keep it as a ghost icon button
-      (flag icon) in the card's control row, available to any signed-in user as
-      today. Needed in Phase 2.
-- [ ] **Add a playlist dialog.** The handoff simplifies it to rows with
-      "Add 5". Recommendation: rows with "Add 5" plus a "More…" that opens the
-      existing configure/preview flow, so the count/shuffle/type options aren't
-      lost. Needed in Phase 2.
+- [x] **Existing functionality comes first (applies to every phase).** The
+      handoff is a *style* target. Every existing action, option and flow is
+      kept and restyled to fit; design features are added on top, never in
+      place of something. If something can't fit, ask.
+- [x] **Player name:** a new `player_name` app_config key (Settings → App →
+      Player; public config). When it's blank, use `jukebox_name`.
+- [x] **Report problem file:** keep it, restyled to match the new Now Playing
+      card (same permissions and confirm behaviour as today).
+- [x] **Add a playlist:** keep the existing `PlaylistsModal` flow in full
+      (type picker, smart/curated lists, count, shuffle, type filter,
+      preview, enqueue, "Edit playlist"), restyled. No functionality is
+      dropped for the simplified "Add 5" design.
 - [ ] **Connected-Player count** ("No Player is connected" warning). Not in the
       prototype, so it's deferred and not in any phase below.
 
@@ -179,8 +178,9 @@ first.
       Add `GET /api/queue/guest-allowance` → `{limit, remaining}` (reusing
       `rate_limit.py` without consuming a slot) so the count shows before the
       first add.
-- [ ] `player_name` config key (if the open question is resolved that way) in
-      public config.
+- [ ] `player_name` config key (default `""` → frontend falls back to
+      `jukebox_name`): admin config + public config, plus a Settings → App →
+      Player field.
 - [ ] Tests for both.
 
 ### Frontend
@@ -198,7 +198,8 @@ first.
         behind".
       - Pause/Skip/"Speaker n%" (inline slider row) for Advanced, Admin and
         Kiosk; lock line plus Sign in for Guest/Basic.
-      - Report action per the open question.
+      - Report problem file kept (any signed-in user, two-tap confirm), restyled
+        as a secondary/ghost button in the control row.
       - Keep the `handleSkip` HLS reload logic as is.
 - [ ] `QueuePanel`:
       - "UP NEXT · n · m MIN" header, Add a playlist, two-tap Clear.
@@ -213,9 +214,9 @@ first.
       Skip toasts use the handoff copy.
 - [ ] Reconnecting banner restyle (accent-100/800, refresh icon, keeps
       `role="alert"`).
-- [ ] Add a playlist dialog (per the open question) and the Download from
-      YouTube dialog restyle (Video | Audio segmented control, URL, Download).
-      Behaviour unchanged.
+- [ ] Restyle `PlaylistsModal` (full existing flow kept; opened from the queue
+      header's "Add a playlist") and the Download from YouTube dialog
+      (Video | Audio segmented control, URL, Download). Behaviour unchanged.
 
 ### Tests / Verification
 - [ ] Update `queue.spec.ts`, `playback.spec.ts` and `smoke.spec.ts` selectors.
