@@ -167,3 +167,38 @@ async def test_renormalization_on_reorder(admin_client, db_session):
     queue_r = await admin_client.get("/api/queue")
     orders = [i["sort_order"] for i in queue_r.json()]
     assert all(abs(o - round(o)) < 0.001 for o in orders), f"Expected whole numbers, got {orders}"
+
+
+# ---------------------------------------------------------------------------
+# GET /api/queue/guest-allowance
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_guest_allowance_counts_down_without_consuming(client, db_session):
+    """Reading the allowance doesn't use a slot; each guest enqueue does."""
+    audio_id, _ = await _add_media(db_session)
+
+    r = await client.get("/api/queue/guest-allowance")
+    assert r.status_code == 200
+    assert r.json() == {"limit": 3, "remaining": 3}
+    assert (await client.get("/api/queue/guest-allowance")).json()["remaining"] == 3
+
+    assert (await client.post("/api/queue", json={"media_id": audio_id})).status_code == 201
+    assert (await client.get("/api/queue/guest-allowance")).json() == {"limit": 3, "remaining": 2}
+
+
+@pytest.mark.asyncio
+async def test_guest_allowance_reaches_zero(client, db_session):
+    audio_id, _ = await _add_media(db_session)
+    for _ in range(3):
+        await client.post("/api/queue", json={"media_id": audio_id})
+    assert (await client.get("/api/queue/guest-allowance")).json()["remaining"] == 0
+    assert (await client.post("/api/queue", json={"media_id": audio_id})).status_code == 429
+    assert (await client.get("/api/queue/guest-allowance")).json()["remaining"] == 0
+
+
+@pytest.mark.asyncio
+async def test_guest_allowance_signed_in_is_unlimited(basic_client):
+    """Signed-in users aren't rate-limited, so there's no allowance to show."""
+    r = await basic_client.get("/api/queue/guest-allowance")
+    assert r.json() == {"limit": None, "remaining": None}

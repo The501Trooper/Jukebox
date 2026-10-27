@@ -7,7 +7,8 @@ import TabBar from './components/TabBar'
 import LibraryTree from './components/LibraryTree'
 import type { LibraryTreeHandle } from './components/LibraryTree'
 import QueuePanel from './components/QueuePanel'
-import NowPlayingBar from './components/NowPlayingBar'
+import SlimNowPlaying from './components/SlimNowPlaying'
+import RemoteExplainerDialog from './components/RemoteExplainerDialog'
 import PlayerView from './components/PlayerView'
 import PlaylistBuilderView from './components/PlaylistBuilderView'
 import SettingsModal from './components/SettingsModal'
@@ -25,11 +26,13 @@ import { useConfigStore } from './store/configStore'
 import { startWebSocket } from './api/websocket'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { usePathname } from './router'
+import { RefreshCwIcon } from 'lucide-react'
+import { useIsNarrow } from './hooks/useMediaQuery'
 
 export default function App() {
-  const { activeTab, wsConnected, theme, uiScale, settingsOpen, profileOpen, connectOpen, loginOpen, playlistsOpen, downloadVideoOpen, loadUiScale } = useUiStore()
+  const { activeTab, wsConnected, theme, uiScale, settingsOpen, profileOpen, connectOpen, loginOpen, playlistsOpen, downloadVideoOpen, explainOpen, loadUiScale } = useUiStore()
   const { checkAuth, user } = useAuthStore()
-  const { jukeboxName, setJukeboxName, setPlayerUpNextSeconds } = useConfigStore()
+  const { jukeboxName, setJukeboxName, setPlayerUpNextSeconds, setPlayerName } = useConfigStore()
 
   // Apply manual theme override to <html>; "auto" defers to OS via @media
   useEffect(() => {
@@ -54,6 +57,7 @@ export default function App() {
       .then(cfg => {
         setJukeboxName(cfg.jukebox_name)
         setPlayerUpNextSeconds(cfg.player_up_next_seconds)
+        setPlayerName(cfg.player_name)
       })
       .catch(() => {/* keep store default "Jukebox" */})
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -68,6 +72,7 @@ export default function App() {
   const displayedTrack = usePlayerStore((s) => s.displayedTrack)
   const libraryRef = useRef<LibraryTreeHandle>(null)
 
+  const narrow = useIsNarrow()
   const pathname = usePathname()
   const isPlayerPage = pathname === '/player'
   const isPlaylistsPage = pathname === '/playlists'
@@ -100,6 +105,7 @@ export default function App() {
       {loginOpen && <LoginModal />}
       {playlistsOpen && <PlaylistsModal />}
       {downloadVideoOpen && <DownloadVideoModal />}
+      {explainOpen && <RemoteExplainerDialog />}
       <Toast />
     </>
   )
@@ -131,7 +137,8 @@ export default function App() {
   }
 
   // -------------------------------------------------------------------------
-  // / — control UI (library + queue + now-playing bar)
+  // / — control UI: library + queue (Now Playing card heads the queue column;
+  // on mobile a slim bar stands in for it while the Library tab is open)
   // -------------------------------------------------------------------------
   return (
     <>
@@ -143,6 +150,7 @@ export default function App() {
 
         {!wsConnected && (
           <div style={styles.wsBanner} role="alert" aria-live="polite">
+            <RefreshCwIcon size={14} aria-hidden="true" />
             Reconnecting to server…
           </div>
         )}
@@ -156,7 +164,7 @@ export default function App() {
             <LibraryTree ref={libraryRef} />
           </section>
           <section
-            style={{ ...styles.panel, borderLeft: '0.5px solid var(--border-tertiary)' }}
+            style={{ ...styles.panel, borderLeft: '1px solid var(--color-divider)' }}
             className={activeTab === 'library' ? 'panel-queue-mobile-hidden' : ''}
             data-testid="queue-panel-section"
           >
@@ -164,7 +172,7 @@ export default function App() {
           </section>
         </main>
 
-        <NowPlayingBar />
+        {narrow && activeTab === 'library' && <SlimNowPlaying />}
       </div>
     </>
   )
@@ -175,21 +183,25 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     flexDirection: 'column',
     height: '100dvh',
-    background: 'var(--bg-primary)',
+    background: 'var(--color-bg)',
   },
   wsBanner: {
-    background: 'var(--bg-warning)',
-    color: 'var(--text-warning)',
-    fontSize: 12,
-    fontWeight: 500,
-    textAlign: 'center',
-    padding: '6px 16px',
-    letterSpacing: '0.2px',
+    flexShrink: 0,
+    display: 'flex',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+    padding: '7px 16px',
+    background: 'var(--color-accent-100)',
+    color: 'var(--color-accent-800)',
+    fontSize: 12.5,
+    fontWeight: 600,
+    borderBottom: '1px solid var(--color-divider)',
   },
   main: {
     flex: 1,
     display: 'grid',
-    gridTemplateColumns: '1fr 1fr',
+    gridTemplateColumns: 'minmax(0, 5fr) minmax(0, 7fr)',
     minHeight: 0,
     overflow: 'hidden',
   },

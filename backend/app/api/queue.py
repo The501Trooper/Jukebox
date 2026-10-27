@@ -4,7 +4,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_optional_user, require_role
-from app.auth.rate_limit import check_guest_queue_limit
+from app.auth.rate_limit import check_guest_queue_limit, guest_queue_allowance
 from app.db.models import Artist, Media, QueueItem, QueueStatus, User
 from app.db.session import get_db
 from app.services import queue_manager
@@ -99,6 +99,25 @@ async def get_queue(db: AsyncSession = Depends(get_db)):
         )
         for item, media, artist, user in rows
     ]
+
+
+class GuestAllowance(BaseModel):
+    limit: int | None
+    remaining: int | None
+
+
+@router.get("/guest-allowance", response_model=GuestAllowance)
+async def get_guest_allowance(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User | None = Depends(get_optional_user),
+):
+    """How many more songs a Guest can add this hour (null for signed-in users,
+    who aren't rate-limited). Reading it doesn't use up a slot."""
+    if current_user is not None:
+        return GuestAllowance(limit=None, remaining=None)
+    limit, remaining = await guest_queue_allowance(request, db)
+    return GuestAllowance(limit=limit, remaining=remaining)
 
 
 @router.post("", response_model=QueueItemResponse, status_code=201)

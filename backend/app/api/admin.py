@@ -380,6 +380,7 @@ class AppConfigResponse(BaseModel):
     wifi_network_name: str
     guest_address: str
     player_up_next_seconds: int
+    player_name: str
 
 
 _ALLOWED_YTDLP_FORMATS = {"mkv", "mp4", "webm", "mov"}
@@ -400,6 +401,14 @@ class AppConfigUpdate(BaseModel):
     guest_address: str | None = Field(None, max_length=255)
     # Seconds before a track ends that /player shows the Up Next card; 0 = off
     player_up_next_seconds: int | None = Field(None, ge=0, le=30)
+    # What the Jukebox's "this screen is silent" cue calls the Player, e.g.
+    # "Living Room TV". Blank → the frontend uses jukebox_name.
+    player_name: str | None = Field(None, max_length=40)
+
+    @field_validator("player_name")
+    @classmethod
+    def strip_player_name(cls, v: str | None) -> str | None:
+        return v.strip() if v is not None else v
 
     @field_validator("wifi_network_name")
     @classmethod
@@ -480,6 +489,7 @@ async def get_config(
         wifi_network_name=await _get_config_value(db, "wifi_network_name"),
         guest_address=await _get_config_value(db, "guest_address"),
         player_up_next_seconds=int(await _get_config_value(db, "player_up_next_seconds")),
+        player_name=await _get_config_value(db, "player_name"),
     )
 
 

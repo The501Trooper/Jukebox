@@ -28,6 +28,8 @@ export function IconButton({ variant = 'secondary', size = 'md', className, type
 interface TwoTapButtonProps extends Omit<ButtonProps, 'onClick'> {
   /** Label shown after the first tap, e.g. "Clear all?" */
   confirmLabel: React.ReactNode
+  /** aria-label while armed (when the button also has an aria-label) */
+  confirmAriaLabel?: string
   onConfirm: () => void
 }
 
@@ -37,7 +39,7 @@ const CONFIRM_TIMEOUT_MS = 4000
  * Destructive action that needs two taps: the first swaps the label to
  * `confirmLabel`, the second runs `onConfirm`. Blur or a 4 s timeout cancels.
  */
-export function TwoTapButton({ confirmLabel, onConfirm, children, onBlur, variant = 'secondary', ...rest }: TwoTapButtonProps) {
+export function TwoTapButton({ confirmLabel, confirmAriaLabel, onConfirm, children, onBlur, variant = 'secondary', ...rest }: TwoTapButtonProps) {
   const [armed, setArmed] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
@@ -58,6 +60,7 @@ export function TwoTapButton({ confirmLabel, onConfirm, children, onBlur, varian
     <Button
       {...rest}
       variant={armed ? 'danger' : variant}
+      aria-label={armed && confirmAriaLabel ? confirmAriaLabel : rest['aria-label']}
       onClick={handleClick}
       onBlur={(e) => { clearTimeout(timer.current); setArmed(false); onBlur?.(e) }}
     >

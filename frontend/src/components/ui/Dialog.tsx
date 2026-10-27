@@ -110,6 +110,7 @@ const st: Record<string, React.CSSProperties> = {
   body: { padding: 20, overflowY: 'auto', flex: 1 },
   footer: {
     display: 'flex',
+    flexWrap: 'wrap',
     justifyContent: 'flex-end',
     gap: 8,
     padding: '12px 20px',

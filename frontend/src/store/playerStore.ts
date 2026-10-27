@@ -10,7 +10,7 @@ import type { NowPlaying } from '../api/types'
  * new audio.  With the current GOP/segment size (~10 s each) that means the
  * audio lags encoding by roughly 20-30 s.
  *
- * The control-page NowPlayingBar always shows the incoming track immediately
+ * The control-page NowPlayingCard always shows the incoming track immediately
  * (so you can see "what the jukebox queued").  The /player media viewer uses
  * `displayedTrack` which is held back by this delay so that what you SEE
  * matches (approximately) what you HEAR.
@@ -18,7 +18,7 @@ import type { NowPlaying } from '../api/types'
 const HLS_DISPLAY_DELAY_MS = 1_500
 
 interface PlayerState {
-  /** Immediate: updates as soon as `now_playing_changed` fires. Used by NowPlayingBar. */
+  /** Immediate: updates as soon as `now_playing_changed` fires. Used by NowPlayingCard. */
   nowPlaying: NowPlaying | null
   /** Delayed: lags `nowPlaying` by ~HLS buffer depth. Used by PlayerView. */
   displayedTrack: NowPlaying | null

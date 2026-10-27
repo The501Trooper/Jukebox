@@ -50,6 +50,11 @@ export interface ConvertResult {
   errors: string[]
 }
 
+export interface ToastAction {
+  label: string
+  onClick: () => void
+}
+
 interface UiState {
   activeTab: 'library' | 'queue'
   userMenuOpen: boolean
@@ -67,7 +72,9 @@ interface UiState {
   ytdlpResult: YtdlpResult | null
   convertProgress: ConvertProgress | null
   convertResult: ConvertResult | null
-  toast: { id: number; message: string; type: 'success' | 'error' } | null
+  toast: { id: number; message: string; type: 'success' | 'error'; action?: ToastAction } | null
+  /** "Why is this device silent?" explainer */
+  explainOpen: boolean
   scanProgress: Record<number, { label: string; foldersScanned: number; filesUpserted: number }>
   setActiveTab: (tab: 'library' | 'queue') => void
   setUserMenuOpen: (open: boolean) => void
@@ -86,7 +93,8 @@ interface UiState {
   setYtdlpResult: (result: YtdlpResult | null) => void
   setConvertProgress: (progress: ConvertProgress | null) => void
   setConvertResult: (result: ConvertResult | null) => void
-  showToast: (message: string, type?: 'success' | 'error') => void
+  showToast: (message: string, type?: 'success' | 'error', action?: ToastAction) => void
+  setExplainOpen: (open: boolean) => void
   hideToast: () => void
   setScanProgress: (rootId: number, progress: { label: string; foldersScanned: number; filesUpserted: number } | null) => void
 }
@@ -111,6 +119,7 @@ export const useUiStore = create<UiState>((set) => ({
   convertProgress: null,
   convertResult: null,
   toast: null,
+  explainOpen: false,
   scanProgress: {},
   setActiveTab: (activeTab) => set({ activeTab }),
   setUserMenuOpen: (userMenuOpen) => set({ userMenuOpen }),
@@ -132,7 +141,8 @@ export const useUiStore = create<UiState>((set) => ({
   setYtdlpResult: (ytdlpResult) => set({ ytdlpResult }),
   setConvertProgress: (convertProgress) => set({ convertProgress }),
   setConvertResult: (convertResult) => set({ convertResult }),
-  showToast: (message, type = 'success') => set({ toast: { id: ++toastIdCounter, message, type } }),
+  showToast: (message, type = 'success', action) => set({ toast: { id: ++toastIdCounter, message, type, action } }),
+  setExplainOpen: (explainOpen) => set({ explainOpen }),
   hideToast: () => set({ toast: null }),
   setScanProgress: (rootId, progress) => set((s) => {
     const next = { ...s.scanProgress }

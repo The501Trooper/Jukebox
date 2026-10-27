@@ -128,7 +128,21 @@ Remove **all** pending queue items (clear queue). Does not affect the currently-
 
 **Response:** `204 No Content`
 
-_Triggered by the "clear queue" button in QueuePanel. Add a confirmation dialog before calling._
+_Triggered by the queue header's two-tap "Clear" → "Clear all?" button._
+
+Reorder, remove and clear require the Advanced role or higher. The Jukebox UI only shows those controls to Advanced/Admin/Kiosk.
+
+---
+
+### GET /api/queue/guest-allowance _(added 2026-10)_
+How many more songs a Guest can add this hour. Reading it doesn't use up a slot.
+
+**Response (Guest)**
+```json
+{ "limit": 3, "remaining": 2 }
+```
+
+Signed-in users aren't rate-limited and get `{ "limit": null, "remaining": null }`. The queue column shows "You can add N more songs this hour as a guest". At 0 it shows "Guest limit reached for this hour. Sign in for more" and every library "+" is disabled.
 
 ---
 
@@ -486,8 +500,10 @@ Settings every client needs, including a `/player` that isn't signed in.
 
 **Response**
 ```json
-{ "jukebox_name": "Jukebox", "player_up_next_seconds": 10 }
+{ "jukebox_name": "Jukebox", "player_up_next_seconds": 10, "player_name": "Living Room TV" }
 ```
+
+`player_name` (added 2026-10, ≤40 chars, trimmed, default `""`) is what the Jukebox's "This screen is silent. Sound plays on the …" cue calls the Player. When it's blank the frontend uses `jukebox_name`. It's set in Settings → App → Player.
 
 `player_up_next_seconds` (added 2026-10) is how many seconds before a track ends `/player` shows the Up Next card. `0` turns the card off. Admins set it via `PATCH /api/admin/config` (integer 0–30, otherwise `422`) or in Settings → App → Player. A Player reads it when the page loads.
 

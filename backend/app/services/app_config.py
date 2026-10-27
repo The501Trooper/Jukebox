@@ -21,6 +21,7 @@ _CONFIG_DEFAULTS = {
     "wifi_network_name": "",
     "guest_address": "",
     "player_up_next_seconds": "10",
+    "player_name": "",
 }
 
 _CONFIG_KEYS = set(_CONFIG_DEFAULTS.keys())

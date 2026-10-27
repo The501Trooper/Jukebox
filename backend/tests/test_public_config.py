@@ -68,3 +68,19 @@ async def test_public_default_cover_falls_back_to_placeholder(client: AsyncClien
     assert resp.status_code == 200
     assert resp.headers["content-type"].startswith("image/svg+xml")
     assert b"<svg" in resp.content
+
+
+@pytest.mark.asyncio
+async def test_player_name_defaults_blank_and_updates(admin_client: AsyncClient, client: AsyncClient):
+    """Blank means "use the jukebox name" (decided client-side)."""
+    assert (await client.get("/api/config")).json()["player_name"] == ""
+    resp = await admin_client.patch("/api/admin/config", json={"player_name": "  Living Room TV  "})
+    assert resp.status_code == 204
+    assert (await admin_client.get("/api/admin/config")).json()["player_name"] == "Living Room TV"
+    assert (await client.get("/api/config")).json()["player_name"] == "Living Room TV"
+
+
+@pytest.mark.asyncio
+async def test_player_name_too_long(admin_client: AsyncClient):
+    resp = await admin_client.patch("/api/admin/config", json={"player_name": "x" * 41})
+    assert resp.status_code == 422

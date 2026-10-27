@@ -39,13 +39,24 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def _recent(ip: str, now: float) -> list[float]:
+    """This IP's enqueue timestamps still inside the window (prunes the rest)."""
+    _guest_queue_counts[ip] = [t for t in _guest_queue_counts[ip] if now - t < _WINDOW_SECONDS]
+    return _guest_queue_counts[ip]
+
+
+async def guest_queue_allowance(request: Request, db: AsyncSession) -> tuple[int, int]:
+    """(limit, remaining) for this IP, without using up a slot."""
+    limit = await _get_limit(db)
+    used = len(_recent(_client_ip(request), time.monotonic()))
+    return limit, max(0, limit - used)
+
+
 async def check_guest_queue_limit(request: Request, db: AsyncSession) -> None:
     """Raise 429 if this IP has exceeded the hourly Guest queue limit."""
     now = time.monotonic()
     ip = _client_ip(request)
-
-    # Prune timestamps outside the window
-    _guest_queue_counts[ip] = [t for t in _guest_queue_counts[ip] if now - t < _WINDOW_SECONDS]
+    _recent(ip, now)
 
     limit = await _get_limit(db)
     if len(_guest_queue_counts[ip]) >= limit:

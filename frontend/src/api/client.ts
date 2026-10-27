@@ -20,11 +20,16 @@ export const enqueue = async (media_id: number) => {
     method: 'POST',
     body: JSON.stringify({ media_id }),
   })
-  // Refetch queue after enqueue to ensure consistency
+  // Refetch queue after enqueue to ensure consistency. Awaited so callers can
+  // read the new item's queue position straight from the store.
   const { useQueueStore } = await import('../store/queueStore')
-  useQueueStore.getState().refetch()
+  await useQueueStore.getState().refetch()
   return result
 }
+
+/** {limit, remaining} songs a Guest can add this hour; both null when signed in */
+export const getGuestAllowance = () =>
+  request<{ limit: number | null; remaining: number | null }>('/api/queue/guest-allowance')
 
 export const reorderQueueItem = async (id: number, sort_order: number) => {
   const result = await request<import('./types').QueueItem>(`/api/queue/${id}`, {

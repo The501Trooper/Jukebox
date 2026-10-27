@@ -126,7 +126,7 @@ export default function UserMenu() {
 const styles: Record<string, React.CSSProperties> = {
   menu: {
     position: 'absolute',
-    top: 36,
+    top: 46,
     right: 0,
     background: 'var(--bg-primary)',
     border: '0.5px solid var(--border-tertiary)',

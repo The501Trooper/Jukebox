@@ -1,15 +1,19 @@
-import { UserIcon, MusicIcon, MaximizeIcon, MinimizeIcon } from 'lucide-react'
+import { UserIcon, MusicIcon, MaximizeIcon, MinimizeIcon, VolumeXIcon, TvIcon } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { navigate } from '../router'
 import { useUiStore } from '../store/uiStore'
 import { useAuthStore } from '../store/authStore'
-import { useConfigStore } from '../store/configStore'
+import { useConfigStore, usePlayerName } from '../store/configStore'
+import { useIsNarrow } from '../hooks/useMediaQuery'
+import { Button, IconButton } from './ui/Button'
 import UserMenu from './UserMenu'
 
 export default function AppHeader() {
-  const { userMenuOpen, setUserMenuOpen } = useUiStore()
+  const { userMenuOpen, setUserMenuOpen, setExplainOpen } = useUiStore()
   const { user } = useAuthStore()
   const jukeboxName = useConfigStore((s) => s.jukeboxName)
+  const playerName = usePlayerName()
+  const narrow = useIsNarrow()
   const isKiosk = user?.username === 'kiosk'
   const [isFullscreen, setIsFullscreen] = useState(!!document.fullscreenElement)
 
@@ -29,39 +33,49 @@ export default function AppHeader() {
 
   return (
     <header style={styles.header}>
-      <div style={styles.brand}>
-        <span>{jukeboxName}</span>
-      </div>
-      <div style={styles.actions}>
-        {isKiosk && (
-          <button
-            style={styles.userBtn}
-            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-            onClick={toggleFullscreen}
-          >
-            {isFullscreen
-              ? <MinimizeIcon size={16} aria-hidden="true" />
-              : <MaximizeIcon size={16} aria-hidden="true" />}
-          </button>
-        )}
-        <button
-          style={styles.userBtn}
-          aria-label="Open player view"
-          onClick={() => navigate('/player')}
+      <span style={styles.brand}>{jukeboxName}</span>
+      <span style={{ flex: 1 }} />
+
+      {/* "This device is a remote" cue → explainer dialog */}
+      {narrow ? (
+        <Button aria-label="Where the sound plays" onClick={() => setExplainOpen(true)} style={styles.cueNarrow}>
+          <TvIcon size={15} aria-hidden="true" />
+          <span style={styles.cueName}>{playerName}</span>
+        </Button>
+      ) : (
+        <Button variant="ghost" onClick={() => setExplainOpen(true)} style={styles.cueWide}>
+          <VolumeXIcon size={15} aria-hidden="true" />
+          <span>
+            This screen is silent. Sound plays on the{' '}
+            <b style={{ fontWeight: 600, color: 'var(--color-accent-800)' }}>{playerName}</b>
+          </span>
+        </Button>
+      )}
+
+      {isKiosk && (
+        <IconButton
+          aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+          onClick={toggleFullscreen}
+          style={styles.iconBtn}
         >
-          <MusicIcon size={16} aria-hidden="true" />
-        </button>
-        <div style={{ position: 'relative' }}>
-          <button
-            style={styles.userBtn}
-            aria-label="User menu"
-            aria-expanded={userMenuOpen}
-            onClick={() => setUserMenuOpen(!userMenuOpen)}
-          >
-            <UserIcon size={16} aria-hidden="true" />
-          </button>
-          {userMenuOpen && <UserMenu />}
-        </div>
+          {isFullscreen
+            ? <MinimizeIcon size={18} aria-hidden="true" />
+            : <MaximizeIcon size={18} aria-hidden="true" />}
+        </IconButton>
+      )}
+      <IconButton aria-label="Open player view" onClick={() => navigate('/player')} style={styles.iconBtn}>
+        <MusicIcon size={18} aria-hidden="true" />
+      </IconButton>
+      <div style={{ position: 'relative' }}>
+        <IconButton
+          aria-label="User menu"
+          aria-expanded={userMenuOpen}
+          onClick={() => setUserMenuOpen(!userMenuOpen)}
+          style={styles.iconBtn}
+        >
+          <UserIcon size={18} aria-hidden="true" />
+        </IconButton>
+        {userMenuOpen && <UserMenu />}
       </div>
     </header>
   )
@@ -71,35 +85,38 @@ const styles: Record<string, React.CSSProperties> = {
   header: {
     display: 'flex',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 10,
     padding: '10px 16px',
-    borderBottom: '0.5px solid var(--border-tertiary)',
+    borderBottom: '1px solid var(--color-divider)',
     position: 'relative',
     flexShrink: 0,
-    background: 'var(--bg-primary)',
+    background: 'var(--color-bg)',
   },
   brand: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 8,
+    font: '600 20px var(--font-heading)',
+    letterSpacing: '0.08em',
+    textTransform: 'uppercase',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    minWidth: 0,
+  },
+  cueWide: {
+    fontFamily: 'var(--font-body)',
+    fontWeight: 400,
+    fontSize: 12.5,
+    letterSpacing: 0,
+    color: 'var(--color-neutral-700)',
+  },
+  cueNarrow: {
+    gap: 5,
+    padding: '0 9px',
+    fontFamily: 'var(--font-body)',
     fontWeight: 500,
-    fontSize: 15,
+    fontSize: 12,
+    letterSpacing: 0,
+    maxWidth: 150,
   },
-  actions: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 8,
-  },
-  userBtn: {
-    background: 'transparent',
-    border: '0.5px solid var(--border-tertiary)',
-    borderRadius: '50%',
-    width: 32,
-    height: 32,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    cursor: 'pointer',
-    color: 'var(--text-primary)',
-  },
+  cueName: { overflow: 'hidden', textOverflow: 'ellipsis' },
+  iconBtn: { width: 40, height: 40 },
 }

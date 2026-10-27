@@ -13,6 +13,6 @@ export async function loginAsAdmin(page: Page) {
   await page.getByRole('menuitem', { name: 'Sign in' }).click()
   await page.locator('#login-username').fill(E2E_ADMIN_USERNAME)
   await page.locator('#login-pin').fill(E2E_ADMIN_PIN)
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Sign in' }).getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.getByRole('dialog').waitFor({ state: 'detached' })
 }

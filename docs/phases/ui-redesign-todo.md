@@ -1,6 +1,6 @@
 # UI Redesign (Jukebox · Player · Kiosk · Admin) — TODO
 
-**Status:** In progress. Phase 0 (Foundation) and Phase 1 (Player) implemented 2026-10-27; Phase 2 next.
+**Status:** In progress. Phases 0 (Foundation), 1 (Player) and 2 (Queue) implemented 2026-10-27; Phase 3 next.
 **Base branch:** `feature/ui-redesign/base`. It is based on
 `feature/guest-join-info-panel/base` because the redesign restyles
 `ConnectModal`, so merge that branch first.
@@ -174,24 +174,29 @@ first.
 ## Phase 2 — Jukebox shell + Queue column (`feature/ui-redesign-queue/base`)
 
 ### Backend
-- [ ] Guest songs-left. `POST /api/queue` returns `guest_remaining` for guests.
-      Add `GET /api/queue/guest-allowance` → `{limit, remaining}` (reusing
-      `rate_limit.py` without consuming a slot) so the count shows before the
-      first add.
-- [ ] `player_name` config key (default `""` → frontend falls back to
+- [x] Guest songs-left: `GET /api/queue/guest-allowance` → `{limit, remaining}`
+      (reuses `rate_limit.py` without consuming a slot; nulls when signed in).
+      The frontend re-reads it after every guest add and whenever the queue
+      changes, so `POST /api/queue` didn't need a `guest_remaining` field.
+- [x] `player_name` config key (default `""` → frontend falls back to
       `jukebox_name`): admin config + public config, plus a Settings → App →
       Player field.
-- [ ] Tests for both.
+- [x] Tests for both.
 
 ### Frontend
-- [ ] `App.tsx` desktop grid `minmax(0,5fr) minmax(0,7fr)` (Library | Queue).
-      Remove the bottom `NowPlayingBar` on desktop.
-- [ ] `AppHeader`: "JUKEBOX" brand, remote cue (desktop ghost button with the
+- [x] `App.tsx` desktop grid `minmax(0,5fr) minmax(0,7fr)` (Library | Queue).
+      Remove the bottom `NowPlayingBar` (deleted). On phones the card heads the
+      Queue tab, and a slim Now Playing bar (`SlimNowPlaying`, pulled forward
+      from Phase 3) shows on the Library tab so phones don't lose the
+      now-playing line.
+- [x] `AppHeader`: "JUKEBOX" brand, remote cue (desktop ghost button with the
       "This screen is silent. Sound plays on the **{playerName}**" text; mobile
-      compact TV-icon button), and a 40px avatar button.
-- [ ] New `RemoteExplainerDialog` ("Why is this device silent?"): exact copy,
+      compact TV-icon button), and a 40px avatar button. Kept: the configured
+      jukebox name as the brand (uppercased), the "Open player view" button,
+      and the kiosk fullscreen button (the menu IA moves in Phase 4).
+- [x] New `RemoteExplainerDialog` ("Why is this device silent?"): exact copy,
       "Use this device as the Player" → `/player`, primary "Got it".
-- [ ] New `NowPlayingCard` (replaces `NowPlayingBar`):
+- [x] New `NowPlayingCard` (replaces `NowPlayingBar`):
       - 132/84px cover, kicker (NOW PLAYING / PAUSED · ADDED BY X),
         38/28px title.
       - Display-only progress, plus "On the {playerName} · speakers about 2 s
@@ -201,7 +206,7 @@ first.
       - Report problem file kept (any signed-in user, two-tap confirm), restyled
         as a secondary/ghost button in the control row.
       - Keep the `handleSkip` HLS reload logic as is.
-- [ ] `QueuePanel`:
+- [x] `QueuePanel`:
       - "UP NEXT · n · m MIN" header, Add a playlist, two-tap Clear.
       - Guest allowance line, and disable "+" app-wide at 0.
       - 56px row grid (grip / 01 / title+"Artist · Added by X" / duration / ×),
@@ -209,20 +214,35 @@ first.
       - **Keyboard reorder** with ArrowUp/ArrowDown on the focused grip.
       - Empty state, plus a one-time dismissable "Songs you add play on the
         {playerName}" tip (localStorage, try/catch).
-- [ ] Toasts: dark style, bottom-centre, above the mobile bars. Add toast gets
+      - Grip, ×, Clear and "Add a playlist" are shown only to Advanced/Admin/
+        Kiosk, matching the backend (reorder/remove/clear were already
+        Advanced-only and returned 403 to everyone else). The missing-file
+        warning, video icon and "Added by" are kept. Per the design, rows show
+        a number instead of the old 32px cover thumbnail.
+- [x] Toasts: dark style, bottom-centre, above the mobile bars. Add toast gets
       "#pos, in about m min" plus **Undo** (removes that queue item). Pause and
-      Skip toasts use the handoff copy.
-- [ ] Reconnecting banner restyle (accent-100/800, refresh icon, keeps
+      Skip toasts use the handoff copy. Undo is offered only to roles that can
+      remove queue items. A guest at the limit gets "Guest limit reached for
+      this hour. Sign in for more" instead of the generic failure toast.
+- [x] Reconnecting banner restyle (accent-100/800, refresh icon, keeps
       `role="alert"`).
-- [ ] Restyle `PlaylistsModal` (full existing flow kept; opened from the queue
+- [x] Restyle `PlaylistsModal` (full existing flow kept; opened from the queue
       header's "Add a playlist") and the Download from YouTube dialog
       (Video | Audio segmented control, URL, Download). Behaviour unchanged.
 
 ### Tests / Verification
-- [ ] Update `queue.spec.ts`, `playback.spec.ts` and `smoke.spec.ts` selectors.
+- [x] Update `queue.spec.ts`, `playback.spec.ts` and `smoke.spec.ts` selectors.
       Add tests for keyboard reorder, undo toast, two-tap clear, the guest
       allowance line and limit, and the explainer dialog.
-- [ ] `pytest`, then `npx playwright test`.
+- [x] `pytest`: 360 passed / 8 skipped. `npx playwright test`: 48/52. The 4
+      failures are the known ones: the real-backend `queue.spec.ts`
+      drag/remove/clear tests (playback consumes pending items on native
+      Windows) and the settings media-root strict-mode match. The new
+      `queue-ui.spec.ts` (fake queue) and `remote.spec.ts` pass. The login
+      helper is now scoped to the Sign in dialog, because the guest Now
+      Playing card has its own "Sign in". (2026-10-27 @claude)
+- [x] Visual check at 1280×800 (light, dark, guest, explainer, playlists) and
+      375×760 (Queue tab, Library tab with slim bar).
 
 ---
 

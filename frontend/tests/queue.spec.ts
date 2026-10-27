@@ -63,7 +63,7 @@ test.describe('Queue management', () => {
     expect(twoIdx).toBeGreaterThan(oneIdx)
 
     const twoItem = items.nth(twoIdx)
-    const grip = twoItem.getByRole('button', { name: 'Drag to reorder' })
+    const grip = twoItem.getByRole('button', { name: /^Reorder E2E Track Two/ })
     const box = await grip.boundingBox()
     if (!box) throw new Error('Could not locate drag handle')
 
@@ -90,9 +90,7 @@ test.describe('Queue management', () => {
     const items = queue.locator('[data-testid="queue-item"]')
     await expect(items).toHaveCount(before + 1)
 
-    const added = items.last()
-    await added.hover()
-    await added.getByRole('button', { name: 'Remove from queue' }).click()
+    await items.last().getByRole('button', { name: 'Remove E2E Track One from queue' }).click()
 
     await expect(items).toHaveCount(before)
   })

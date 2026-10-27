@@ -18,6 +18,7 @@ router = APIRouter(prefix="/api", tags=["config"])
 class PublicConfigResponse(BaseModel):
     jukebox_name: str
     player_up_next_seconds: int
+    player_name: str
 
 
 @router.get("/config", response_model=PublicConfigResponse)
@@ -25,6 +26,7 @@ async def get_public_config(db: AsyncSession = Depends(get_db)):
     return PublicConfigResponse(
         jukebox_name=await _get_config_value(db, "jukebox_name"),
         player_up_next_seconds=int(await _get_config_value(db, "player_up_next_seconds")),
+        player_name=await _get_config_value(db, "player_name"),
     )
 
 

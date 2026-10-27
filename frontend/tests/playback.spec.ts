@@ -33,7 +33,7 @@ test.describe('Playback controls', () => {
     await expect(pauseBtn).toBeVisible({ timeout: 15000 })
     await pauseBtn.click()
 
-    const playBtn = bar.getByRole('button', { name: 'Play' })
+    const playBtn = bar.getByRole('button', { name: 'Resume' })
     await expect(playBtn).toBeVisible({ timeout: 10000 })
 
     await playBtn.click()
@@ -43,22 +43,23 @@ test.describe('Playback controls', () => {
   test('volume slider updates the displayed percentage', async ({ page }) => {
     const bar = page.locator('[data-testid="now-playing-bar"]')
 
-    await bar.getByRole('button', { name: 'Volume' }).click()
+    await bar.getByRole('button', { name: /^Speaker volume/ }).click()
     const slider = bar.getByLabel('Volume level')
     await expect(slider).toBeVisible()
 
     await slider.fill('30')
-    await expect(bar.getByText('30%')).toBeVisible()
+    await expect(bar.getByText('30%', { exact: true })).toBeVisible()
+    await expect(bar.getByRole('button', { name: 'Speaker volume, 30 percent' })).toBeVisible()
   })
 
   test('skip advances to the next track', async ({ page }) => {
     const bar = page.locator('[data-testid="now-playing-bar"]')
-    const titleBefore = await bar.locator('div').first().textContent()
+    const titleBefore = await bar.getByTestId('now-playing-title').textContent()
 
     await bar.getByRole('button', { name: 'Skip forward' }).click()
 
     await expect(async () => {
-      const titleAfter = await bar.locator('div').first().textContent()
+      const titleAfter = await bar.getByTestId('now-playing-title').textContent()
       expect(titleAfter).not.toBe(titleBefore)
     }).toPass({ timeout: 20000 })
   })

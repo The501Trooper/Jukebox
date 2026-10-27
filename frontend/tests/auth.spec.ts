@@ -39,7 +39,7 @@ test.describe('Authentication', () => {
 
     await page.locator('#login-username').fill(E2E_ADMIN_USERNAME)
     await page.locator('#login-pin').fill(E2E_ADMIN_PIN)
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await page.getByRole('dialog', { name: 'Sign in' }).getByRole('button', { name: 'Sign in', exact: true }).click()
 
     await expect(page.getByRole('dialog')).not.toBeVisible()
 
@@ -55,7 +55,7 @@ test.describe('Authentication', () => {
 
   test('guest mode hides playback controls', async ({ page }) => {
     await openUserMenu(page)
-    await expect(page.getByText('Guest')).toBeVisible()
+    await expect(page.getByRole('menu').getByText('Guest', { exact: true })).toBeVisible()
     await expect(page.getByText('Not signed in')).toBeVisible()
     await page.keyboard.press('Escape')
 

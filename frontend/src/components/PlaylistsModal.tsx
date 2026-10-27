@@ -1,5 +1,5 @@
-import { useEffect, useState, useCallback } from 'react'
-import { XIcon, ArrowLeftIcon, SparklesIcon, ListMusicIcon, PlusIcon, PencilIcon } from 'lucide-react'
+import { useState, useCallback } from 'react'
+import { ArrowLeftIcon, SparklesIcon, ListMusicIcon, PlusIcon, PencilIcon } from 'lucide-react'
 import { navigate } from '../router'
 import { useUiStore } from '../store/uiStore'
 import { useAuthStore } from '../store/authStore'
@@ -12,6 +12,9 @@ import {
   apiGetPlaylists, apiPreviewPlaylist, apiEnqueuePlaylist,
   type PlaylistMeta, type PlaylistItemDetail,
 } from '../api/playlists'
+import { Dialog } from './ui/Dialog'
+import { Button, IconButton } from './ui/Button'
+import { Kicker } from './ui/Kicker'
 
 const COUNT_OPTIONS = [5, 10, 15, 25, 50] as const
 type Count = typeof COUNT_OPTIONS[number]
@@ -29,18 +32,44 @@ type View = 'type' | 'smart-list' | 'smart-config' | 'playlist-list' | 'playlist
 // ---------------------------------------------------------------------------
 function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
-    <label style={s.toggleLabel}>
+    <div style={s.toggleLabel}>
       <span>{label}</span>
-      <div
-        style={{ ...s.track, background: checked ? 'var(--text-primary)' : 'var(--bg-tertiary)' }}
-        onClick={() => onChange(!checked)}
-        role="checkbox"
+      <button
+        type="button"
+        className="switch"
+        role="switch"
         aria-checked={checked}
         aria-label={label}
-      >
-        <div style={{ ...s.thumb, transform: checked ? 'translateX(16px)' : 'translateX(2px)', background: checked ? 'var(--bg-primary)' : 'var(--text-secondary)' }} />
+        onClick={() => onChange(!checked)}
+      />
+    </div>
+  )
+}
+
+/** Single-choice option buttons (song count, media type) */
+function Options<T extends string | number>({ label, options, value, onChange }: {
+  label: string
+  options: { value: T; label: string }[]
+  value: T
+  onChange: (v: T) => void
+}) {
+  return (
+    <div style={s.configRow}>
+      <span style={s.configLabel}>{label}</span>
+      <div className="seg" role="group" aria-label={label} style={{ flexWrap: 'wrap' }}>
+        {options.map((opt) => (
+          <button
+            key={String(opt.value)}
+            type="button"
+            className="seg-opt"
+            aria-pressed={value === opt.value}
+            onClick={() => onChange(opt.value)}
+          >
+            {opt.label}
+          </button>
+        ))}
       </div>
-    </label>
+    </div>
   )
 }
 
@@ -76,14 +105,7 @@ export default function PlaylistsModal() {
   const isGuest = !user
   const canUsePlaylists = user?.role === 'admin' || user?.role === 'advanced'
   const isAdmin = user?.role === 'admin'
-
-  useEffect(() => {
-    function handleEsc(e: KeyboardEvent) {
-      if (e.key === 'Escape') setPlaylistsOpen(false)
-    }
-    document.addEventListener('keydown', handleEsc)
-    return () => document.removeEventListener('keydown', handleEsc)
-  }, [setPlaylistsOpen])
+  const close = () => setPlaylistsOpen(false)
 
   // --- Smart playlist logic --------------------------------------------
 
@@ -125,7 +147,7 @@ export default function PlaylistsModal() {
       const result = await apiEnqueueSmartPlaylist(selectedSmart.id, smartCount, smartShuffle, mediaType)
       await refetch()
       setDoneMsg(`Added ${result.enqueued} tracks to the queue.`)
-      setTimeout(() => setPlaylistsOpen(false), 1200)
+      setTimeout(close, 1200)
     } catch (e) {
       setDoneMsg(e instanceof Error ? e.message : 'Failed to enqueue')
     } finally {
@@ -173,7 +195,7 @@ export default function PlaylistsModal() {
       const result = await apiEnqueuePlaylist(selectedPlaylist.id, plCount === 'all' ? null : plCount, plShuffle)
       await refetch()
       setDoneMsg(`Added ${result.enqueued} tracks to the queue.`)
-      setTimeout(() => setPlaylistsOpen(false), 1200)
+      setTimeout(close, 1200)
     } catch (e) {
       setDoneMsg(e instanceof Error ? e.message : 'Failed to enqueue')
     } finally {
@@ -197,228 +219,179 @@ export default function PlaylistsModal() {
     : view === 'playlist-list' ? 'Playlists'
     : selectedPlaylist?.name ?? 'Playlist'
 
+  const countOptions = COUNT_OPTIONS.map((n) => ({ value: n, label: String(n) }))
+
   return (
-    <div
-      style={s.overlay}
-      onMouseDown={(e) => { if (e.target === e.currentTarget) setPlaylistsOpen(false) }}
-    >
-      <div style={s.card} role="dialog" aria-modal="true" aria-label="Playlists">
-        <div style={s.header}>
+    <Dialog
+      ariaLabel="Playlists"
+      onClose={close}
+      maxWidth={460}
+      title={
+        <span style={s.titleRow}>
           {view !== 'type' ? (
-            <button style={s.backBtn} onClick={handleBack} aria-label="Back">
-              <ArrowLeftIcon size={16} />
+            <IconButton variant="ghost" onClick={handleBack} aria-label="Back" style={{ width: 32, minHeight: 32 }}>
+              <ArrowLeftIcon size={16} aria-hidden="true" />
+            </IconButton>
+          ) : (
+            <ListMusicIcon size={18} style={{ color: 'var(--color-accent-700)', flexShrink: 0 }} aria-hidden="true" />
+          )}
+          <span style={s.titleText}>{title}</span>
+        </span>
+      }
+    >
+      <div style={s.body}>
+        {isGuest || !canUsePlaylists ? (
+          <div style={s.gate}>
+            <div style={s.gateText}>
+              {isGuest ? 'Sign in to use playlists.' : 'Playlists require Advanced access or higher.'}
+            </div>
+            {isGuest && (
+              <Button variant="primary" onClick={() => { close(); setLoginOpen(true) }}>
+                Sign in
+              </Button>
+            )}
+          </div>
+        ) : view === 'type' ? (
+          <div style={s.pickerList}>
+            <button className="choice" onClick={openSmartList}>
+              <div style={s.choiceName}><SparklesIcon size={15} aria-hidden="true" />Smart Playlists</div>
+              <div style={s.choiceDesc}>Auto-generated from your listening history.</div>
             </button>
-          ) : (
-            <ListMusicIcon size={16} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} aria-hidden="true" />
-          )}
-          <span style={s.title}>{title}</span>
-          <button style={s.closeBtn} aria-label="Close" onClick={() => setPlaylistsOpen(false)}>
-            <XIcon size={18} />
-          </button>
-        </div>
-
-        <div style={s.body}>
-          {isGuest || !canUsePlaylists ? (
-            <div style={s.gate}>
-              <div style={s.gateText}>
-                {isGuest ? 'Sign in to use playlists.' : 'Playlists require Advanced access or higher.'}
-              </div>
-              {isGuest && (
-                <button style={s.signInBtn} onClick={() => { setPlaylistsOpen(false); setLoginOpen(true) }}>
-                  Sign in
-                </button>
-              )}
-            </div>
-          ) : view === 'type' ? (
-            <div style={s.pickerList}>
-              <button style={s.card2} onClick={openSmartList}>
-                <div style={s.card2Name}><SparklesIcon size={14} style={{ marginRight: 6 }} aria-hidden="true" />Smart Playlists</div>
-                <div style={s.card2Desc}>Auto-generated from your listening history.</div>
+            <button className="choice" onClick={openPlaylistList}>
+              <div style={s.choiceName}><ListMusicIcon size={15} aria-hidden="true" />Playlists</div>
+              <div style={s.choiceDesc}>Hand-picked playlists created by an admin.</div>
+            </button>
+          </div>
+        ) : view === 'smart-list' ? (
+          <div style={s.pickerList}>
+            {smartPlaylists.map(pl => (
+              <button key={pl.id} className="choice" onClick={() => selectSmart(pl)}>
+                <div style={s.choiceName}>{pl.name}</div>
+                <div style={s.choiceDesc}>{pl.description}</div>
               </button>
-              <button style={s.card2} onClick={openPlaylistList}>
-                <div style={s.card2Name}><ListMusicIcon size={14} style={{ marginRight: 6 }} aria-hidden="true" />Playlists</div>
-                <div style={s.card2Desc}>Hand-picked playlists created by an admin.</div>
+            ))}
+          </div>
+        ) : view === 'smart-config' ? (
+          <>
+            <Options label="Songs" options={countOptions} value={smartCount} onChange={handleSmartCountChange} />
+            <Options label="Type" options={TYPE_OPTIONS} value={mediaType} onChange={handleMediaTypeChange} />
+            <Toggle checked={smartShuffle} onChange={setSmartShuffle} label="Shuffle order" />
+
+            <Kicker tone="muted">Preview</Kicker>
+            <div style={s.previewList}>
+              {loadingPreview ? (
+                <div style={s.dimText}>Loading…</div>
+              ) : smartPreview.length === 0 ? (
+                <div style={s.dimText}>No tracks available for this playlist yet.</div>
+              ) : (
+                smartPreview.map((entry, i) => (
+                  <div key={entry.media_id} style={s.previewRow}>
+                    <div style={s.previewNum}>{String(i + 1).padStart(2, '0')}</div>
+                    <img
+                      src={entry.cover_url}
+                      alt=""
+                      style={s.previewThumb}
+                      onError={(ev) => { (ev.target as HTMLImageElement).style.display = 'none' }}
+                    />
+                    <div style={s.previewInfo}>
+                      <div style={s.previewTitle}>{entry.title}</div>
+                      {entry.artist_name && <div style={s.previewArtist}>{entry.artist_name}</div>}
+                    </div>
+                    <div style={s.playCountBadge}>{entry.play_count}×</div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {doneMsg ? (
+              <div style={s.doneMsg}>{doneMsg}</div>
+            ) : (
+              <Button
+                variant="primary"
+                size="lg"
+                disabled={enqueueing || smartPreview.length === 0}
+                onClick={handleEnqueueSmart}
+              >
+                {enqueueing ? 'Adding…' : `Add ${smartPreview.length} tracks to queue`}
+              </Button>
+            )}
+          </>
+        ) : view === 'playlist-list' ? (
+          <div style={s.pickerList}>
+            {isAdmin && (
+              <button className="choice" onClick={() => { close(); navigate('/playlists') }}>
+                <div style={s.choiceName}><PlusIcon size={15} aria-hidden="true" />New Playlist</div>
+                <div style={s.choiceDesc}>Build a new playlist from the library.</div>
               </button>
-            </div>
-          ) : view === 'smart-list' ? (
-            <div style={s.pickerList}>
-              {smartPlaylists.map(pl => (
-                <button key={pl.id} style={s.card2} onClick={() => selectSmart(pl)}>
-                  <div style={s.card2Name}>{pl.name}</div>
-                  <div style={s.card2Desc}>{pl.description}</div>
-                </button>
-              ))}
-            </div>
-          ) : view === 'smart-config' ? (
-            <>
-              <div style={s.configRow}>
-                <span style={s.configLabel}>Songs</span>
-                <div style={s.countGroup}>
-                  {COUNT_OPTIONS.map(n => (
-                    <button
-                      key={n}
-                      style={{ ...s.countBtn, ...(smartCount === n ? s.countBtnActive : {}) }}
-                      onClick={() => handleSmartCountChange(n)}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
-              </div>
+            )}
+            {playlists.map(pl => (
+              <button key={pl.id} className="choice" onClick={() => selectPlaylist(pl)}>
+                <div style={s.choiceName}>{pl.name}</div>
+                <div style={s.choiceDesc}>{pl.track_count} track{pl.track_count === 1 ? '' : 's'}</div>
+              </button>
+            ))}
+            {playlists.length === 0 && (
+              <div style={s.dimText}>No playlists yet.</div>
+            )}
+          </div>
+        ) : (
+          <>
+            <Options
+              label="Songs"
+              options={[{ value: 'all' as const, label: 'All' }, ...countOptions]}
+              value={plCount}
+              onChange={handlePlCountChange}
+            />
+            <Toggle checked={plShuffle} onChange={handlePlShuffleChange} label="Shuffle order" />
 
-              <div style={s.configRow}>
-                <span style={s.configLabel}>Type</span>
-                <div style={s.countGroup}>
-                  {TYPE_OPTIONS.map(({ value, label }) => (
-                    <button
-                      key={value}
-                      style={{ ...s.countBtn, ...(mediaType === value ? s.countBtnActive : {}) }}
-                      onClick={() => handleMediaTypeChange(value)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+            {isAdmin && selectedPlaylist && (
+              <Button onClick={() => { close(); navigate(`/playlists?id=${selectedPlaylist.id}`) }}>
+                <PencilIcon size={14} aria-hidden="true" />
+                Edit playlist
+              </Button>
+            )}
 
-              <div style={s.configRow}>
-                <Toggle checked={smartShuffle} onChange={setSmartShuffle} label="Shuffle order" />
-              </div>
-
-              <div style={s.previewHeader}>Preview</div>
-              <div style={s.previewList}>
-                {loadingPreview ? (
-                  <div style={s.dimText}>Loading…</div>
-                ) : smartPreview.length === 0 ? (
-                  <div style={s.dimText}>No tracks available for this playlist yet.</div>
-                ) : (
-                  smartPreview.map((entry, i) => (
-                    <div key={entry.media_id} style={s.previewRow}>
-                      <div style={s.previewNum}>{i + 1}</div>
-                      <img
-                        src={entry.cover_url}
-                        alt=""
-                        style={s.previewThumb}
-                        onError={(ev) => { (ev.target as HTMLImageElement).style.display = 'none' }}
-                      />
-                      <div style={s.previewInfo}>
-                        <div style={s.previewTitle}>{entry.title}</div>
-                        {entry.artist_name && <div style={s.previewArtist}>{entry.artist_name}</div>}
-                      </div>
-                      <div style={s.playCountBadge}>{entry.play_count}×</div>
-                    </div>
-                  ))
-                )}
-              </div>
-
-              {doneMsg ? (
-                <div style={s.doneMsg}>{doneMsg}</div>
+            <Kicker tone="muted">Preview</Kicker>
+            <div style={s.previewList}>
+              {loadingPreview ? (
+                <div style={s.dimText}>Loading…</div>
+              ) : plPreview.length === 0 ? (
+                <div style={s.dimText}>This playlist has no tracks yet.</div>
               ) : (
-                <button
-                  style={{ ...s.addBtn, opacity: enqueueing || smartPreview.length === 0 ? 0.5 : 1 }}
-                  disabled={enqueueing || smartPreview.length === 0}
-                  onClick={handleEnqueueSmart}
-                >
-                  {enqueueing ? 'Adding…' : `Add ${smartPreview.length} tracks to queue`}
-                </button>
-              )}
-            </>
-          ) : view === 'playlist-list' ? (
-            <div style={s.pickerList}>
-              {isAdmin && (
-                <button style={s.card2} onClick={() => { setPlaylistsOpen(false); navigate('/playlists') }}>
-                  <div style={s.card2Name}><PlusIcon size={14} style={{ marginRight: 6 }} aria-hidden="true" />New Playlist</div>
-                  <div style={s.card2Desc}>Build a new playlist from the library.</div>
-                </button>
-              )}
-              {playlists.map(pl => (
-                <button key={pl.id} style={s.card2} onClick={() => selectPlaylist(pl)}>
-                  <div style={s.card2Name}>{pl.name}</div>
-                  <div style={s.card2Desc}>{pl.track_count} track{pl.track_count === 1 ? '' : 's'}</div>
-                </button>
-              ))}
-              {playlists.length === 0 && (
-                <div style={s.dimText}>No playlists yet.</div>
+                plPreview.map((entry, i) => (
+                  <div key={entry.item_id} style={s.previewRow}>
+                    <div style={s.previewNum}>{String(i + 1).padStart(2, '0')}</div>
+                    <img
+                      src={entry.cover_url}
+                      alt=""
+                      style={s.previewThumb}
+                      onError={(ev) => { (ev.target as HTMLImageElement).style.display = 'none' }}
+                    />
+                    <div style={s.previewInfo}>
+                      <div style={s.previewTitle}>{entry.title}</div>
+                      {entry.artist_name && <div style={s.previewArtist}>{entry.artist_name}</div>}
+                    </div>
+                  </div>
+                ))
               )}
             </div>
-          ) : (
-            <>
-              <div style={s.configRow}>
-                <span style={s.configLabel}>Songs</span>
-                <div style={s.countGroup}>
-                  <button
-                    style={{ ...s.countBtn, ...(plCount === 'all' ? s.countBtnActive : {}) }}
-                    onClick={() => handlePlCountChange('all')}
-                  >
-                    All
-                  </button>
-                  {COUNT_OPTIONS.map(n => (
-                    <button
-                      key={n}
-                      style={{ ...s.countBtn, ...(plCount === n ? s.countBtnActive : {}) }}
-                      onClick={() => handlePlCountChange(n)}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
-              </div>
 
-              <div style={s.configRow}>
-                <Toggle checked={plShuffle} onChange={handlePlShuffleChange} label="Shuffle order" />
-              </div>
-
-              {isAdmin && selectedPlaylist && (
-                <button
-                  style={s.editBtn}
-                  onClick={() => { setPlaylistsOpen(false); navigate(`/playlists?id=${selectedPlaylist.id}`) }}
-                >
-                  <PencilIcon size={13} aria-hidden="true" style={{ marginRight: 6 }} />
-                  Edit playlist
-                </button>
-              )}
-
-              <div style={s.previewHeader}>Preview</div>
-              <div style={s.previewList}>
-                {loadingPreview ? (
-                  <div style={s.dimText}>Loading…</div>
-                ) : plPreview.length === 0 ? (
-                  <div style={s.dimText}>This playlist has no tracks yet.</div>
-                ) : (
-                  plPreview.map((entry, i) => (
-                    <div key={entry.item_id} style={s.previewRow}>
-                      <div style={s.previewNum}>{i + 1}</div>
-                      <img
-                        src={entry.cover_url}
-                        alt=""
-                        style={s.previewThumb}
-                        onError={(ev) => { (ev.target as HTMLImageElement).style.display = 'none' }}
-                      />
-                      <div style={s.previewInfo}>
-                        <div style={s.previewTitle}>{entry.title}</div>
-                        {entry.artist_name && <div style={s.previewArtist}>{entry.artist_name}</div>}
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-
-              {doneMsg ? (
-                <div style={s.doneMsg}>{doneMsg}</div>
-              ) : (
-                <button
-                  style={{ ...s.addBtn, opacity: enqueueing || plPreview.length === 0 ? 0.5 : 1 }}
-                  disabled={enqueueing || plPreview.length === 0}
-                  onClick={handleEnqueuePlaylist}
-                >
-                  {enqueueing ? 'Adding…' : `Add ${plPreview.length} tracks to queue`}
-                </button>
-              )}
-            </>
-          )}
-        </div>
+            {doneMsg ? (
+              <div style={s.doneMsg}>{doneMsg}</div>
+            ) : (
+              <Button
+                variant="primary"
+                size="lg"
+                disabled={enqueueing || plPreview.length === 0}
+                onClick={handleEnqueuePlaylist}
+              >
+                {enqueueing ? 'Adding…' : `Add ${plPreview.length} tracks to queue`}
+              </Button>
+            )}
+          </>
+        )}
       </div>
-    </div>
+    </Dialog>
   )
 }
 
@@ -426,98 +399,40 @@ export default function PlaylistsModal() {
 // Styles
 // ---------------------------------------------------------------------------
 const s: Record<string, React.CSSProperties> = {
-  overlay: {
-    position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)',
-    zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center',
-  },
-  card: {
-    background: 'var(--bg-primary)', border: '0.5px solid var(--border-tertiary)',
-    borderRadius: 'var(--radius-lg)', width: '100%', maxWidth: 420, margin: 16,
-    boxShadow: '0 8px 32px rgba(0,0,0,0.18)', display: 'flex', flexDirection: 'column',
-    maxHeight: '85vh',
-  },
-  header: {
-    display: 'flex', alignItems: 'center', gap: 8,
-    padding: '14px 16px', borderBottom: '0.5px solid var(--border-tertiary)', flexShrink: 0,
-  },
-  title: { fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', flex: 1 },
-  backBtn: {
-    background: 'transparent', border: 'none', cursor: 'pointer',
-    color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', padding: 2, borderRadius: 4,
-  },
-  closeBtn: {
-    background: 'transparent', border: 'none', cursor: 'pointer',
-    color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', padding: 4, borderRadius: 6,
-  },
-  body: { padding: 16, overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 12 },
+  titleRow: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 },
+  titleText: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  body: { display: 'flex', flexDirection: 'column', gap: 14 },
   gate: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, padding: '24px 0' },
-  gateText: { fontSize: 13, color: 'var(--text-secondary)', textAlign: 'center' },
-  signInBtn: {
-    padding: '8px 20px', borderRadius: 6, border: 'none',
-    background: 'var(--text-primary)', color: 'var(--bg-primary)',
-    fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
-  },
+  gateText: { fontSize: 13.5, color: 'var(--color-neutral-700)', textAlign: 'center' },
   pickerList: { display: 'flex', flexDirection: 'column', gap: 8 },
-  card2: {
-    padding: '12px 14px', borderRadius: 8,
-    border: '0.5px solid var(--border-tertiary)',
-    background: 'var(--bg-secondary)', cursor: 'pointer',
-    textAlign: 'left', fontFamily: 'inherit',
-    transition: 'background 0.1s',
+  choiceName: {
+    display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3,
+    font: '600 16px var(--font-heading)', letterSpacing: '0.02em',
   },
-  card2Name: { fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4, display: 'flex', alignItems: 'center' },
-  card2Desc: { fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.4 },
-  configRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  configLabel: { fontSize: 13, color: 'var(--text-primary)', fontWeight: 500 },
-  countGroup: { display: 'flex', gap: 4, flexWrap: 'wrap' },
-  countBtn: {
-    fontSize: 12, padding: '5px 10px', borderRadius: 6,
-    border: '0.5px solid var(--border-secondary)',
-    background: 'var(--bg-secondary)', color: 'var(--text-secondary)',
-    cursor: 'pointer', fontFamily: 'inherit',
-  },
-  countBtnActive: {
-    background: 'var(--text-primary)', color: 'var(--bg-primary)',
-    border: '0.5px solid var(--text-primary)',
-  },
-  editBtn: {
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    padding: '8px 12px', borderRadius: 6,
-    border: '0.5px solid var(--border-secondary)', background: 'var(--bg-secondary)',
-    color: 'var(--text-primary)', fontSize: 13, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit',
-  },
+  choiceDesc: { fontSize: 12.5, color: 'var(--color-neutral-700)', lineHeight: 1.4 },
+  configRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
+  configLabel: { fontSize: 13.5, fontWeight: 500 },
   toggleLabel: {
-    display: 'flex', alignItems: 'center', gap: 10,
-    fontSize: 13, color: 'var(--text-primary)', cursor: 'pointer', width: '100%',
-    justifyContent: 'space-between',
+    display: 'flex', alignItems: 'center', gap: 10, width: '100%',
+    justifyContent: 'space-between', fontSize: 13.5, fontWeight: 500,
   },
-  track: {
-    width: 36, height: 20, borderRadius: 10, cursor: 'pointer',
-    border: '1px solid var(--border-secondary)',
-    transition: 'background 0.2s', position: 'relative', flexShrink: 0,
+  previewList: { display: 'flex', flexDirection: 'column', flex: 1, overflowY: 'auto', marginTop: -6 },
+  previewRow: {
+    display: 'flex', alignItems: 'center', gap: 10, minHeight: 44,
+    borderBottom: '1px solid var(--color-divider)',
   },
-  thumb: {
-    position: 'absolute', top: 2, width: 16, height: 16,
-    borderRadius: '50%',
-    transition: 'transform 0.2s, background 0.2s',
+  previewNum: { font: '600 15px var(--font-heading)', color: 'var(--color-accent-700)', width: 22, flexShrink: 0 },
+  previewThumb: {
+    width: 32, height: 32, objectFit: 'cover', flexShrink: 0,
+    borderRadius: 'var(--radius-sm)', background: 'var(--color-surface)',
   },
-  previewHeader: { fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.6px', color: 'var(--text-tertiary)' },
-  previewList: { display: 'flex', flexDirection: 'column', gap: 2, flex: 1, overflowY: 'auto' },
-  previewRow: { display: 'flex', alignItems: 'center', gap: 8, padding: '4px 2px' },
-  previewNum: { fontSize: 11, color: 'var(--text-tertiary)', width: 18, textAlign: 'right', flexShrink: 0 },
-  previewThumb: { width: 32, height: 32, borderRadius: 4, objectFit: 'cover', flexShrink: 0, background: 'var(--bg-tertiary)' },
   previewInfo: { flex: 1, minWidth: 0 },
-  previewTitle: { fontSize: 13, fontWeight: 500, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  previewArtist: { fontSize: 11, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  previewTitle: { fontSize: 13.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  previewArtist: { fontSize: 12, color: 'var(--color-neutral-700)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   playCountBadge: {
-    fontSize: 11, fontWeight: 600, color: 'var(--text-info)',
-    background: 'var(--bg-info)', padding: '2px 6px', borderRadius: 4, flexShrink: 0,
+    fontSize: 11, fontWeight: 600, color: 'var(--color-accent-800)',
+    background: 'var(--color-accent-100)', padding: '2px 6px', borderRadius: 'var(--radius-sm)', flexShrink: 0,
   },
-  addBtn: {
-    padding: '10px 16px', borderRadius: 6, border: 'none',
-    background: 'var(--text-primary)', color: 'var(--bg-primary)',
-    fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0,
-  },
-  doneMsg: { fontSize: 13, color: 'var(--text-info)', textAlign: 'center', padding: '8px 0' },
-  dimText: { fontSize: 13, color: 'var(--text-tertiary)' },
+  doneMsg: { fontSize: 13.5, color: 'var(--color-accent-700)', textAlign: 'center', padding: '8px 0', fontWeight: 600 },
+  dimText: { fontSize: 13, color: 'var(--color-neutral-600)', padding: '6px 0' },
 }

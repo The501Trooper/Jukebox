@@ -488,6 +488,11 @@ function AppTab() {
   const [bumperEligible, setBumperEligible] = useState<number | null>(null)
   const [bumperFeedback, setBumperFeedback] = useState('')
 
+  // Player name ("Living Room TV"); blank = use the jukebox name
+  const [playerNameDraft, setPlayerNameDraft] = useState('')
+  const [playerNameSaving, setPlayerNameSaving] = useState(false)
+  const [playerNameFeedback, setPlayerNameFeedback] = useState('')
+
   // Player: Up Next card duration in seconds (loaded with the rest, see connectLoaded)
   const [upNextDraft, setUpNextDraft] = useState('')
   const [upNextSaving, setUpNextSaving] = useState(false)
@@ -518,6 +523,7 @@ function AppTab() {
       setBumpersEnabled(cfg.bumpers_enabled)
       setBumperInterval(String(cfg.bumper_interval_songs))
       setUpNextDraft(String(cfg.player_up_next_seconds))
+      setPlayerNameDraft(cfg.player_name)
     }).catch(() => {})
     apiBumpersStatus().then(bs => setBumperEligible(bs.eligible_count)).catch(() => {})
     return () => { cancelled = true }
@@ -598,6 +604,23 @@ function AppTab() {
       setCoverFeedback('Failed to remove')
     } finally {
       setCoverUploading(false)
+    }
+  }
+
+  async function handleSavePlayerName() {
+    setPlayerNameSaving(true)
+    setPlayerNameFeedback('')
+    try {
+      await apiUpdateConfig({ player_name: playerNameDraft })
+      const stored = playerNameDraft.trim()
+      setPlayerNameDraft(stored)
+      useConfigStore.getState().setPlayerName(stored)
+      setPlayerNameFeedback('Saved')
+      setTimeout(() => setPlayerNameFeedback(''), 2000)
+    } catch {
+      setPlayerNameFeedback('Failed to save')
+    } finally {
+      setPlayerNameSaving(false)
     }
   }
 
@@ -747,6 +770,42 @@ function AppTab() {
       </div>
       <div style={s.section}>
         <div style={s.sectionLabel}>Player</div>
+        <div style={s.row}>
+          <div>
+            <label style={s.fieldLabel} htmlFor="cfg-player-name">Player name</label>
+            <div style={s.fieldHint}>
+              What remotes call the screen that plays the sound, e.g. "Living Room TV". Leave blank to use the jukebox name.
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <input
+              id="cfg-player-name"
+              style={{ ...s.input, width: 160 }}
+              type="text"
+              maxLength={40}
+              value={playerNameDraft}
+              onChange={e => setPlayerNameDraft(e.target.value)}
+              disabled={!connectLoaded || playerNameSaving}
+            />
+            <button
+              style={{
+                ...s.smallBtn,
+                background: 'var(--text-primary)',
+                color: 'var(--bg-primary)',
+                opacity: playerNameSaving ? 0.5 : 1,
+              }}
+              onClick={handleSavePlayerName}
+              disabled={!connectLoaded || playerNameSaving}
+            >
+              Save
+            </button>
+            {playerNameFeedback && (
+              <span style={{ fontSize: 11, color: playerNameFeedback === 'Saved' ? 'var(--text-info)' : 'var(--text-danger)' }}>
+                {playerNameFeedback}
+              </span>
+            )}
+          </div>
+        </div>
         <div style={s.row}>
           <div>
             <label style={s.fieldLabel} htmlFor="cfg-up-next">Up Next card</label>

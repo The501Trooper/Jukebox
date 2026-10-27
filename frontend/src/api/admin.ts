@@ -10,6 +10,7 @@ export interface AppConfig {
   wifi_network_name: string
   guest_address: string
   player_up_next_seconds: number
+  player_name: string
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
@@ -42,6 +43,7 @@ export const apiUpdateConfig = (updates: Partial<AppConfig>) =>
 export interface PublicConfig {
   jukebox_name: string
   player_up_next_seconds: number
+  player_name: string
 }
 
 export const apiGetPublicConfig = () =>

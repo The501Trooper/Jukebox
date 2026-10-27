@@ -17,7 +17,9 @@ import { useLibraryStore } from '../store/libraryStore'
 import { usePlayerStore } from '../store/playerStore'
 import { useAuthStore } from '../store/authStore'
 import { useUiStore } from '../store/uiStore'
-import { enqueue, searchLibrary, getLibraryFilters } from '../api/client'
+import { searchLibrary, getLibraryFilters } from '../api/client'
+import { enqueueWithFeedback } from '../api/enqueueWithFeedback'
+import { useQueueStore } from '../store/queueStore'
 import type { Media, SearchMedia, SearchResult, LibraryFilters } from '../api/types'
 import CoverArt from './CoverArt'
 import AlphaScrubber from './AlphaScrubber'
@@ -53,7 +55,7 @@ function SearchSection({ label, children }: { label: string; children: React.Rea
   )
 }
 
-function SearchResults({ results, onEnqueue, sortDir }: { results: SearchResult; onEnqueue: (m: SearchMedia) => void; sortDir: 'asc' | 'desc' }) {
+function SearchResults({ results, onEnqueue, sortDir, addDisabled }: { results: SearchResult; onEnqueue: (m: SearchMedia) => void; sortDir: 'asc' | 'desc'; addDisabled: boolean }) {
   const reverse = sortDir === 'desc'
   const artists = reverse ? results.artists.slice().reverse() : results.artists
   const albums = reverse ? results.albums.slice().reverse() : results.albums
@@ -105,6 +107,7 @@ function SearchResults({ results, onEnqueue, sortDir }: { results: SearchResult;
               <span style={searchStyles.dur}>{fmtDur(t.duration_seconds)}</span>
               <button
                 className="track-row-add-btn"
+                disabled={addDisabled}
                 style={searchStyles.addBtn}
                 aria-label={`Add ${t.title} to queue`}
                 onClick={() => onEnqueue(t)}
@@ -130,6 +133,7 @@ function SearchResults({ results, onEnqueue, sortDir }: { results: SearchResult;
               <span style={searchStyles.dur}>{fmtDur(v.duration_seconds)}</span>
               <button
                 className="track-row-add-btn"
+                disabled={addDisabled}
                 style={searchStyles.addBtn}
                 aria-label={`Add ${v.title} to queue`}
                 onClick={() => onEnqueue(v)}
@@ -157,7 +161,10 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
   } = useLibraryStore()
   const nowPlaying = usePlayerStore((s) => s.nowPlaying)
   const user = useAuthStore((s) => s.user)
-  const { setDownloadVideoOpen, showToast } = useUiStore()
+  const guestRemaining = useQueueStore((s) => s.guestRemaining)
+  // Guests out of hourly adds can't enqueue (the playlist builder's onAddTrack isn't rate-limited)
+  const addDisabled = !onAddTrack && !user && guestRemaining === 0
+  const { setDownloadVideoOpen } = useUiStore()
   const canDownload = user?.role === 'admin' || user?.role === 'advanced'
 
   const [query, setQuery] = useState('')
@@ -252,12 +259,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
       onAddTrack(media)
       return
     }
-    try {
-      await enqueue(media.id)
-      showToast(`Added "${media.title}" to queue`, 'success')
-    } catch {
-      showToast('Failed to add to queue', 'error')
-    }
+    await enqueueWithFeedback(media)
   }
 
   const isSearching = query.trim().length > 0 || hasExtraFilters
@@ -398,7 +400,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
         searching ? (
           <div style={{ color: 'var(--text-tertiary)', fontSize: 12, padding: '12px 4px' }}>Searching…</div>
         ) : searchResults ? (
-          <SearchResults results={searchResults} onEnqueue={handleTrackClick} sortDir={sortDir} />
+          <SearchResults results={searchResults} onEnqueue={handleTrackClick} sortDir={sortDir} addDisabled={addDisabled} />
         ) : null
       ) : (
         <>
@@ -466,6 +468,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
                           <span style={styles.dur}>{fmtDur(video.duration_seconds)}</span>
                           <button
                             className="track-row-add-btn"
+                            disabled={addDisabled}
                             style={styles.addBtn}
                             aria-label={`Add ${video.title} to queue`}
                             onClick={() => handleTrackClick(video)}
@@ -555,6 +558,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
                                 <span style={styles.dur}>{fmtDur(track.duration_seconds)}</span>
                                 <button
                                   className="track-row-add-btn"
+                                  disabled={addDisabled}
                                   style={styles.addBtn}
                                   aria-label={`Add ${track.title} to queue`}
                                   onClick={() => handleTrackClick(track)}
@@ -604,6 +608,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
                               <span style={styles.dur}>{fmtDur(video.duration_seconds)}</span>
                               <button
                                 className="track-row-add-btn"
+                                disabled={addDisabled}
                                 style={styles.addBtn}
                                 aria-label={`Add ${video.title} to queue`}
                                 onClick={() => handleTrackClick(video)}
