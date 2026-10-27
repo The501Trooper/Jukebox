@@ -29,7 +29,7 @@ import { usePathname } from './router'
 export default function App() {
   const { activeTab, wsConnected, theme, uiScale, settingsOpen, profileOpen, connectOpen, loginOpen, playlistsOpen, downloadVideoOpen, loadUiScale } = useUiStore()
   const { checkAuth, user } = useAuthStore()
-  const { jukeboxName, setJukeboxName } = useConfigStore()
+  const { jukeboxName, setJukeboxName, setPlayerUpNextSeconds } = useConfigStore()
 
   // Apply manual theme override to <html>; "auto" defers to OS via @media
   useEffect(() => {
@@ -51,7 +51,10 @@ export default function App() {
   // Fetch public config once on mount
   useEffect(() => {
     apiGetPublicConfig()
-      .then(cfg => setJukeboxName(cfg.jukebox_name))
+      .then(cfg => {
+        setJukeboxName(cfg.jukebox_name)
+        setPlayerUpNextSeconds(cfg.player_up_next_seconds)
+      })
       .catch(() => {/* keep store default "Jukebox" */})
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 

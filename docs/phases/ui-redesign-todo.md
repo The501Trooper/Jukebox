@@ -1,6 +1,6 @@
 # UI Redesign (Jukebox · Player · Kiosk · Admin) — TODO
 
-**Status:** In progress. Phase 0 (Foundation) implemented 2026-10-27; Phase 1 next.
+**Status:** In progress. Phase 0 (Foundation) and Phase 1 (Player) implemented 2026-10-27; Phase 2 next.
 **Base branch:** `feature/ui-redesign/base`. It is based on
 `feature/guest-join-info-panel/base` because the redesign restyles
 `ConnectModal`, so merge that branch first.
@@ -114,18 +114,23 @@ This phase is self-contained and the most visible to the room, so it goes
 first.
 
 ### Backend
-- [ ] New app_config key `player_up_next_seconds` (int 0–30, default 10). Add
+- [x] New app_config key `player_up_next_seconds` (int 0–30, default 10). Add
       it to the admin config response/update with validation, and expose it in
       the public `GET /api/config` (`PublicConfigResponse`).
-- [ ] Fix `/api/config/default-cover` returning 404 when unset (from the
+- [x] Fix `/api/config/default-cover` returning 404 when unset (from the
       ROADMAP bug list). Serve a bundled neutral placeholder so the empty
       Player and the Kiosk idle screen always have an image. Close that
       ROADMAP bug item here.
-- [ ] Tests: config validation (bounds, 0 allowed) and the public config field.
+- [x] Tests: config validation (bounds, 0 allowed) and the public config field.
+- [x] *(Added)* `is_bumper` in the `GET /api/now-playing` response and the
+      `now_playing_changed` payload, so `/player` can hide its cards during
+      bumpers. "Added by" is derived client-side from the queue's `playing`
+      item (`GET /api/queue` already includes it), so no backend change was
+      needed for that.
 
 ### Frontend
-- [ ] `configStore`: load `playerUpNextSeconds` from public config.
-- [ ] Rewrite `PlayerView.tsx` to the handoff spec: black/grey/white palette
+- [x] `configStore`: load `playerUpNextSeconds` from public config.
+- [x] Rewrite `PlayerView.tsx` to the handoff spec: black/grey/white palette
       table, sizes in vh/vw.
       - Audio: 45vh cover plate top-right, plus a lower-third title card
         (kicker "ADDED BY X", 11vh title, "Artist · Album") that stays up for
@@ -145,16 +150,25 @@ first.
         Keydown unlocks too, not just click.
       - Top-right chrome: keep the current 5s auto-hide, and hide the cursor
         along with it.
-- [ ] Hide the Up Next card and kicker while a bumper plays, matching today's
+- [x] Hide the Up Next card and kicker while a bumper plays, matching today's
       blank now-playing during bumpers.
-- [ ] `StreamPlayer` is unchanged.
+- [x] `StreamPlayer` is unchanged.
+- [x] *(Pulled forward from Phase 5)* Settings → App → **Player** "Up Next
+      card" field, so the setting is usable before `/admin` exists. Phase 5
+      moves it.
+- [x] *(Fix)* Settings → App's config load ignores the stale response from
+      StrictMode's first effect run. It used to overwrite what an admin had
+      typed in between, which made the `connect.spec.ts` save test flaky.
 
 ### Tests / Verification
-- [ ] New `frontend/tests/player.spec.ts`: audio card, video card fade, Up Next
+- [x] New `frontend/tests/player.spec.ts`: audio card, video card fade, Up Next
       appears in the last N s, Up Next off at 0, empty state, locked overlay
       unlock by key.
-- [ ] `pytest`, then `npx playwright test`.
-- [ ] Manual: `/player` on a TV or large monitor, readable from across the room.
+- [x] `pytest`: 355 passed / 8 skipped. `npx playwright test`: `player.spec.ts`
+      8/8 and `connect.spec.ts` 4/4 (3/3 on `--repeat-each 3`); full suite
+      36/41. The 5 failures are the known queue playback-consumption issue
+      and the settings media-root strict-mode match. (2026-10-27 @claude)
+- [ ] Manual: `/player` on a TV or large monitor, readable from across the room. 1600×900 screenshots look right (title card, Up Next, empty, audio-locked); a real TV check is still pending.
 
 ---
 

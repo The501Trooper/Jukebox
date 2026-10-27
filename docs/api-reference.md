@@ -19,15 +19,17 @@ Returns the currently playing media item and position.
 {
   "media_id": 104,
   "title": "Dark Side of the Moon",
-  "artist": "Pink Floyd",
-  "album": "The Dark Side of the Moon",
+  "artist_name": "Pink Floyd",
+  "album_title": "The Dark Side of the Moon",
   "type": "audio",
   "duration_seconds": 210,
-  "position_seconds": 47.3,
-  "cover_url": "/api/library/media/104/cover"
+  "cover_url": "/api/library/media/104/cover",
+  "is_bumper": false,
+  "paused": false,
+  "position": 47.3
 }
 ```
-Returns `null` if nothing is playing.
+Returns `null` if nothing is playing. `is_bumper` (added 2026-10) is also in the `now_playing_changed` WebSocket payload. `/player` hides its title card and Up Next card while a bumper plays.
 
 ---
 
@@ -474,6 +476,23 @@ Video is remuxed losslessly when possible (`-c copy`), otherwise re-encoded at l
 { "event": "ytdlp_convert_progress", "done": 3, "total": 14, "current": "Song.webm" }
 { "event": "ytdlp_convert_complete", "converted": 12, "remuxed": 7, "reencoded": 1, "audio": 4, "skipped": 1, "failed": 1, "errors": ["Song.webm: currently playing", "Clip.mkv: duration mismatch (210.0s → 12.3s)"] }
 ```
+
+---
+
+## Public Config
+
+### GET /api/config _(no auth)_
+Settings every client needs, including a `/player` that isn't signed in.
+
+**Response**
+```json
+{ "jukebox_name": "Jukebox", "player_up_next_seconds": 10 }
+```
+
+`player_up_next_seconds` (added 2026-10) is how many seconds before a track ends `/player` shows the Up Next card. `0` turns the card off. Admins set it via `PATCH /api/admin/config` (integer 0–30, otherwise `422`) or in Settings → App → Player. A Player reads it when the page loads.
+
+### GET /api/config/default-cover _(no auth)_
+The admin-uploaded fallback cover image. If none is set, or the file is missing, it returns a bundled neutral vinyl placeholder (`image/svg+xml`, `200`) instead of a `404` (changed 2026-10). The empty `/player` and the kiosk idle screen always have an image to show.
 
 ---
 

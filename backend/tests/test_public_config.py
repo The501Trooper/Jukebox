@@ -37,3 +37,34 @@ async def test_admin_config_rejects_empty_jukebox_name(admin_client: AsyncClient
     """PATCH /api/admin/config with empty jukebox_name should return 422."""
     resp = await admin_client.patch("/api/admin/config", json={"jukebox_name": "   "})
     assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_public_config_includes_player_up_next_default(client: AsyncClient):
+    """The /player Up Next card duration is public (the Player may be a guest)."""
+    resp = await client.get("/api/config")
+    assert resp.json()["player_up_next_seconds"] == 10
+
+
+@pytest.mark.asyncio
+async def test_player_up_next_seconds_update(admin_client: AsyncClient, client: AsyncClient):
+    resp = await admin_client.patch("/api/admin/config", json={"player_up_next_seconds": 0})
+    assert resp.status_code == 204
+    assert (await admin_client.get("/api/admin/config")).json()["player_up_next_seconds"] == 0
+    assert (await client.get("/api/config")).json()["player_up_next_seconds"] == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value", [-1, 31])
+async def test_player_up_next_seconds_out_of_range(admin_client: AsyncClient, value: int):
+    resp = await admin_client.patch("/api/admin/config", json={"player_up_next_seconds": value})
+    assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_public_default_cover_falls_back_to_placeholder(client: AsyncClient):
+    """With no admin-uploaded image, a bundled placeholder is served instead of a 404."""
+    resp = await client.get("/api/config/default-cover")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("image/svg+xml")
+    assert b"<svg" in resp.content

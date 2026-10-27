@@ -20,6 +20,7 @@ _CONFIG_DEFAULTS = {
     "ytdlp_audio_format": "m4a",
     "wifi_network_name": "",
     "guest_address": "",
+    "player_up_next_seconds": "10",
 }
 
 _CONFIG_KEYS = set(_CONFIG_DEFAULTS.keys())

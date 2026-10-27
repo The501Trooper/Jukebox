@@ -405,7 +405,8 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
   phases (0 Foundation → 1 Player → 2 Queue → 3 Library → 4 Menu/Kiosk →
   5 Admin), each on its own branch. Planned 2026-10-27; see
   `docs/phases/ui-redesign-todo.md`. *🔄 In progress: Phase 0 (Foundation)
-  done 2026-10-27 on `feature/ui-redesign-foundation/base`.*
+  done 2026-10-27 on `feature/ui-redesign-foundation/base`; Phase 1 (Player)
+  done 2026-10-27 on `feature/ui-redesign-player/base`.*
 
 #### User & Profile
 - [x] **User First Name** — add `first_name` field to `users` table; required on signup (falls back to username); editable in Profile modal; displayed throughout the app in place of bare username
@@ -505,10 +506,12 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
   downloading a single, or have the album download adopt/rename an existing
   un-numbered file with the same title. Confirmed with real data 2026-10-04
   (Daft Punk — The Game of Love). See `ytdlp_audio.py` `_finalize_downloads`.
-- [ ] **`/api/config/default-cover` returns 404** — no fallback image is served
+- [x] **`/api/config/default-cover` returns 404** — no fallback image is served
   when a track has no cover art; the frontend should get a real placeholder
   image or a documented 204/blank response instead of a bare 404. Found
-  2026-06-28 during HLS playback testing.
+  2026-06-28 during HLS playback testing. *Fixed 2026-10-27 in UI redesign
+  Phase 1: the endpoint now serves a bundled SVG placeholder when no image is
+  set.*
 
 ### Explicitly out of scope
 - ~~Media Session API~~ — no need for lock-screen controls or headphone buttons

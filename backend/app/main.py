@@ -96,6 +96,7 @@ async def _playback_loop() -> None:
                 "type": media.type.value.lower(),
                 "duration_seconds": media.duration_seconds,
                 "cover_url": f"/api/library/media/{media.id}/cover",
+                "is_bumper": media.is_bumper,
             },
         })
         await ws_manager.broadcast({"event": "queue_updated"})

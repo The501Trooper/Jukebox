@@ -379,6 +379,7 @@ class AppConfigResponse(BaseModel):
     ytdlp_audio_format: str
     wifi_network_name: str
     guest_address: str
+    player_up_next_seconds: int
 
 
 _ALLOWED_YTDLP_FORMATS = {"mkv", "mp4", "webm", "mov"}
@@ -397,6 +398,8 @@ class AppConfigUpdate(BaseModel):
     ytdlp_audio_format: str | None = None
     wifi_network_name: str | None = Field(None, max_length=64)
     guest_address: str | None = Field(None, max_length=255)
+    # Seconds before a track ends that /player shows the Up Next card; 0 = off
+    player_up_next_seconds: int | None = Field(None, ge=0, le=30)
 
     @field_validator("wifi_network_name")
     @classmethod
@@ -476,6 +479,7 @@ async def get_config(
         ytdlp_audio_format=await _get_config_value(db, "ytdlp_audio_format"),
         wifi_network_name=await _get_config_value(db, "wifi_network_name"),
         guest_address=await _get_config_value(db, "guest_address"),
+        player_up_next_seconds=int(await _get_config_value(db, "player_up_next_seconds")),
     )
 
 

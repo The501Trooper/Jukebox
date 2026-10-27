@@ -231,6 +231,7 @@ npx playwright test tests/queue.spec.ts
 - `tests/library.spec.ts` — browse Artist → Album → Track, search, type/genre/decade filters
 - `tests/queue.spec.ts` — enqueue from the library, drag-reorder (`@dnd-kit`), remove, clear queue
 - `tests/playback.spec.ts` — pause/resume, volume, skip — driven by real FFmpeg playback of the fixture tracks
+- `tests/player.spec.ts` — `/player` title card ("Added by"), Up Next window and the `0` = off setting, track-change swap, video lower-third fading after 5 s, bumpers hiding the cards, and the empty state. These tests don't use real playback: `/api/now-playing`, `/api/queue` and `/api/config` are stubbed with `page.route`, and `/ws/state` is intercepted with `page.routeWebSocket` so a test can push `playback_tick` / `now_playing_changed` events itself. The fixture tracks are only 2 s long, too short to watch these states. The file also covers the Settings → App "Up Next card" field.
 - `tests/settings.spec.ts` — theme switch (auto/light/dark), admin Library tab shows the seeded media root
 - `tests/downloader.spec.ts` — YouTube download modal: Video/Audio toggle, audio mode accepts album links and rejects playlists, video mode still asks for artist/title (the `POST /api/admin/ytdlp` call is intercepted with `page.route`, so nothing is downloaded); Settings → Downloader "Convert downloads to preferred format" count and confirm step (preview and convert requests intercepted)
 

@@ -488,6 +488,11 @@ function AppTab() {
   const [bumperEligible, setBumperEligible] = useState<number | null>(null)
   const [bumperFeedback, setBumperFeedback] = useState('')
 
+  // Player: Up Next card duration in seconds (loaded with the rest, see connectLoaded)
+  const [upNextDraft, setUpNextDraft] = useState('')
+  const [upNextSaving, setUpNextSaving] = useState(false)
+  const [upNextFeedback, setUpNextFeedback] = useState('')
+
   // Guest onboarding ("Join from your phone")
   const [connectLoaded, setConnectLoaded] = useState(false)
   const [wifiDraft, setWifiDraft] = useState('')
@@ -496,7 +501,12 @@ function AppTab() {
   const [connectFeedback, setConnectFeedback] = useState('')
 
   useEffect(() => {
+    // Under StrictMode this effect runs twice. Without the guard, the first
+    // run's response enables the fields and the second overwrites whatever
+    // the admin typed in between.
+    let cancelled = false
     apiGetConfig().then(cfg => {
+      if (cancelled) return
       setWifiDraft(cfg.wifi_network_name)
       setAddressDraft(cfg.guest_address)
       setConnectLoaded(true)
@@ -507,8 +517,10 @@ function AppTab() {
       setHasDefaultCover(cfg.has_default_cover_art)
       setBumpersEnabled(cfg.bumpers_enabled)
       setBumperInterval(String(cfg.bumper_interval_songs))
+      setUpNextDraft(String(cfg.player_up_next_seconds))
     }).catch(() => {})
     apiBumpersStatus().then(bs => setBumperEligible(bs.eligible_count)).catch(() => {})
+    return () => { cancelled = true }
   }, [])
 
   async function handleToggleBumpersEnabled(next: boolean) {
@@ -586,6 +598,26 @@ function AppTab() {
       setCoverFeedback('Failed to remove')
     } finally {
       setCoverUploading(false)
+    }
+  }
+
+  async function handleSaveUpNext() {
+    const val = parseInt(upNextDraft, 10)
+    if (isNaN(val) || val < 0 || val > 30) {
+      setUpNextFeedback('Use 0–30')
+      return
+    }
+    setUpNextSaving(true)
+    setUpNextFeedback('')
+    try {
+      await apiUpdateConfig({ player_up_next_seconds: val })
+      setUpNextDraft(String(val))
+      setUpNextFeedback('Saved')
+      setTimeout(() => setUpNextFeedback(''), 2000)
+    } catch {
+      setUpNextFeedback('Failed to save')
+    } finally {
+      setUpNextSaving(false)
     }
   }
 
@@ -709,6 +741,49 @@ function AppTab() {
               >
                 Remove
               </button>
+            )}
+          </div>
+        </div>
+      </div>
+      <div style={s.section}>
+        <div style={s.sectionLabel}>Player</div>
+        <div style={s.row}>
+          <div>
+            <label style={s.fieldLabel} htmlFor="cfg-up-next">Up Next card</label>
+            <div style={s.fieldHint}>
+              {upNextDraft === '0'
+                ? 'Turned off. The Player never shows the Up Next card.'
+                : 'Seconds before a track ends that the Player shows the Up Next card. Use 0 to turn it off.'}
+              {' '}A Player picks up changes the next time it loads.
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <input
+              id="cfg-up-next"
+              style={{ ...s.input, width: 56, textAlign: 'center' }}
+              type="number"
+              min={0}
+              max={30}
+              value={upNextDraft}
+              onChange={e => setUpNextDraft(e.target.value)}
+              disabled={!connectLoaded || upNextSaving}
+            />
+            <button
+              style={{
+                ...s.smallBtn,
+                background: 'var(--text-primary)',
+                color: 'var(--bg-primary)',
+                opacity: upNextSaving ? 0.5 : 1,
+              }}
+              onClick={handleSaveUpNext}
+              disabled={!connectLoaded || upNextSaving}
+            >
+              Save
+            </button>
+            {upNextFeedback && (
+              <span style={{ fontSize: 11, color: upNextFeedback === 'Saved' ? 'var(--text-info)' : 'var(--text-danger)' }}>
+                {upNextFeedback}
+              </span>
             )}
           </div>
         </div>
