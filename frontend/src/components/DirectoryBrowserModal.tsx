@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
-import { IconFolder, IconCornerLeftUp, IconX } from '@tabler/icons-react'
+import { FolderIcon, CornerLeftUpIcon, XIcon } from 'lucide-react'
 import { apiBrowseDirectories, type BrowseEntry } from '../api/admin'
 
 interface Props {
@@ -49,7 +49,7 @@ export default function DirectoryBrowserModal({ initialPath, onSelect, onClose }
         <div style={s.header}>
           <span style={s.title}>Choose a Folder</span>
           <button style={s.close} aria-label="Close" onClick={onClose}>
-            <IconX size={18} />
+            <XIcon size={18} />
           </button>
         </div>
 
@@ -64,7 +64,7 @@ export default function DirectoryBrowserModal({ initialPath, onSelect, onClose }
             <div style={s.list}>
               {parent !== null && (
                 <button style={s.row} onClick={() => load(parent)}>
-                  <IconCornerLeftUp size={16} />
+                  <CornerLeftUpIcon size={16} />
                   <span>..</span>
                 </button>
               )}
@@ -73,7 +73,7 @@ export default function DirectoryBrowserModal({ initialPath, onSelect, onClose }
               ) : (
                 directories.map(dir => (
                   <button key={dir.path} style={s.row} onClick={() => load(dir.path)}>
-                    <IconFolder size={16} />
+                    <FolderIcon size={16} />
                     <span style={s.rowName}>{dir.name}</span>
                   </button>
                 ))

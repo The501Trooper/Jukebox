@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { IconX } from '@tabler/icons-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useUiStore } from '../store/uiStore'
 import { useAuthStore } from '../store/authStore'
 import { apiGetConnectInfo, type ConnectInfo } from '../api/admin'
+import { Dialog } from './ui/Dialog'
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
@@ -25,14 +25,6 @@ export default function ConnectModal() {
   useEffect(() => {
     apiGetConnectInfo().then(setInfo).catch(() => setError(true))
   }, [])
-
-  useEffect(() => {
-    function handleEsc(e: KeyboardEvent) {
-      if (e.key === 'Escape') setConnectOpen(false)
-    }
-    document.addEventListener('keydown', handleEsc)
-    return () => document.removeEventListener('keydown', handleEsc)
-  }, [setConnectOpen])
 
   function openAppSettings() {
     setConnectOpen(false)
@@ -64,92 +56,43 @@ export default function ConnectModal() {
   }
 
   return (
-    <div
-      style={st.overlay}
-      onMouseDown={(e) => { if (e.target === e.currentTarget) setConnectOpen(false) }}
-    >
-      <div style={st.card} role="dialog" aria-modal="true" aria-label="Join from your phone">
-        <div style={st.header}>
-          <span style={st.title}>Join from your phone</span>
-          <button style={st.close} aria-label="Close" onClick={() => setConnectOpen(false)}>
-            <IconX size={18} />
-          </button>
-        </div>
+    <Dialog title="Join from your phone" onClose={() => setConnectOpen(false)} maxWidth={420}>
+      {error && <div style={st.dim}>Couldn't load connection info.</div>}
+      {!info && !error && <div style={st.dim}>Loading…</div>}
+      {info && (
+        <>
+          <div style={st.heading}>Play your own music</div>
+          <div style={st.subheading}>Add songs to the {info.jukebox_name} queue from your phone</div>
 
-        <div style={st.body}>
-          {error && <div style={st.dim}>Couldn't load connection info.</div>}
-          {!info && !error && <div style={st.dim}>Loading…</div>}
-          {info && (
-            <>
-              <div style={st.heading}>Play your own music</div>
-              <div style={st.subheading}>Add songs to the {info.jukebox_name} queue from your phone</div>
+          {steps.map((step, i) => (
+            <div key={step.label} style={st.step}>
+              <div style={st.num} aria-hidden="true">{i + 1}</div>
+              <div style={st.stepContent}>
+                <div style={st.stepLabel}>{step.label}</div>
+                {step.body}
+              </div>
+            </div>
+          ))}
 
-              {steps.map((step, i) => (
-                <div key={step.label} style={st.step}>
-                  <div style={st.num} aria-hidden="true">{i + 1}</div>
-                  <div style={st.stepContent}>
-                    <div style={st.stepLabel}>{step.label}</div>
-                    {step.body}
-                  </div>
-                </div>
-              ))}
-
-              {!url && (
-                <div style={st.notice} role="status">
-                  {isAdmin ? (
-                    <>
-                      The guest address hasn't been set up yet.{' '}
-                      <button style={st.link} onClick={openAppSettings}>Set it in Settings → App</button>
-                    </>
-                  ) : (
-                    'Ask an admin to finish setting this up.'
-                  )}
-                </div>
+          {!url && (
+            <div style={st.notice} role="status">
+              {isAdmin ? (
+                <>
+                  The guest address hasn't been set up yet.{' '}
+                  <button style={st.link} onClick={openAppSettings}>Set it in Settings → App</button>
+                </>
+              ) : (
+                'Ask an admin to finish setting this up.'
               )}
-            </>
+            </div>
           )}
-        </div>
-      </div>
-    </div>
+        </>
+      )}
+    </Dialog>
   )
 }
 
 const st: Record<string, React.CSSProperties> = {
-  overlay: {
-    position: 'fixed',
-    inset: 0,
-    background: 'rgba(0,0,0,0.4)',
-    zIndex: 100,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  card: {
-    background: 'var(--bg-primary)',
-    border: '0.5px solid var(--border-tertiary)',
-    borderRadius: 'var(--radius-lg)',
-    width: '100%',
-    maxWidth: 420,
-    margin: 16,
-    boxShadow: '0 8px 32px rgba(0,0,0,0.18)',
-    display: 'flex',
-    flexDirection: 'column',
-    maxHeight: '90vh',
-  },
-  header: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: '14px 16px',
-    borderBottom: '0.5px solid var(--border-tertiary)',
-    flexShrink: 0,
-  },
-  title: { fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' },
-  close: {
-    background: 'transparent', border: 'none', cursor: 'pointer',
-    color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', padding: 4, borderRadius: 6,
-  },
-  body: { padding: '20px 24px 24px', overflowY: 'auto', flex: 1 },
   dim: { fontSize: 13, color: 'var(--text-secondary)', textAlign: 'center', padding: '24px 0' },
   heading: { fontSize: 22, fontWeight: 600, color: 'var(--text-primary)', textAlign: 'center' },
   subheading: { fontSize: 14, color: 'var(--text-secondary)', textAlign: 'center', marginTop: 4, marginBottom: 8 },

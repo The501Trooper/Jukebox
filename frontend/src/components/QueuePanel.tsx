@@ -15,7 +15,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { IconGripVertical, IconTrash, IconX, IconPlaylist, IconAlertTriangle } from '@tabler/icons-react'
+import { GripVerticalIcon, Trash2Icon, XIcon, ListMusicIcon, TriangleAlertIcon } from 'lucide-react'
 import { useQueueStore } from '../store/queueStore'
 import { useUiStore } from '../store/uiStore'
 import { useAuthStore } from '../store/authStore'
@@ -72,7 +72,7 @@ function SortableItem({ item, isSelected, onSelect }: { item: QueueItem; isSelec
         style={styles.grip}
         aria-label="Drag to reorder"
       >
-        <IconGripVertical size={14} aria-hidden="true" />
+        <GripVerticalIcon size={14} aria-hidden="true" />
       </button>
 
       {/* Tap zone: clicking/tapping cover art or track info toggles selection */}
@@ -95,7 +95,7 @@ function SortableItem({ item, isSelected, onSelect }: { item: QueueItem; isSelec
       <div style={styles.status}>
         {item.is_missing ? (
           <span title="File not found on disk" style={{ color: 'var(--text-warning, #f59e0b)', display: 'flex' }}>
-            <IconAlertTriangle size={14} aria-label="File missing" />
+            <TriangleAlertIcon size={14} aria-label="File missing" />
           </span>
         ) : item.status === 'playing' ? (
           <span style={{ fontSize: 10, color: 'var(--text-info)', fontWeight: 500 }}>NOW</span>
@@ -109,7 +109,7 @@ function SortableItem({ item, isSelected, onSelect }: { item: QueueItem; isSelec
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => { e.stopPropagation(); handleRemove() }}
         >
-          <IconX size={14} aria-hidden="true" />
+          <XIcon size={14} aria-hidden="true" />
         </button>
       )}
     </div>
@@ -172,7 +172,7 @@ export default function QueuePanel() {
               title="Playlists"
               onClick={() => setPlaylistsOpen(true)}
             >
-              <IconPlaylist size={14} aria-hidden="true" />
+              <ListMusicIcon size={14} aria-hidden="true" />
             </button>
           )}
           {activeItems.length > 0 && (
@@ -182,7 +182,7 @@ export default function QueuePanel() {
               onClick={handleClear}
               onBlur={() => setConfirmClear(false)}
             >
-              <IconTrash size={14} aria-hidden="true" />
+              <Trash2Icon size={14} aria-hidden="true" />
               {confirmClear && <span style={{ fontSize: 11, marginLeft: 4 }}>Sure?</span>}
             </button>
           )}

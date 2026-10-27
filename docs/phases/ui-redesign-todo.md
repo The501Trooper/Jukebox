@@ -1,6 +1,6 @@
 # UI Redesign (Jukebox · Player · Kiosk · Admin) — TODO
 
-**Status:** Planned 2026-10-27, not started
+**Status:** In progress. Phase 0 (Foundation) implemented 2026-10-27; Phase 1 next.
 **Base branch:** `feature/ui-redesign/base`. It is based on
 `feature/guest-join-info-panel/base` because the redesign restyles
 `ConnectModal`, so merge that branch first.
@@ -66,19 +66,19 @@ No layout changes. The app should look like today, restyled with the new
 tokens.
 
 ### Frontend
-- [ ] Add `@fontsource/barlow` (400/500/700) and `@fontsource/barlow-condensed`
+- [x] Add `@fontsource/barlow` (400/500/700) and `@fontsource/barlow-condensed`
       (400/600), and import them in `main.tsx`.
-- [ ] `index.css`: replace the `:root` tokens with the Hybrid set:
+- [x] `index.css`: replace the `:root` tokens with the Hybrid set:
       `--color-bg/surface/text/divider`, `--color-accent` + 100–900,
       `--color-neutral-500…800`, `--space-1…8`,
       `--radius-sm:4px / --radius-md:8px`, `--shadow-sm/md/lg`,
       `--font-heading/body`. Add dark overrides for both
       `prefers-color-scheme` and `[data-theme="dark"]`, as today.
-- [ ] Map the old token names (`--bg-primary`, `--text-secondary`, …) onto the
+- [x] Map the old token names (`--bg-primary`, `--text-secondary`, …) onto the
       new ones as aliases so untouched components keep working. Remove the
       aliases in Phase 5.
-- [ ] Global focus ring: `:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px }`.
-- [ ] Shared primitives in `components/ui/`, inline-style based to match the
+- [x] Global focus ring: `:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px }`.
+- [x] Shared primitives in `components/ui/`, inline-style based to match the
       codebase:
       - `Button` (primary/secondary/ghost, sizes 36/44)
       - `IconButton` (required `aria-label`)
@@ -87,12 +87,24 @@ tokens.
         Esc/backdrop to close, focus trap)
       - `SegmentedControl` (`aria-pressed`)
       - `TwoTapButton` (the "Clear all?" / "Confirm?" pattern; blur cancels)
-- [ ] Swap Tabler for Lucide in every component (a mechanical 1:1 swap of
-      the nearest icons), then uninstall `@tabler/icons-react`.
+
+      Button and segmented-control looks live as `.btn*` / `.seg*` classes in
+      `index.css`, because they need `:hover`/`:active`. `ConnectModal` now
+      uses `Dialog` as the first consumer.
+- [x] Swap Tabler for Lucide in every component (a mechanical 1:1 swap of
+      the nearest icons), then uninstall `@tabler/icons-react`. Uses the
+      `*Icon` export names (e.g. `XIcon`, `UserIcon`) so they can't collide
+      with types like `User`. Stroke 1.5 is set once via `LucideProvider` in
+      `main.tsx`. Video icons are now `ClapperboardIcon`, per the handoff.
 
 ### Verification
-- [ ] `npm run build` is clean and `npx playwright test` shows no new failures.
-- [ ] Visual spot check in light, dark and auto at 375px and 1280px.
+- [x] `npm run build` is clean. `npx playwright test`: 27/33 on the first run; on
+      rerun only the 3 queue drag/remove/clear specs and the settings
+      media-root strict-mode spec failed. Both are existing failures: the dev
+      backend's live playback loop plays the fixture tracks and removes them
+      from the queue mid-test, and the media-root text matches two elements.
+      `connect.spec.ts` (now on the `Dialog` primitive) passes 4/4. (2026-10-27 @claude)
+- [x] Visual spot check in light and dark at 375px and 1280px, including the user menu. (2026-10-27 @claude)
 
 ---
 

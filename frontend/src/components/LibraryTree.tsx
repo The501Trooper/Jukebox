@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react'
 import {
-  IconChevronDown,
-  IconChevronRight,
-  IconVolume,
-  IconSearch,
-  IconX,
-  IconMicrophone,
-  IconVideo,
-  IconPlus,
-  IconDownload,
-  IconAdjustments,
-  IconSortAscendingLetters,
-  IconSortDescendingLetters,
-} from '@tabler/icons-react'
+  ChevronDownIcon,
+  ChevronRightIcon,
+  Volume2Icon,
+  SearchIcon,
+  XIcon,
+  MicVocalIcon,
+  ClapperboardIcon,
+  PlusIcon,
+  DownloadIcon,
+  SlidersHorizontalIcon,
+  ArrowDownAZIcon,
+  ArrowDownZAIcon,
+} from 'lucide-react'
 import { useLibraryStore } from '../store/libraryStore'
 import { usePlayerStore } from '../store/playerStore'
 import { useAuthStore } from '../store/authStore'
@@ -73,7 +73,7 @@ function SearchResults({ results, onEnqueue, sortDir }: { results: SearchResult;
         <SearchSection label="ARTISTS">
           {artists.map((a) => (
             <div key={a.id} style={searchStyles.row}>
-              <IconMicrophone size={13} aria-hidden="true" style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
+              <MicVocalIcon size={13} aria-hidden="true" style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.name}</span>
             </div>
           ))}
@@ -109,7 +109,7 @@ function SearchResults({ results, onEnqueue, sortDir }: { results: SearchResult;
                 aria-label={`Add ${t.title} to queue`}
                 onClick={() => onEnqueue(t)}
               >
-                <IconPlus size={12} aria-hidden="true" />
+                <PlusIcon size={12} aria-hidden="true" />
               </button>
             </div>
           ))}
@@ -134,7 +134,7 @@ function SearchResults({ results, onEnqueue, sortDir }: { results: SearchResult;
                 aria-label={`Add ${v.title} to queue`}
                 onClick={() => onEnqueue(v)}
               >
-                <IconPlus size={12} aria-hidden="true" />
+                <PlusIcon size={12} aria-hidden="true" />
               </button>
             </div>
           ))}
@@ -282,14 +282,14 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
               aria-label="Download from YouTube"
               title="Download from YouTube"
             >
-              <IconDownload size={14} aria-hidden="true" />
+              <DownloadIcon size={14} aria-hidden="true" />
             </button>
           )}
         </div>
 
         {/* Search input */}
         <div style={styles.searchBox}>
-          <IconSearch size={13} aria-hidden="true" style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
+          <SearchIcon size={13} aria-hidden="true" style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
           <input
             ref={searchInputRef}
             type="text"
@@ -305,7 +305,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
               onClick={() => setQuery('')}
               aria-label="Clear search"
             >
-              <IconX size={12} aria-hidden="true" />
+              <XIcon size={12} aria-hidden="true" />
             </button>
           )}
         </div>
@@ -329,7 +329,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
             aria-label="More filters"
             title="More filters"
           >
-            <IconAdjustments size={14} aria-hidden="true" />
+            <SlidersHorizontalIcon size={14} aria-hidden="true" />
           </button>
         </div>
 
@@ -343,8 +343,8 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
               title={sortDir === 'asc' ? 'Sort: A to Z' : 'Sort: Z to A'}
             >
               {sortDir === 'asc'
-                ? <IconSortAscendingLetters size={14} aria-hidden="true" />
-                : <IconSortDescendingLetters size={14} aria-hidden="true" />
+                ? <ArrowDownAZIcon size={14} aria-hidden="true" />
+                : <ArrowDownZAIcon size={14} aria-hidden="true" />
               }
             </button>
             <select
@@ -386,7 +386,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
               aria-label="Reset filters"
               title="Reset filters"
             >
-              <IconX size={14} aria-hidden="true" />
+              <XIcon size={14} aria-hidden="true" />
             </button>
           </div>
         )}
@@ -426,8 +426,8 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
                   onKeyDown={(e) => e.key === 'Enter' && handleUnknownArtistClick()}
                 >
                   {isOpen
-                    ? <IconChevronDown size={14} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
-                    : <IconChevronRight size={14} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
+                    ? <ChevronDownIcon size={14} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
+                    : <ChevronRightIcon size={14} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
                   }
                   <span style={{ color: 'var(--text-tertiary)', fontStyle: 'italic' }}>Unknown Artist</span>
                 </div>
@@ -441,10 +441,10 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
                       onKeyDown={(e) => e.key === 'Enter' && handleMusicVideosClick('unattributed')}
                     >
                       {mvOpen
-                        ? <IconChevronDown size={14} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
-                        : <IconChevronRight size={14} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
+                        ? <ChevronDownIcon size={14} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
+                        : <ChevronRightIcon size={14} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
                       }
-                      <IconVideo size={16} aria-hidden="true" style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
+                      <ClapperboardIcon size={16} aria-hidden="true" style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
                       <span>Music Videos</span>
                     </div>
                     {mvOpen && videos.map((video) => {
@@ -457,8 +457,8 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
                           aria-current={isPlaying ? 'true' : undefined}
                         >
                           {isPlaying
-                            ? <IconVolume size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
-                            : <IconVideo size={13} aria-hidden="true" style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
+                            ? <Volume2Icon size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
+                            : <ClapperboardIcon size={13} aria-hidden="true" style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
                           }
                           <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {video.title}
@@ -470,7 +470,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
                             aria-label={`Add ${video.title} to queue`}
                             onClick={() => handleTrackClick(video)}
                           >
-                            <IconPlus size={12} aria-hidden="true" />
+                            <PlusIcon size={12} aria-hidden="true" />
                           </button>
                         </div>
                       )
@@ -507,8 +507,8 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
                   onKeyDown={(e) => e.key === 'Enter' && handleArtistClick(artist.id)}
                 >
                   {isOpen
-                    ? <IconChevronDown size={14} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
-                    : <IconChevronRight size={14} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
+                    ? <ChevronDownIcon size={14} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
+                    : <ChevronRightIcon size={14} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
                   }
                   <span>{artist.name}</span>
                 </div>
@@ -529,8 +529,8 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
                             onKeyDown={(e) => e.key === 'Enter' && handleAlbumClick(album.id)}
                           >
                             {albumOpen
-                              ? <IconChevronDown size={14} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
-                              : <IconChevronRight size={14} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
+                              ? <ChevronDownIcon size={14} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
+                              : <ChevronRightIcon size={14} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
                             }
                             <CoverArt url={album.cover_url} type="audio" size={20} radius={3} />
                             <span>{album.title}</span>
@@ -546,7 +546,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
                                 aria-current={isPlaying ? 'true' : undefined}
                               >
                                 {isPlaying
-                                  ? <IconVolume size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
+                                  ? <Volume2Icon size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
                                   : <span style={styles.trackNum}>{track.track_number ?? ''}</span>
                                 }
                                 <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -559,7 +559,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
                                   aria-label={`Add ${track.title} to queue`}
                                   onClick={() => handleTrackClick(track)}
                                 >
-                                  <IconPlus size={12} aria-hidden="true" />
+                                  <PlusIcon size={12} aria-hidden="true" />
                                 </button>
                               </div>
                             )
@@ -579,10 +579,10 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
                           onKeyDown={(e) => e.key === 'Enter' && handleMusicVideosClick(String(artist.id))}
                         >
                           {mvOpen
-                            ? <IconChevronDown size={14} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
-                            : <IconChevronRight size={14} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
+                            ? <ChevronDownIcon size={14} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
+                            : <ChevronRightIcon size={14} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
                           }
-                          <IconVideo size={16} aria-hidden="true" style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
+                          <ClapperboardIcon size={16} aria-hidden="true" style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
                           <span>Music Videos</span>
                         </div>
                         {mvOpen && artistVideos.map((video) => {
@@ -595,8 +595,8 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
                               aria-current={isPlaying ? 'true' : undefined}
                             >
                               {isPlaying
-                                ? <IconVolume size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
-                                : <IconVideo size={13} aria-hidden="true" style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
+                                ? <Volume2Icon size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
+                                : <ClapperboardIcon size={13} aria-hidden="true" style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
                               }
                               <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {video.title}
@@ -608,7 +608,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
                                 aria-label={`Add ${video.title} to queue`}
                                 onClick={() => handleTrackClick(video)}
                               >
-                                <IconPlus size={12} aria-hidden="true" />
+                                <PlusIcon size={12} aria-hidden="true" />
                               </button>
                             </div>
                           )

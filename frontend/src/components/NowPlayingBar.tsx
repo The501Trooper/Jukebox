@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  IconPlayerSkipForward,
-  IconPlayerPlay,
-  IconPlayerPause,
-  IconVolume,
-  IconAlertTriangle,
-} from '@tabler/icons-react'
+  SkipForwardIcon,
+  PlayIcon,
+  PauseIcon,
+  Volume2Icon,
+  TriangleAlertIcon,
+} from 'lucide-react'
 import { usePlayerStore, hlsRef, videoElRef } from '../store/playerStore'
 import { useAuthStore } from '../store/authStore'
 import { useUiStore } from '../store/uiStore'
@@ -130,12 +130,12 @@ export default function NowPlayingBar() {
                 onClick={handlePlayPause}
               >
                 {status === 'playing'
-                  ? <IconPlayerPause size={18} aria-hidden="true" />
-                  : <IconPlayerPlay size={18} aria-hidden="true" />
+                  ? <PauseIcon size={18} aria-hidden="true" />
+                  : <PlayIcon size={18} aria-hidden="true" />
                 }
               </button>
               <button style={{ ...styles.ctrl, ...(nowPlaying ? {} : styles.ctrlDisabled) }} aria-label="Skip forward" disabled={!nowPlaying} onClick={handleSkip}>
-                <IconPlayerSkipForward size={18} aria-hidden="true" />
+                <SkipForwardIcon size={18} aria-hidden="true" />
               </button>
             </div>
 
@@ -145,7 +145,7 @@ export default function NowPlayingBar() {
                 aria-label="Volume"
                 onClick={() => setShowVolume(!showVolume)}
               >
-                <IconVolume size={18} aria-hidden="true" />
+                <Volume2Icon size={18} aria-hidden="true" />
               </button>
               {showVolume && (
                 <div style={styles.volumePopover}>
@@ -187,7 +187,7 @@ export default function NowPlayingBar() {
             disabled={!nowPlaying}
             onClick={handleReportIssue}
           >
-            <IconAlertTriangle size={14} aria-hidden="true" />
+            <TriangleAlertIcon size={14} aria-hidden="true" />
             {reportConfirm && <span style={{ fontSize: 11, marginLeft: 4 }}>Issue?</span>}
           </button>
         )}

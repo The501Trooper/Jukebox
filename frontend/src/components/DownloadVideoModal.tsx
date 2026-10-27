@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { IconX, IconDownload, IconCheck, IconAlertCircle } from '@tabler/icons-react'
+import { XIcon, DownloadIcon, CheckIcon, CircleAlertIcon } from 'lucide-react'
 import { useUiStore } from '../store/uiStore'
 import { startDownload } from '../api/client'
 
@@ -166,11 +166,11 @@ export default function DownloadVideoModal() {
         {/* Header */}
         <div style={styles.header}>
           <span style={styles.headerTitle}>
-            <IconDownload size={14} aria-hidden="true" style={{ marginRight: 6 }} />
+            <DownloadIcon size={14} aria-hidden="true" style={{ marginRight: 6 }} />
             Download from YouTube
           </span>
           <button style={styles.closeBtn} onClick={close} aria-label="Close">
-            <IconX size={14} aria-hidden="true" />
+            <XIcon size={14} aria-hidden="true" />
           </button>
         </div>
 
@@ -281,7 +281,7 @@ export default function DownloadVideoModal() {
         {/* Step 4: Success */}
         {step === 'success' && (
           <div style={styles.centeredBody}>
-            <IconCheck size={32} style={{ color: 'var(--text-primary)', marginBottom: 8 }} aria-hidden="true" />
+            <CheckIcon size={32} style={{ color: 'var(--text-primary)', marginBottom: 8 }} aria-hidden="true" />
             <div style={styles.statusText}>
               {ytdlpResult?.mode === 'audio' && !ytdlpResult.added ? 'Already in library' : 'Added to library!'}
             </div>
@@ -309,7 +309,7 @@ export default function DownloadVideoModal() {
         {step === 'error' && (
           <>
             <div style={styles.centeredBody}>
-              <IconAlertCircle size={32} style={{ color: 'var(--text-danger)', marginBottom: 8 }} aria-hidden="true" />
+              <CircleAlertIcon size={32} style={{ color: 'var(--text-danger)', marginBottom: 8 }} aria-hidden="true" />
               <div style={{ ...styles.statusText, color: 'var(--text-danger)' }}>Download failed</div>
               <div style={{ ...styles.statusSub, maxHeight: 120, overflowY: 'auto', textAlign: 'left', background: 'var(--bg-secondary)', padding: '8px 10px', borderRadius: 6, marginTop: 8 }}>
                 {errorMsg}

@@ -404,7 +404,8 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
   marks, modest rounding) and swaps Tabler for Lucide icons. Work runs in six
   phases (0 Foundation → 1 Player → 2 Queue → 3 Library → 4 Menu/Kiosk →
   5 Admin), each on its own branch. Planned 2026-10-27; see
-  `docs/phases/ui-redesign-todo.md`.
+  `docs/phases/ui-redesign-todo.md`. *🔄 In progress: Phase 0 (Foundation)
+  done 2026-10-27 on `feature/ui-redesign-foundation/base`.*
 
 #### User & Profile
 - [x] **User First Name** — add `first_name` field to `users` table; required on signup (falls back to username); editable in Profile modal; displayed throughout the app in place of bare username

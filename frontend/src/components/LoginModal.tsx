@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { IconX } from '@tabler/icons-react'
+import { XIcon } from 'lucide-react'
 import { useUiStore } from '../store/uiStore'
 import { useAuthStore } from '../store/authStore'
 
@@ -71,7 +71,7 @@ export default function LoginModal() {
         <div style={styles.header}>
           <span style={styles.title}>{isRegister ? 'Create account' : 'Sign in'}</span>
           <button style={styles.close} aria-label="Close" onClick={() => setLoginOpen(false)}>
-            <IconX size={18} />
+            <XIcon size={18} />
           </button>
         </div>
 

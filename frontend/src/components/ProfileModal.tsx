@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
-import { IconX, IconPlus, IconEdit, IconCheck } from '@tabler/icons-react'
+import { XIcon, PlusIcon, SquarePenIcon, CheckIcon } from 'lucide-react'
 import { useUiStore } from '../store/uiStore'
 import { useAuthStore } from '../store/authStore'
 import { apiRecentHistory, apiTopHistory, type HistoryEntry } from '../api/history'
@@ -55,7 +55,7 @@ function HistoryList({ entries, loading, showCount }: {
             onClick={() => handleEnqueue(e.media_id)}
             disabled={!!enqueueing[e.media_id]}
           >
-            <IconPlus size={14} />
+            <PlusIcon size={14} />
           </button>
         </div>
       ))}
@@ -140,7 +140,7 @@ export default function ProfileModal() {
         <div style={st.header}>
           <span style={st.title}>Profile</span>
           <button style={st.close} aria-label="Close profile" onClick={() => setProfileOpen(false)}>
-            <IconX size={18} />
+            <XIcon size={18} />
           </button>
         </div>
 
@@ -178,10 +178,10 @@ export default function ProfileModal() {
                         maxLength={64}
                       />
                       <button style={st.iconBtn} aria-label="Save name" onClick={saveFirstName} disabled={savingName}>
-                        <IconCheck size={14} />
+                        <CheckIcon size={14} />
                       </button>
                       <button style={st.iconBtn} aria-label="Cancel" onClick={() => setEditingName(false)} disabled={savingName}>
-                        <IconX size={14} />
+                        <XIcon size={14} />
                       </button>
                     </div>
                   ) : (
@@ -193,7 +193,7 @@ export default function ProfileModal() {
                           aria-label="Edit first name"
                           onClick={() => { setNameInput(user.first_name ?? user.username); setNameError(''); setEditingName(true) }}
                         >
-                          <IconEdit size={14} />
+                          <SquarePenIcon size={14} />
                         </button>
                       )}
                     </div>

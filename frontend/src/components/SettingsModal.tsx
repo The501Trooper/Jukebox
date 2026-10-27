@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { IconX, IconTrash, IconCheck, IconChevronDown, IconChevronRight } from '@tabler/icons-react'
+import { XIcon, Trash2Icon, CheckIcon, ChevronDownIcon, ChevronRightIcon } from 'lucide-react'
 import { useUiStore, UI_SCALE_OPTIONS, UI_SCALE_LABELS } from '../store/uiStore'
 import { useConfigStore } from '../store/configStore'
 import { useAuthStore } from '../store/authStore'
@@ -226,14 +226,14 @@ function UsersTab({ currentUserId }: { currentUserId: number }) {
                     disabled={pinSaving[user.id] || pinVal.length < 4}
                     aria-label="Save PIN"
                   >
-                    <IconCheck size={13} />
+                    <CheckIcon size={13} />
                   </button>
                   <button
                     style={s.iconBtn}
                     onClick={() => setPinEditing(p => { const n = { ...p }; delete n[user.id]; return n })}
                     aria-label="Cancel"
                   >
-                    <IconX size={13} />
+                    <XIcon size={13} />
                   </button>
                 </div>
               ) : (
@@ -265,7 +265,7 @@ function UsersTab({ currentUserId }: { currentUserId: number }) {
                   }}
                   onClick={() => handleDelete(user)}
                 >
-                  {deleteConfirm[user.id] ? 'Confirm?' : <IconTrash size={13} />}
+                  {deleteConfirm[user.id] ? 'Confirm?' : <Trash2Icon size={13} />}
                 </button>
               )}
             </div>
@@ -1130,7 +1130,7 @@ function LibraryTab() {
                 }}
                 onClick={() => handleDelete(row.root_id)}
               >
-                {deleteConfirm[row.root_id] ? 'Confirm?' : <IconTrash size={13} />}
+                {deleteConfirm[row.root_id] ? 'Confirm?' : <Trash2Icon size={13} />}
               </button>
             </div>
           ))}
@@ -1248,7 +1248,7 @@ function IssuesTab() {
           aria-expanded={expanded}
         >
           <span>Problem Files ({files.length})</span>
-          {expanded ? <IconChevronDown size={13} /> : <IconChevronRight size={13} />}
+          {expanded ? <ChevronDownIcon size={13} /> : <ChevronRightIcon size={13} />}
         </button>
 
         {expanded && (
@@ -1275,7 +1275,7 @@ function IssuesTab() {
                     }}
                     onClick={() => handleRemoveStatus(f.media_file_id)}
                   >
-                    {removeConfirm[f.media_file_id] ? 'Remove Status?' : <IconX size={13} />}
+                    {removeConfirm[f.media_file_id] ? 'Remove Status?' : <XIcon size={13} />}
                   </button>
                 </div>
               ))}
@@ -1560,7 +1560,7 @@ export default function SettingsModal() {
         <div style={s.header}>
           <span style={s.title}>Settings</span>
           <button style={s.close} aria-label="Close settings" onClick={() => setSettingsOpen(false)}>
-            <IconX size={18} />
+            <XIcon size={18} />
           </button>
         </div>
 

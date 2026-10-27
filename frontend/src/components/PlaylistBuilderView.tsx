@@ -7,7 +7,7 @@ import {
   SortableContext, arrayMove, useSortable, verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { IconGripVertical, IconX, IconArrowLeft, IconTrash } from '@tabler/icons-react'
+import { GripVerticalIcon, XIcon, ArrowLeftIcon, Trash2Icon } from 'lucide-react'
 import { navigate } from '../router'
 import { useUiStore } from '../store/uiStore'
 import { usePlaylistBuilderStore } from '../store/playlistBuilderStore'
@@ -46,7 +46,7 @@ function SortableItem({ item, onRemove }: { item: PlaylistItemDetail; onRemove: 
       onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHovered(false) }}
     >
       <button {...attributes} {...listeners} style={styles.grip} aria-label="Drag to reorder">
-        <IconGripVertical size={14} aria-hidden="true" />
+        <GripVerticalIcon size={14} aria-hidden="true" />
       </button>
       <CoverArt url={item.cover_url} type={item.type} size={32} radius={4} />
       <div style={styles.meta}>
@@ -64,7 +64,7 @@ function SortableItem({ item, onRemove }: { item: PlaylistItemDetail; onRemove: 
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => { e.stopPropagation(); onRemove() }}
         >
-          <IconX size={14} aria-hidden="true" />
+          <XIcon size={14} aria-hidden="true" />
         </button>
       )}
     </div>
@@ -139,7 +139,7 @@ export default function PlaylistBuilderView({ playlistId }: { playlistId: number
     <div style={styles.app}>
       <div style={styles.toolbar}>
         <button style={styles.backBtn} onClick={() => navigate('/')} aria-label="Back">
-          <IconArrowLeft size={16} aria-hidden="true" />
+          <ArrowLeftIcon size={16} aria-hidden="true" />
         </button>
         <input
           style={styles.nameInput}
@@ -156,7 +156,7 @@ export default function PlaylistBuilderView({ playlistId }: { playlistId: number
             onBlur={() => setConfirmDelete(false)}
             aria-label={confirmDelete ? 'Confirm delete playlist' : 'Delete playlist'}
           >
-            <IconTrash size={14} aria-hidden="true" />
+            <Trash2Icon size={14} aria-hidden="true" />
             {confirmDelete && <span style={{ fontSize: 11, marginLeft: 4 }}>Sure?</span>}
           </button>
         )}

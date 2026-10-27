@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { IconVolume, IconArrowsMaximize, IconArrowsMinimize, IconRefresh } from '@tabler/icons-react'
+import { Volume2Icon, Maximize2Icon, Minimize2Icon, RefreshCwIcon } from 'lucide-react'
 import { usePlayerStore } from '../store/playerStore'
 import { useUiStore } from '../store/uiStore'
 import type { NowPlaying } from '../api/types'
@@ -127,8 +127,8 @@ function TopControls() {
         onClick={toggleFullscreen}
       >
         {isFullscreen
-          ? <IconArrowsMinimize size={20} aria-hidden="true" />
-          : <IconArrowsMaximize size={20} aria-hidden="true" />
+          ? <Minimize2Icon size={20} aria-hidden="true" />
+          : <Maximize2Icon size={20} aria-hidden="true" />
         }
       </button>
       <button
@@ -136,7 +136,7 @@ function TopControls() {
         aria-label="Refresh page"
         onClick={refresh}
       >
-        <IconRefresh size={20} aria-hidden="true" />
+        <RefreshCwIcon size={20} aria-hidden="true" />
       </button>
     </div>
   )
@@ -145,7 +145,7 @@ function TopControls() {
 function AudioLockedOverlay() {
   return (
     <div style={styles.lockedOverlay} role="status" aria-live="polite">
-      <IconVolume size={28} color="rgba(255,255,255,0.8)" aria-hidden="true" />
+      <Volume2Icon size={28} color="rgba(255,255,255,0.8)" aria-hidden="true" />
       <span style={styles.lockedText}>Tap anywhere to enable audio</span>
     </div>
   )

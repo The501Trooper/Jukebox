@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
-import { IconX, IconArrowLeft, IconSparkles, IconPlaylist, IconPlus, IconPencil } from '@tabler/icons-react'
+import { XIcon, ArrowLeftIcon, SparklesIcon, ListMusicIcon, PlusIcon, PencilIcon } from 'lucide-react'
 import { navigate } from '../router'
 import { useUiStore } from '../store/uiStore'
 import { useAuthStore } from '../store/authStore'
@@ -206,14 +206,14 @@ export default function PlaylistsModal() {
         <div style={s.header}>
           {view !== 'type' ? (
             <button style={s.backBtn} onClick={handleBack} aria-label="Back">
-              <IconArrowLeft size={16} />
+              <ArrowLeftIcon size={16} />
             </button>
           ) : (
-            <IconPlaylist size={16} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} aria-hidden="true" />
+            <ListMusicIcon size={16} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} aria-hidden="true" />
           )}
           <span style={s.title}>{title}</span>
           <button style={s.closeBtn} aria-label="Close" onClick={() => setPlaylistsOpen(false)}>
-            <IconX size={18} />
+            <XIcon size={18} />
           </button>
         </div>
 
@@ -232,11 +232,11 @@ export default function PlaylistsModal() {
           ) : view === 'type' ? (
             <div style={s.pickerList}>
               <button style={s.card2} onClick={openSmartList}>
-                <div style={s.card2Name}><IconSparkles size={14} style={{ marginRight: 6 }} aria-hidden="true" />Smart Playlists</div>
+                <div style={s.card2Name}><SparklesIcon size={14} style={{ marginRight: 6 }} aria-hidden="true" />Smart Playlists</div>
                 <div style={s.card2Desc}>Auto-generated from your listening history.</div>
               </button>
               <button style={s.card2} onClick={openPlaylistList}>
-                <div style={s.card2Name}><IconPlaylist size={14} style={{ marginRight: 6 }} aria-hidden="true" />Playlists</div>
+                <div style={s.card2Name}><ListMusicIcon size={14} style={{ marginRight: 6 }} aria-hidden="true" />Playlists</div>
                 <div style={s.card2Desc}>Hand-picked playlists created by an admin.</div>
               </button>
             </div>
@@ -327,7 +327,7 @@ export default function PlaylistsModal() {
             <div style={s.pickerList}>
               {isAdmin && (
                 <button style={s.card2} onClick={() => { setPlaylistsOpen(false); navigate('/playlists') }}>
-                  <div style={s.card2Name}><IconPlus size={14} style={{ marginRight: 6 }} aria-hidden="true" />New Playlist</div>
+                  <div style={s.card2Name}><PlusIcon size={14} style={{ marginRight: 6 }} aria-hidden="true" />New Playlist</div>
                   <div style={s.card2Desc}>Build a new playlist from the library.</div>
                 </button>
               )}
@@ -373,7 +373,7 @@ export default function PlaylistsModal() {
                   style={s.editBtn}
                   onClick={() => { setPlaylistsOpen(false); navigate(`/playlists?id=${selectedPlaylist.id}`) }}
                 >
-                  <IconPencil size={13} aria-hidden="true" style={{ marginRight: 6 }} />
+                  <PencilIcon size={13} aria-hidden="true" style={{ marginRight: 6 }} />
                   Edit playlist
                 </button>
               )}

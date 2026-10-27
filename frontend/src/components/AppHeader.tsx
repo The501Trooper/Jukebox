@@ -1,4 +1,4 @@
-import { IconUser, IconMusic, IconMaximize, IconMinimize } from '@tabler/icons-react'
+import { UserIcon, MusicIcon, MaximizeIcon, MinimizeIcon } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { navigate } from '../router'
 import { useUiStore } from '../store/uiStore'
@@ -40,8 +40,8 @@ export default function AppHeader() {
             onClick={toggleFullscreen}
           >
             {isFullscreen
-              ? <IconMinimize size={16} aria-hidden="true" />
-              : <IconMaximize size={16} aria-hidden="true" />}
+              ? <MinimizeIcon size={16} aria-hidden="true" />
+              : <MaximizeIcon size={16} aria-hidden="true" />}
           </button>
         )}
         <button
@@ -49,7 +49,7 @@ export default function AppHeader() {
           aria-label="Open player view"
           onClick={() => navigate('/player')}
         >
-          <IconMusic size={16} aria-hidden="true" />
+          <MusicIcon size={16} aria-hidden="true" />
         </button>
         <div style={{ position: 'relative' }}>
           <button
@@ -58,7 +58,7 @@ export default function AppHeader() {
             aria-expanded={userMenuOpen}
             onClick={() => setUserMenuOpen(!userMenuOpen)}
           >
-            <IconUser size={16} aria-hidden="true" />
+            <UserIcon size={16} aria-hidden="true" />
           </button>
           {userMenuOpen && <UserMenu />}
         </div>

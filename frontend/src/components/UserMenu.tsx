@@ -1,13 +1,13 @@
 import { useEffect, useRef } from 'react'
 import {
-  IconUser,
-  IconSettings,
-  IconMoon,
-  IconLogout,
-  IconLogin,
-  IconDeviceTv,
-  IconQrcode,
-} from '@tabler/icons-react'
+  UserIcon,
+  SettingsIcon,
+  MoonIcon,
+  LogOutIcon,
+  LogInIcon,
+  TvIcon,
+  QrCodeIcon,
+} from 'lucide-react'
 import { useUiStore } from '../store/uiStore'
 import { useAuthStore } from '../store/authStore'
 
@@ -79,25 +79,25 @@ export default function UserMenu() {
       <div style={styles.section}>
         {canShowConnect && (
           <button role="menuitem" style={styles.item} onClick={openConnect}>
-            <IconQrcode size={16} aria-hidden="true" style={{ color: 'var(--text-secondary)' }} />
+            <QrCodeIcon size={16} aria-hidden="true" style={{ color: 'var(--text-secondary)' }} />
             <span>Join from your phone</span>
           </button>
         )}
         <button role="menuitem" style={styles.item} onClick={openProfile}>
-          <IconUser size={16} aria-hidden="true" style={{ color: 'var(--text-secondary)' }} />
+          <UserIcon size={16} aria-hidden="true" style={{ color: 'var(--text-secondary)' }} />
           <span>Profile</span>
         </button>
         <button role="menuitem" style={styles.item} onClick={openSettings}>
-          <IconSettings size={16} aria-hidden="true" style={{ color: 'var(--text-secondary)' }} />
+          <SettingsIcon size={16} aria-hidden="true" style={{ color: 'var(--text-secondary)' }} />
           <span>Settings</span>
         </button>
         <button role="menuitem" style={styles.item} onClick={cycleTheme}>
-          <IconMoon size={16} aria-hidden="true" style={{ color: 'var(--text-secondary)' }} />
+          <MoonIcon size={16} aria-hidden="true" style={{ color: 'var(--text-secondary)' }} />
           <span>Theme: {themeLabel}</span>
         </button>
         {!isKiosk && (
           <button role="menuitem" style={styles.item} onClick={async () => { setUserMenuOpen(false); await kioskLogin() }}>
-            <IconDeviceTv size={16} aria-hidden="true" style={{ color: 'var(--text-secondary)' }} />
+            <TvIcon size={16} aria-hidden="true" style={{ color: 'var(--text-secondary)' }} />
             <span>Switch to Kiosk</span>
           </button>
         )}
@@ -109,12 +109,12 @@ export default function UserMenu() {
             style={{ ...styles.item, color: 'var(--text-danger)' }}
             onClick={handleSignOut}
           >
-            <IconLogout size={16} aria-hidden="true" style={{ color: 'var(--text-danger)' }} />
+            <LogOutIcon size={16} aria-hidden="true" style={{ color: 'var(--text-danger)' }} />
             <span>Sign out</span>
           </button>
         ) : (
           <button role="menuitem" style={styles.item} onClick={handleSignIn}>
-            <IconLogin size={16} aria-hidden="true" style={{ color: 'var(--text-secondary)' }} />
+            <LogInIcon size={16} aria-hidden="true" style={{ color: 'var(--text-secondary)' }} />
             <span>Sign in</span>
           </button>
         )}
