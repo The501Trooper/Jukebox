@@ -262,6 +262,8 @@ function TopControls() {
 const WHITE_20 = 'rgba(255,255,255,0.2)'
 const FADE = `opacity ${FADE_MS}ms ease, transform ${FADE_MS}ms ease`
 
+const COVER_SIZE = 'min(66vh, 42vw)'
+
 const st: Record<string, React.CSSProperties> = {
   root: {
     position: 'fixed',
@@ -282,12 +284,14 @@ const st: Record<string, React.CSSProperties> = {
     background: 'linear-gradient(transparent, rgba(0,0,0,0.8))',
     transition: 'opacity 0.8s ease',
   },
+  // With no video the cover is the main thing on screen: as large as fits
+  // above the Up Next card, beside the title card
   coverPlate: {
     position: 'absolute',
-    top: '9vh',
+    top: '7vh',
     right: '6vw',
-    width: '45vh',
-    height: '45vh',
+    width: COVER_SIZE,
+    height: COVER_SIZE,
     border: `1px solid ${WHITE_20}`,
     borderRadius: 'var(--radius-md)',
     background: '#1c1c1e',
@@ -299,7 +303,8 @@ const st: Record<string, React.CSSProperties> = {
     position: 'absolute',
     left: '6vw',
     bottom: '11vh',
-    maxWidth: '52vw',
+    // Up to the cover's left edge, less a gap
+    maxWidth: `calc(88vw - ${COVER_SIZE} - 4vw)`,
     display: 'flex',
     flexDirection: 'column',
     gap: '1.2vh',
