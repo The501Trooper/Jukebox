@@ -5,8 +5,8 @@ import { usePlayerName } from '../store/configStore'
 import CoverArt from './CoverArt'
 
 /**
- * Mobile only: a one-line Now Playing strip shown while the Library tab is
- * open (the full card lives at the top of the Queue tab). Tap → Queue tab.
+ * Mobile only: a one-line Now Playing strip above the tab bar on the Search
+ * and Library tabs (the full card heads the Queue tab). Tap → Queue tab.
  */
 export default function SlimNowPlaying() {
   const { nowPlaying, position, duration } = usePlayerStore()
@@ -44,7 +44,7 @@ const st: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     gap: 10,
-    padding: '8px 12px calc(8px + env(safe-area-inset-bottom, 0px))',
+    padding: '8px 12px',
     border: 'none',
     borderTop: '1px solid var(--color-text)',
     background: 'var(--color-surface)',

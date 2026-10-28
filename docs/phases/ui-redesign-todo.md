@@ -1,6 +1,6 @@
 # UI Redesign (Jukebox · Player · Kiosk · Admin) — TODO
 
-**Status:** In progress. Phases 0 (Foundation), 1 (Player) and 2 (Queue) implemented 2026-10-27; Phase 3 next.
+**Status:** In progress. Phases 0 (Foundation), 1 (Player), 2 (Queue) and 3 (Library) implemented 2026-10-27/28; Phase 4 next.
 **Base branch:** `feature/ui-redesign/base`. It is based on
 `feature/guest-join-info-panel/base` because the redesign restyles
 `ConnectModal`, so merge that branch first.
@@ -249,41 +249,61 @@ first.
 ## Phase 3 — Library column + mobile tabs (`feature/ui-redesign-library/base`)
 
 ### Frontend
-- [ ] Search-first header:
+- [x] Search-first header:
       - 44px search box with clear ×, placeholder "Search songs, artists,
         albums…".
       - Scope chips All/Title/Artist/Album.
       - "Filters · n" toggle → filters row: media type (All/Audio/Video), Genre,
-        Decade, A–Z/Z–A, Reset.
-- [ ] Tree restyle:
+        Decade, A–Z/Z–A, Reset. The count covers media type, genre, decade and
+        Z–A. Reset now also clears media type and sort (it used to clear only
+        genre/decade/scope), and it no longer closes the row.
+- [x] Tree restyle:
       - "ARTISTS · n" header with a "From YouTube" ghost button (Advanced,
         Admin, Kiosk).
       - Row heights 46/44/48, indents 22/46, 24px album thumbs.
       - Playing row: accent-100 fill, volume icon and "Now playing".
       - "In queue #n" notes, derived client-side from `queueStore`.
-      - Missing: 55% opacity, "Missing" label, "+" disabled.
-- [ ] A synthetic "Music videos" album per artist with videos, and an italic
-      "Unknown Artist" for unattributed videos. Check whether `GET
-      /api/library/videos` plus the artist albums give enough to group
-      client-side. If not, add an `artist_id` filter to the videos endpoint.
-- [ ] `AlphaScrubber` → 26px A–Z rail with dimmed empty letters. Smooth-scroll
+      - Missing: 55% opacity, "Missing" label, "+" disabled. **Not built:**
+        the library endpoints already exclude missing files
+        (`Media.is_missing == False`), so a missing row can't reach the tree or
+        search results. Missing files still show in the queue.
+      - Artist rows don't show a genre on the right (artists have no genre
+        field). Album rows show `release_year`.
+- [x] A synthetic "Music videos" album per artist with videos, and an italic
+      "Unknown Artist" for unattributed videos. Both already existed
+      (`/artists/{id}/videos`, `/videos/unattributed`) and were restyled.
+      Unknown Artist now sits at the end of the tree and is skipped by the
+      A–Z rail.
+- [x] `AlphaScrubber` → 26px A–Z rail with dimmed empty letters. Smooth-scroll
       to the first artist at or after the letter, respecting the sort
       direction.
-- [ ] Grouped search results (ARTISTS / ALBUMS / TRACKS / VIDEOS with counts).
+- [x] Grouped search results (ARTISTS / ALBUMS / TRACKS / VIDEOS with counts).
       An artist/album chevron clears the search, expands that node and scrolls
       to it. Track rows show "Queued" tags. Empty-results copy per the handoff.
-- [ ] Mobile (<768px):
+      An album chevron also expands that album. `GET /api/library/search`
+      media items gained `album_title` for the "Artist · Album · m:ss" line.
+- [x] Mobile (<768px):
       - Replace `TabBar` with a three-tab bottom bar: Queue · n / Search /
         Library (56px, `aria-current`).
       - A slim Now Playing bar above it on Search/Library (38px cover, 2px
         progress line; tap → Queue tab).
       - The Search tab focuses the input and shows a hint.
+      - The Library tab hides the search box but keeps a media-type control
+        and the sort toggle, so the tree's filters stay reachable. A result
+        chevron on the Search tab switches to the Library tab. The `/` shortcut
+        switches to the Search tab on phones. Phones now open on the Queue tab
+        (it used to be Library).
 
 ### Tests / Verification
-- [ ] Update `library.spec.ts`. Add tests for scope chips, filter count, the
+- [x] Update `library.spec.ts`. Add tests for scope chips, filter count, the
       media type filter, grouped results jump-to-tree, the A–Z rail, mobile
       tabs and the slim bar (375px viewport).
-- [ ] `npx playwright test`, plus a manual pass on a real phone.
+- [x] `npx playwright test`: 54/58 (the 4 known failures: the real-backend
+      `queue.spec.ts` drag/remove/clear and the settings media-root match).
+      `pytest`: 361 passed / 8 skipped. Screenshots at 1280×800 (light and
+      dark, tree and search) and 375×760 (Search hint, results, Library tab,
+      Queue tab). (2026-10-28 @claude)
+- [ ] Manual pass on a real phone.
 
 ---
 

@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 
 type Theme = 'light' | 'dark' | 'auto'
+/** Mobile bottom-bar tabs (<768px). Desktop shows Library and Queue side by side. */
+export type MobileTab = 'queue' | 'search' | 'library'
 
 export const UI_SCALE_OPTIONS = [0.85, 0.9, 0.95, 1.0, 1.1, 1.2, 1.3] as const
 export const UI_SCALE_LABELS: Record<number, string> = {
@@ -56,7 +58,7 @@ export interface ToastAction {
 }
 
 interface UiState {
-  activeTab: 'library' | 'queue'
+  activeTab: MobileTab
   userMenuOpen: boolean
   theme: Theme
   uiScale: number
@@ -76,7 +78,7 @@ interface UiState {
   /** "Why is this device silent?" explainer */
   explainOpen: boolean
   scanProgress: Record<number, { label: string; foldersScanned: number; filesUpserted: number }>
-  setActiveTab: (tab: 'library' | 'queue') => void
+  setActiveTab: (tab: MobileTab) => void
   setUserMenuOpen: (open: boolean) => void
   setTheme: (theme: Theme) => void
   setUiScale: (scale: number, userId: string | null) => void
@@ -102,7 +104,7 @@ interface UiState {
 let toastIdCounter = 0
 
 export const useUiStore = create<UiState>((set) => ({
-  activeTab: 'library',
+  activeTab: 'queue',
   userMenuOpen: false,
   theme: 'auto',
   uiScale: 1.0,

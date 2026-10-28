@@ -44,6 +44,7 @@ export interface SearchMedia {
   album_id: number | null
   artist_id: number | null
   artist_name: string | null
+  album_title?: string | null
   title: string
   type: 'audio' | 'video'
   duration_seconds: number | null

@@ -1,44 +1,61 @@
-import { useUiStore } from '../store/uiStore'
+import { ListMusicIcon, SearchIcon, LibraryIcon } from 'lucide-react'
+import { useUiStore, type MobileTab } from '../store/uiStore'
 import { useQueueStore } from '../store/queueStore'
 
+/** Mobile-only bottom tab bar: Queue · n / Search / Library. Hidden ≥768px via `.app-tabbar`. */
 export default function TabBar() {
   const { activeTab, setActiveTab } = useUiStore()
   const items = useQueueStore((s) => s.items)
   const pendingCount = items.filter((i) => i.status === 'pending').length
 
+  const tabs: { id: MobileTab; label: string; Icon: typeof SearchIcon }[] = [
+    { id: 'queue', label: pendingCount > 0 ? `Queue · ${pendingCount}` : 'Queue', Icon: ListMusicIcon },
+    { id: 'search', label: 'Search', Icon: SearchIcon },
+    { id: 'library', label: 'Library', Icon: LibraryIcon },
+  ]
+
   return (
-    <div className="app-tabbar" style={{ width: '100%' }}>
-      <button
-        style={{ ...styles.tab, ...(activeTab === 'library' ? styles.tabActive : {}) }}
-        onClick={() => setActiveTab('library')}
-      >
-        Library
-      </button>
-      <button
-        style={{ ...styles.tab, ...(activeTab === 'queue' ? styles.tabActive : {}) }}
-        onClick={() => setActiveTab('queue')}
-      >
-        Queue{pendingCount > 0 ? ` · ${pendingCount}` : ''}
-      </button>
-    </div>
+    <nav className="app-tabbar" aria-label="Sections" data-testid="tab-bar">
+      {tabs.map(({ id, label, Icon }) => {
+        const active = activeTab === id
+        return (
+          <button
+            key={id}
+            type="button"
+            style={{ ...st.tab, ...(active ? st.tabActive : {}) }}
+            aria-current={active ? 'page' : undefined}
+            onClick={() => setActiveTab(id)}
+          >
+            <Icon size={20} aria-hidden="true" />
+            {label}
+          </button>
+        )
+      })}
+    </nav>
   )
 }
 
-const styles: Record<string, React.CSSProperties> = {
+const st: Record<string, React.CSSProperties> = {
   tab: {
     flex: 1,
+    minHeight: 56,
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    padding: '6px 4px',
     background: 'transparent',
     border: 'none',
-    borderBottom: '2px solid transparent',
-    padding: '12px 8px',
-    fontSize: 13,
-    fontFamily: 'inherit',
-    fontWeight: 500,
-    color: 'var(--text-secondary)',
+    borderTop: '2px solid transparent',
+    font: '600 13px var(--font-heading)',
+    letterSpacing: '0.04em',
+    color: 'var(--color-neutral-700)',
     cursor: 'pointer',
   },
   tabActive: {
-    color: 'var(--text-primary)',
-    borderBottomColor: 'var(--text-primary)',
+    color: 'var(--color-accent-700)',
+    // Full shorthand: React clearing a longhand on deactivate would reset it to currentColor
+    borderTop: '2px solid var(--color-accent)',
   },
 }

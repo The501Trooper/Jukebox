@@ -228,7 +228,7 @@ npx playwright test tests/queue.spec.ts
 
 - `tests/smoke.spec.ts` — page loads, player/library/queue panels render (no backend interaction required beyond the dev proxy)
 - `tests/auth.spec.ts` — register, login/logout, guest mode, kiosk mode
-- `tests/library.spec.ts` — browse Artist → Album → Track, search, type/genre/decade filters
+- `tests/library.spec.ts` — browse Artist → Album → Track; grouped search results with counts and the "Artist · Album · m:ss" line; the no-results copy; scope chips; an artist result's chevron jumping to the tree; the Filters row (media type, "Filters · n" count, sort, Reset); the A–Z rail dimming letters with no artists. A "Library on a phone" block (375×760) covers the bottom tabs (Queue first, Search focuses the box and shows the hint, Library hides the box), a result chevron switching to the Library tab, and the slim Now Playing bar (now-playing stubbed, `/ws/state` swallowed).
 - `tests/queue.spec.ts` — enqueue from the library, drag-reorder (`@dnd-kit`), remove, clear queue
 - `tests/playback.spec.ts` — pause/resume, volume, skip — driven by real FFmpeg playback of the fixture tracks
 - `tests/player.spec.ts` — `/player` title card ("Added by"), Up Next window and the `0` = off setting, track-change swap, video lower-third fading after 5 s, bumpers hiding the cards, and the empty state. These tests don't use real playback: `/api/now-playing`, `/api/queue` and `/api/config` are stubbed with `page.route`, and `/ws/state` is intercepted with `page.routeWebSocket` so a test can push `playback_tick` / `now_playing_changed` events itself. The fixture tracks are only 2 s long, too short to watch these states. The file also covers the Settings → App "Up Next card" field.

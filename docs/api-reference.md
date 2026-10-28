@@ -240,12 +240,14 @@ Full-text search across artists, albums, and media titles.
   "artists": [{ "id": 1, "name": "Pink Floyd" }],
   "albums": [{ "id": 5, "title": "The Dark Side of the Moon", "cover_url": "/api/library/albums/5/cover" }],
   "media": [
-    { "id": 101, "title": "Money", "type": "audio", "artist_name": "Pink Floyd", "duration_seconds": 382, "track_number": 7, "album_id": 5, "artist_id": 1, "genre": "Progressive Rock", "genre_category": "Rock", "year": 1973 },
-    { "id": 200, "title": "Concert Clip", "type": "video", "artist_name": null, "duration_seconds": 240, "track_number": null, "album_id": null, "artist_id": null, "genre": null, "genre_category": null, "year": null }
+    { "id": 101, "title": "Money", "type": "audio", "artist_name": "Pink Floyd", "album_title": "The Dark Side of the Moon", "duration_seconds": 382, "track_number": 7, "album_id": 5, "artist_id": 1, "genre": "Progressive Rock", "genre_category": "Rock", "year": 1973 },
+    { "id": 200, "title": "Concert Clip", "type": "video", "artist_name": null, "album_title": null, "duration_seconds": 240, "track_number": null, "album_id": null, "artist_id": null, "genre": null, "genre_category": null, "year": null }
   ]
 }
 ```
 Media items are returned in a single `media` array (not split into `tracks`/`videos`) — the frontend filters by `type` field for grouping.
+
+`album_title` (added 2026-10) is the media's album title, or `null` when it has no album. The library search results show it in each track's "Artist · Album · m:ss" line.
 
 ---
 

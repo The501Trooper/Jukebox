@@ -85,7 +85,12 @@ export default function App() {
     startWebSocket()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const focusSearch = useCallback(() => { libraryRef.current?.focusSearch() }, [])
+  const setActiveTab = useUiStore((s) => s.setActiveTab)
+  // On phones the search box lives on the Search tab (LibraryTree focuses it on switch)
+  const focusSearch = useCallback(() => {
+    if (narrow) setActiveTab('search')
+    libraryRef.current?.focusSearch()
+  }, [narrow, setActiveTab])
   // Only register keyboard shortcuts on the control page
   useKeyboardShortcuts(isPlayerPage ? null : focusSearch)
 
@@ -137,8 +142,9 @@ export default function App() {
   }
 
   // -------------------------------------------------------------------------
-  // / — control UI: library + queue (Now Playing card heads the queue column;
-  // on mobile a slim bar stands in for it while the Library tab is open)
+  // / — control UI: library + queue (Now Playing card heads the queue column).
+  // Phones get a bottom tab bar (Queue / Search / Library) and, off the Queue
+  // tab, a slim Now Playing bar above it.
   // -------------------------------------------------------------------------
   return (
     <>
@@ -146,7 +152,6 @@ export default function App() {
       {modals}
       <div style={styles.app}>
         <AppHeader />
-        <TabBar />
 
         {!wsConnected && (
           <div style={styles.wsBanner} role="alert" aria-live="polite">
@@ -161,18 +166,19 @@ export default function App() {
             className={activeTab === 'queue' ? 'panel-library-mobile-hidden' : ''}
             data-testid="library-panel"
           >
-            <LibraryTree ref={libraryRef} />
+            <LibraryTree ref={libraryRef} mode={narrow ? (activeTab === 'search' ? 'search' : 'browse') : 'full'} />
           </section>
           <section
             style={{ ...styles.panel, borderLeft: '1px solid var(--color-divider)' }}
-            className={activeTab === 'library' ? 'panel-queue-mobile-hidden' : ''}
+            className={activeTab !== 'queue' ? 'panel-queue-mobile-hidden' : ''}
             data-testid="queue-panel-section"
           >
             <QueuePanel />
           </section>
         </main>
 
-        {narrow && activeTab === 'library' && <SlimNowPlaying />}
+        {narrow && activeTab !== 'queue' && <SlimNowPlaying />}
+        <TabBar />
       </div>
     </>
   )

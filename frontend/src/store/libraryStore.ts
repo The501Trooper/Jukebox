@@ -16,6 +16,8 @@ interface LibraryState {
   loadArtistVideos: (artistId: number) => Promise<void>
   loadUnattributedVideos: () => Promise<void>
   toggleExpand: (key: string) => void
+  /** Open a node without toggling it shut if it's already open */
+  expand: (key: string) => void
 }
 
 export const useLibraryStore = create<LibraryState>((set, get) => ({
@@ -99,4 +101,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       else next.add(key)
       return { expanded: next }
     }),
+
+  expand: (key) =>
+    set((s) => (s.expanded.has(key) ? s : { expanded: new Set(s.expanded).add(key) })),
 }))

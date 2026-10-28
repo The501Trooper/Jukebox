@@ -407,7 +407,8 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
   `docs/phases/ui-redesign-todo.md`. *🔄 In progress: Phase 0 (Foundation)
   done 2026-10-27 on `feature/ui-redesign-foundation/base`; Phase 1 (Player)
   done 2026-10-27 on `feature/ui-redesign-player/base`; Phase 2 (Jukebox
-  shell + Queue) done 2026-10-27 on `feature/ui-redesign-queue/base`.*
+  shell + Queue) done 2026-10-27 on `feature/ui-redesign-queue/base`; Phase 3
+  (Library + mobile tabs) done 2026-10-28 on `feature/ui-redesign-library/base`.*
 
 #### User & Profile
 - [x] **User First Name** — add `first_name` field to `users` table; required on signup (falls back to username); editable in Profile modal; displayed throughout the app in place of bare username

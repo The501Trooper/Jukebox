@@ -1,4 +1,6 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
+
+const tree = (page: Page) => page.locator('[data-testid="library-tree"]')
 
 test.describe('Library browsing', () => {
   test.beforeEach(async ({ page }) => {
@@ -6,46 +8,137 @@ test.describe('Library browsing', () => {
   })
 
   test('expand Artist -> Album -> Track', async ({ page }) => {
-    const tree = page.locator('[data-testid="library-tree"]')
-    await expect(tree).toBeVisible()
+    await expect(tree(page)).toBeVisible()
+    await expect(tree(page).getByText(/^Artists · \d+$/)).toBeVisible()
 
-    await tree.getByText('E2E Test Artist').click()
-    await expect(tree.getByText('E2E Test Album')).toBeVisible()
+    await tree(page).getByText('E2E Test Artist').click()
+    await expect(tree(page).getByText('E2E Test Album')).toBeVisible()
 
-    await tree.getByText('E2E Test Album').click()
-    await expect(tree.getByText('E2E Track One')).toBeVisible()
-    await expect(tree.getByText('E2E Track Two')).toBeVisible()
+    await tree(page).getByText('E2E Test Album').click()
+    await expect(tree(page).getByText('E2E Track One')).toBeVisible()
+    await expect(tree(page).getByText('E2E Track Two')).toBeVisible()
+    await expect(tree(page).getByRole('button', { name: 'E2E Test Album' })).toHaveAttribute('aria-expanded', 'true')
   })
 
-  test('search finds a track by title', async ({ page }) => {
-    const tree = page.locator('[data-testid="library-tree"]')
+  test('search finds a track by title, grouped with counts', async ({ page }) => {
     await page.getByLabel('Search library').fill('E2E Track One')
 
-    await expect(tree.getByText('E2E Track One')).toBeVisible()
-    await expect(tree.getByText('E2E Test Artist')).toBeVisible()
+    const results = page.getByTestId('search-results')
+    const tracks = results.getByRole('region', { name: 'Tracks' })
+    await expect(tracks.getByText(/^Tracks · \d+$/)).toBeVisible()
+    await expect(tracks.getByText('E2E Track One', { exact: true })).toBeVisible()
+    await expect(tracks.getByText(/^E2E Test Artist · E2E Test Album · \d+:\d\d$/).first()).toBeVisible()
 
     await page.getByLabel('Clear search').click()
     await expect(page.getByLabel('Search library')).toHaveValue('')
+    await expect(results).toHaveCount(0)
   })
 
-  test('media type filter pills toggle', async ({ page }) => {
-    const audioPill = page.getByRole('button', { name: 'Audio', exact: true })
-    const videoPill = page.getByRole('button', { name: 'Video', exact: true })
-
-    await videoPill.click()
-    await expect(videoPill).toHaveAttribute('aria-pressed', 'true')
-
-    await audioPill.click()
-    await expect(audioPill).toHaveAttribute('aria-pressed', 'true')
-    await expect(videoPill).toHaveAttribute('aria-pressed', 'false')
+  test('no results shows the reset hint', async ({ page }) => {
+    await page.getByLabel('Search library').fill('zzzz-nothing-matches')
+    await expect(tree(page)).toContainText('No results. Try another scope or reset the filters.')
   })
 
-  test('more filters panel opens and resets', async ({ page }) => {
-    await page.getByRole('button', { name: 'More filters' }).click()
+  test('scope chips are a single choice', async ({ page }) => {
+    const scope = page.getByRole('group', { name: 'Search in' })
+    await expect(scope.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
+    await scope.getByRole('button', { name: 'Artist' }).click()
+    await expect(scope.getByRole('button', { name: 'Artist' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(scope.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  test('artist result chevron jumps to the artist in the tree', async ({ page }) => {
+    await page.getByLabel('Search library').fill('E2E Test Artist')
+    const artists = page.getByTestId('search-results').getByRole('region', { name: 'Artists' })
+    await artists.getByRole('button', { name: /E2E Test Artist/ }).click()
+
+    await expect(page.getByLabel('Search library')).toHaveValue('')
+    await expect(tree(page).getByRole('button', { name: 'E2E Test Artist' })).toHaveAttribute('aria-expanded', 'true')
+    await expect(tree(page).getByText('E2E Test Album')).toBeVisible()
+  })
+
+  test('filters: media type, count, sort and reset', async ({ page }) => {
+    const filtersBtn = page.getByRole('button', { name: /^Filters/ })
+    await filtersBtn.click()
     await expect(page.getByLabel('Filter by genre')).toBeVisible()
     await expect(page.getByLabel('Filter by decade')).toBeVisible()
 
+    const media = page.getByRole('group', { name: 'Media type' })
+    await media.getByRole('button', { name: 'Video' }).click()
+    await expect(media.getByRole('button', { name: 'Video' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(filtersBtn).toHaveText('Filters · 1')
+
+    await page.getByRole('button', { name: 'Sort: A to Z' }).click()
+    await expect(page.getByRole('button', { name: 'Sort: Z to A' })).toBeVisible()
+    await expect(filtersBtn).toHaveText('Filters · 2')
+
     await page.getByRole('button', { name: 'Reset filters' }).click()
-    await expect(page.getByLabel('Filter by genre')).not.toBeVisible()
+    await expect(filtersBtn).toHaveText('Filters')
+    await expect(media.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('the A–Z rail dims letters with no artists', async ({ page }) => {
+    const rail = page.getByTestId('alpha-rail')
+    await expect(rail).toBeVisible()
+    // Fixture artists start with E; nothing starts with Q
+    await expect(rail.getByRole('option', { name: 'Jump to artists starting with E' })).not.toHaveAttribute('aria-disabled', 'true')
+    await expect(rail.getByRole('option', { name: 'Jump to artists starting with Q' })).toHaveAttribute('aria-disabled', 'true')
+    await rail.getByRole('option', { name: 'Jump to artists starting with E' }).click()
+    await expect(rail.getByRole('option', { name: 'Jump to artists starting with E' })).toHaveAttribute('aria-selected', 'true')
+  })
+})
+
+test.describe('Library on a phone', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 760 })
+  })
+
+  test('bottom tabs: Queue first, Search focuses the box, Library hides it', async ({ page }) => {
+    await page.goto('/')
+    const tabs = page.getByTestId('tab-bar')
+    await expect(tabs.getByRole('button', { name: /^Queue/ })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByTestId('queue-panel')).toBeVisible()
+    await expect(page.getByTestId('library-panel')).toBeHidden()
+
+    await tabs.getByRole('button', { name: 'Search' }).click()
+    await expect(page.getByLabel('Search library')).toBeFocused()
+    await expect(tree(page)).toContainText('Find something to play')
+    await expect(page.getByTestId('queue-panel')).toBeHidden()
+
+    await tabs.getByRole('button', { name: 'Library' }).click()
+    await expect(page.getByLabel('Search library')).toHaveCount(0)
+    await expect(tree(page).getByText('E2E Test Artist')).toBeVisible()
+  })
+
+  test('a search result chevron switches to the Library tab', async ({ page }) => {
+    await page.goto('/')
+    const tabs = page.getByTestId('tab-bar')
+    await tabs.getByRole('button', { name: 'Search' }).click()
+    await page.getByLabel('Search library').fill('E2E Test Artist')
+    await page.getByTestId('search-results').getByRole('region', { name: 'Artists' })
+      .getByRole('button', { name: /E2E Test Artist/ }).click()
+
+    await expect(tabs.getByRole('button', { name: 'Library' })).toHaveAttribute('aria-current', 'page')
+    await expect(tree(page).getByText('E2E Test Album')).toBeVisible()
+  })
+
+  test('slim Now Playing bar shows off the Queue tab and leads back to it', async ({ page }) => {
+    // Stub the socket so the live playback loop can't replace the stubbed track
+    await page.routeWebSocket('**/ws/state', () => { /* no live events */ })
+    await page.route('**/api/now-playing', (r) => r.fulfill({
+      json: {
+        media_id: 1, title: 'Slim Bar Song', artist_name: 'E2E Test Artist', album_title: 'E2E Test Album',
+        type: 'audio', duration_seconds: 200, cover_url: '/api/config/default-cover', position: 20,
+      },
+    }))
+    await page.goto('/')
+    const tabs = page.getByTestId('tab-bar')
+    await expect(page.getByTestId('slim-now-playing')).toHaveCount(0)
+
+    await tabs.getByRole('button', { name: 'Library' }).click()
+    const slim = page.getByTestId('slim-now-playing')
+    await expect(slim).toContainText('Slim Bar Song')
+    await slim.click()
+    await expect(tabs.getByRole('button', { name: /^Queue/ })).toHaveAttribute('aria-current', 'page')
   })
 })
