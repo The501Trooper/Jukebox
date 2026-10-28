@@ -25,13 +25,13 @@ export default function CoverArt({ url, size, type, radius = 4, style }: CoverAr
     width: size,
     height: size,
     borderRadius: radius,
-    background: 'var(--bg-secondary)',
+    background: 'var(--color-surface)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
     overflow: 'hidden',
-    color: 'var(--text-tertiary)',
+    color: 'var(--color-neutral-600)',
     ...style,
   }
 

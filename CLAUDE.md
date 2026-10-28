@@ -55,11 +55,12 @@ jukebox/
 │       ├── components/
 │       │   ├── StreamPlayer.tsx   # hidden hls.js + <video> — never unmounts
 │       │   ├── AppHeader.tsx      # brand + user avatar button
-│       │   ├── UserMenu.tsx       # dropdown: profile / settings / theme / sign-out
-│       │   ├── SettingsModal.tsx  # modal: theme selector (auto/light/dark)
+│       │   ├── UserMenu.tsx       # grouped menu: You / This device / House / Exit kiosk
+│       │   ├── DisplaySettingsDialog.tsx # theme + fine text-size slider
+│       │   ├── admin/             # /admin page: AdminView + Users/App/Library/Downloader/Issues tabs
 │       │   ├── ProfileModal.tsx   # modal: guest profile placeholder
-│       │   ├── TabBar.tsx         # mobile-only Library/Queue tab switcher
-│       │   ├── NowPlayingBar.tsx  # controls + progress bar
+│       │   ├── TabBar.tsx         # mobile-only bottom tabs: Queue / Search / Library
+│       │   ├── NowPlayingCard.tsx # top of the queue column: transport, volume, report
 │       │   ├── QueuePanel.tsx     # drag-to-reorder queue (@dnd-kit/sortable)
 │       │   └── LibraryTree.tsx    # Artist → Album → Track (lazy-loaded)
 │       ├── store/               # Zustand: playerStore, queueStore, libraryStore, uiStore
@@ -470,5 +471,12 @@ coverage (auth, playback, history/smart playlists, admin, and core UI flows).
   - **Kiosk idle:** `KioskIdle.tsx` waits 60 s (override with `localStorage.jukebox_kiosk_idle_seconds`, for tests), then `resetForIdle()` and a `#0a0a0a` layer with the fallback art. A tap or key wakes it without falling through.
   - **Join dialog:** `ConnectModal` is restyled to "1 · Join the Wi-Fi / 2 · Scan, or open" with a 150px QR.
   - **Tests:** new `menu.spec.ts`. The menu-item names changed: Settings → "Display settings" / "Admin", and "Switch to kiosk mode".
-**Next up:** UI redesign Phase 5 (`/admin` page + cleanup, see `docs/phases/ui-redesign-todo.md`). Also: verify the "Join from your phone" panel in Docker (set Wi-Fi + Guest address in Settings → App, scan the QR from a phone on the LAN). Rebuild the container from the convert branch (contains the audio-downloader work) and verify both features through the UI: the remaining checks in `docs/phases/ytdlp-audio-downloader-todo.md` → Verification and `docs/phases/ytdlp-convert-preferred-format-todo.md` → Verification. Deploy the pipe-drain fix to production and confirm via logs (grep `FFmpeg stalled`); consider filing the `%05d` segment-glob overflow as its own bugfix.
+- UI redesign, Phase 5 `/admin` + cleanup (2026-10-28, branch `feature/ui-redesign-admin/base`, stacked on Phase 4). **All six redesign phases are now implemented.**
+  - **`/admin` page:** `components/admin/AdminView.tsx` has a "← Jukebox" link, a 220px side nav (a tab strip under 768px, Issues count tag) and an 820px column. It reads `?tab=` and redirects non-admins to `/` once `authStore.checked`. The tabs moved out of `SettingsModal` into `admin/*Tab.tsx` with their logic unchanged, restyled via `admin/adminStyles.ts`, with "✓ Saved" (`SaveFeedback`).
+  - **Copy and layout changes:** Issues gets the intro copy and a two-tap "Clear". Library is reordered (actions → summary → Media folders → Add media folder). Bumpers on/off is a switch.
+  - **Removed:** `SettingsModal` is deleted, and `settingsOpen`/`settingsTab` are replaced by `displaySettingsOpen`. The menu's "Admin" / "Issues" items and ConnectModal's setup link navigate to `/admin?tab=…` (`admin/adminHref.ts`).
+  - **Kept:** the Appearance tab's fine text-size slider moved to `DisplaySettingsDialog` ("Display settings" in the user menu).
+  - **Tokens:** the Phase 0 legacy aliases (`--bg-*`, `--text-*`, `--border-*`, `--radius-lg`, `--font-sans`) are removed, and every remaining use (Login/Profile/DirectoryBrowser/PlaylistBuilder/CoverArt) is mapped to `--color-*`.
+  - **Tests:** `settings.spec.ts` is replaced by `admin.spec.ts`.
+**Next up:** UI redesign manual verification: `docker compose up --build`, then a pass from a real phone (remote + bottom tabs), the kiosk touchscreen (1.25× targets, idle screen), `/player` on the TV, and `/admin`. Merge the stacked branches in order (guest-join → plan → foundation → player → queue → library → kiosk → admin). Also: verify the "Join from your phone" panel in Docker (set Wi-Fi + Guest address in Settings → App, scan the QR from a phone on the LAN). Rebuild the container from the convert branch (contains the audio-downloader work) and verify both features through the UI: the remaining checks in `docs/phases/ytdlp-audio-downloader-todo.md` → Verification and `docs/phases/ytdlp-convert-preferred-format-todo.md` → Verification. Deploy the pipe-drain fix to production and confirm via logs (grep `FFmpeg stalled`); consider filing the `%05d` segment-glob overflow as its own bugfix.
 **Blocker:** None.

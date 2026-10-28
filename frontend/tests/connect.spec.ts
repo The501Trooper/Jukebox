@@ -61,17 +61,17 @@ test.describe('Join from your phone', () => {
     const dialog = await openConnect(page)
     await expect(dialog.getByTestId('connect-qr')).toHaveCount(0)
     await expect(dialog.getByTestId('connect-wifi')).toHaveCount(0)
-    await dialog.getByRole('button', { name: 'Set it in Settings → App' }).click()
+    await dialog.getByRole('button', { name: 'Set it in Admin → App' }).click()
 
-    const settings = page.getByRole('dialog', { name: 'Settings' })
-    await expect(settings.getByLabel('Guest address')).toBeVisible()
+    await expect(page).toHaveURL(/\/admin\?tab=app$/)
+    await expect(page.getByTestId('admin-view').getByLabel('Guest address')).toBeVisible()
   })
 
-  test('admin can save onboarding settings from Settings → App', async ({ page }) => {
+  test('admin can save onboarding settings from Admin → App', async ({ page }) => {
     await loginAsAdmin(page)
     await openUserMenu(page)
     await page.getByRole('menuitem', { name: 'Admin', exact: true }).click()
-    const settings = page.getByRole('dialog', { name: 'Settings' })
+    const settings = page.getByTestId('admin-view')
     await settings.getByRole('button', { name: 'App', exact: true }).click()
 
     await settings.getByLabel('Wi-Fi network name').fill('Guests')
@@ -79,7 +79,7 @@ test.describe('Join from your phone', () => {
     await settings.getByLabel('Guest address').locator('..').getByRole('button', { name: 'Save' }).click()
     // Backend strips the pasted scheme + path; the field shows what was stored
     await expect(settings.getByLabel('Guest address')).toHaveValue('10.0.0.5')
-    await page.keyboard.press('Escape')
+    await settings.getByRole('link', { name: 'Jukebox' }).click()
 
     const dialog = await openConnect(page)
     await expect(dialog.getByTestId('connect-wifi')).toHaveText('Guests')

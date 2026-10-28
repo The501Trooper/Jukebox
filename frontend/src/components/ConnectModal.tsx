@@ -4,6 +4,8 @@ import { useUiStore } from '../store/uiStore'
 import { useAuthStore } from '../store/authStore'
 import { apiGetConnectInfo, type ConnectInfo } from '../api/admin'
 import { Dialog } from './ui/Dialog'
+import { navigate } from '../router'
+import { adminHref } from './admin/adminHref'
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
@@ -17,7 +19,7 @@ function resolveGuestUrl(guestAddress: string): string | null {
 }
 
 export default function ConnectModal() {
-  const { setConnectOpen, setSettingsOpen, setSettingsTab } = useUiStore()
+  const { setConnectOpen } = useUiStore()
   const isAdmin = useAuthStore((s) => s.user?.role === 'admin')
   const [info, setInfo] = useState<ConnectInfo | null>(null)
   const [error, setError] = useState(false)
@@ -28,8 +30,7 @@ export default function ConnectModal() {
 
   function openAppSettings() {
     setConnectOpen(false)
-    setSettingsOpen(true)
-    setSettingsTab('app')
+    navigate(adminHref('app'))
   }
 
   const url = info ? resolveGuestUrl(info.guest_address) : null
@@ -76,7 +77,7 @@ export default function ConnectModal() {
               {isAdmin ? (
                 <>
                   The guest address hasn't been set up yet.{' '}
-                  <button style={st.link} onClick={openAppSettings}>Set it in Settings → App</button>
+                  <button style={st.link} onClick={openAppSettings}>Set it in Admin → App</button>
                 </>
               ) : (
                 'Ask an admin to finish setting this up.'

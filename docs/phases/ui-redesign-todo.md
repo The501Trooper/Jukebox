@@ -1,6 +1,6 @@
 # UI Redesign (Jukebox · Player · Kiosk · Admin) — TODO
 
-**Status:** In progress. Phases 0 (Foundation), 1 (Player), 2 (Queue), 3 (Library) and 4 (Menu/Kiosk) implemented 2026-10-27/28; Phase 5 next.
+**Status:** All six phases implemented (2026-10-27/28). Remaining: the manual checks (real phone, kiosk touchscreen, TV `/player`, `docker compose up --build` from a second device).
 **Base branch:** `feature/ui-redesign/base`. It is based on
 `feature/guest-join-info-panel/base` because the redesign restyles
 `ConnectModal`, so merge that branch first.
@@ -371,14 +371,14 @@ first.
 ## Phase 5 — Admin page (`/admin`) + cleanup (`feature/ui-redesign-admin/base`)
 
 ### Frontend
-- [ ] Add an `/admin` route in `App.tsx`/`router.ts` with an admin-only guard
+- [x] Add an `/admin` route in `App.tsx`/`router.ts` with an admin-only guard
       that redirects others to `/`. `StreamPlayer` stays mounted.
-- [ ] `AdminView` shell:
+- [x] `AdminView` shell:
       - "← Jukebox" link, "ADMIN", "Changes apply to the whole house".
       - A 220px side nav (Users / App / Library / Downloader / Issues with a
         count tag) that becomes a tab strip under 768px.
       - An 820px main column with H1, section labels and field rows.
-- [ ] Move the tabs out of `SettingsModal.tsx` into `components/admin/*Tab.tsx`.
+- [x] Move the tabs out of `SettingsModal.tsx` into `components/admin/*Tab.tsx`.
       Fields, validation and confirm flows stay the same; the layout is
       restyled.
       - Users rows get two-tap Delete.
@@ -388,28 +388,41 @@ first.
       - Library and Downloader follow the handoff layout.
       - Issues gets the new intro copy.
       - "Saved" feedback shows for 2s.
-- [ ] Delete `SettingsModal` (Appearance now lives in the user menu) and the
+      Done: the tabs were moved with their logic unchanged and restyled through
+      `admin/adminStyles.ts`; `SaveFeedback` shows a check + "Saved". Users
+      already had two-tap Delete, and the App → Player section landed in
+      Phase 1/2. Issues now lists files directly (no collapsed header), with a
+      two-tap "Clear" → "Clear status?". Library puts its actions first, then
+      the metadata summary, then "Media folders" and "Add media folder". The
+      Bumpers on/off control is a `.switch`.
+- [x] Delete `SettingsModal` (Appearance now lives in the user menu) and the
       `settingsOpen`/`settingsTab` UI state. Update any "open Settings → App"
       shortcuts (e.g. in `ConnectModal`) to navigate to `/admin?tab=app`.
-- [ ] Remove the Phase 0 legacy token aliases and confirm nothing references
+      Kept: Appearance's finer text-size slider (90/95/110/120%, which the
+      menu's four presets skip) moved into a small `DisplaySettingsDialog`,
+      opened from the menu's "Display settings". The guard waits for the first
+      `checkAuth()` (new `authStore.checked`).
+- [x] Remove the Phase 0 legacy token aliases and confirm nothing references
       them.
 
 ### Tests / Verification
-- [ ] Rewrite `settings.spec.ts` → `admin.spec.ts`. Update `connect.spec.ts`
+- [x] Rewrite `settings.spec.ts` → `admin.spec.ts`. Update `connect.spec.ts`
       and `downloader.spec.ts` paths.
-- [ ] Full `pytest` plus `npx playwright test`.
+- [x] Full `pytest` plus `npx playwright test`: pytest 361 passed / 8 skipped;
+      Playwright 73/73 on this run (the real-backend `queue.spec.ts` tests stay
+      flaky on native Windows). (2026-10-28 @claude)
 - [ ] `docker compose up --build`, then a full UI pass from a second device:
       phone remote, kiosk, `/player` on the TV, `/admin`.
 
 ---
 
 ## Docs (each phase)
-- [ ] `docs/architecture.md`: frontend surfaces (Jukebox/Player/Kiosk/Admin),
+- [x] `docs/architecture.md`: frontend surfaces (Jukebox/Player/Kiosk/Admin),
       tokens, UI primitives.
-- [ ] `docs/api-reference.md`: new config keys and the guest allowance
+- [x] `docs/api-reference.md`: new config keys and the guest allowance
       endpoint.
-- [ ] `docs/testing.md`: new spec files.
-- [ ] Update `docs/ui-spec.md` / `Jukebox_UI_Spec.md` to point at the handoff
+- [x] `docs/testing.md`: new spec files.
+- [x] Update `docs/ui-spec.md` / `Jukebox_UI_Spec.md` to point at the handoff
       as the current spec.
-- [ ] CLAUDE.md: Current Status, plus fix the stale "No Tailwind / Tabler"
+- [x] CLAUDE.md: Current Status, plus fix the stale "No Tailwind / Tabler"
       key-frontend-decisions lines.

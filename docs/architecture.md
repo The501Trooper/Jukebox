@@ -72,6 +72,12 @@ Jukebox-v2 is a single-container LAN jukebox. One Docker container runs all serv
 - Connects to `/ws/state` WebSocket for real-time updates
 - Uses hls.js to play the stream in a `<video>` element
 - Zustand for global state management
+- Four surfaces (2026-10 redesign, see `docs/design/ui-redesign-handoff/README.md`):
+  - **Jukebox** (`/`): the silent remote. Library | Queue on desktop, Queue / Search / Library bottom tabs on phones.
+  - **Kiosk**: the Jukebox signed in as `kiosk`, with a 1.25× touch scale, header "Join from your phone", and an idle artwork screen.
+  - **Player** (`/player`): the only page that plays audio, a black/white 10-foot view.
+  - **Admin** (`/admin`): admin-only settings page (Users / App / Library / Downloader / Issues).
+- Styling: "Hybrid Industry" tokens (`--color-*`, Barlow type, steel accent) in `index.css`. Shared primitives live in `components/ui/` (Button, Dialog, SegmentedControl, …); `.btn`, `.seg`, `.chip`, `.switch`, `.menu-item`, `.lib-node` and `.admin-nav-item` are CSS classes because they need `:hover`. Icons come from `lucide-react`.
 
 ### Avahi
 - Broadcasts `jukebox.local` via mDNS on the LAN

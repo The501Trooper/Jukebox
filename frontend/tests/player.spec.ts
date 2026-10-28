@@ -138,11 +138,11 @@ test.describe('Player settings', () => {
     await page.request.patch('/api/admin/config', { data: { player_up_next_seconds: 10 } })
   })
 
-  test('admin sets the Up Next duration in Settings → App and /player reads it', async ({ page }) => {
+  test('admin sets the Up Next duration in Admin → App and /player reads it', async ({ page }) => {
     await loginAsAdmin(page)
     await openUserMenu(page)
     await page.getByRole('menuitem', { name: 'Admin', exact: true }).click()
-    const settings = page.getByRole('dialog', { name: 'Settings' })
+    const settings = page.getByTestId('admin-view')
     await settings.getByRole('button', { name: 'App', exact: true }).click()
 
     const field = settings.getByLabel('Up Next card')

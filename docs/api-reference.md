@@ -326,7 +326,7 @@ Remove a media root. Does not delete scanned media records immediately; they wil
 
 ### GET /api/admin/browse-directories _(implemented — post-v1)_
 List subdirectories under `JUKEBOX_MEDIA_BROWSE_ROOT` (default `/media`), for the
-"Add Root" folder picker in Settings → Library. Admin only.
+"Add media folder" picker in Admin → Library. Admin only.
 
 **Query params:** `?path=/media/library1` (optional — defaults to the browse root)
 
@@ -505,9 +505,9 @@ Settings every client needs, including a `/player` that isn't signed in.
 { "jukebox_name": "Jukebox", "player_up_next_seconds": 10, "player_name": "Living Room TV" }
 ```
 
-`player_name` (added 2026-10, ≤40 chars, trimmed, default `""`) is what the Jukebox's "This screen is silent. Sound plays on the …" cue calls the Player. When it's blank the frontend uses `jukebox_name`. It's set in Settings → App → Player.
+`player_name` (added 2026-10, ≤40 chars, trimmed, default `""`) is what the Jukebox's "This screen is silent. Sound plays on the …" cue calls the Player. When it's blank the frontend uses `jukebox_name`. It's set in Admin → App → Player.
 
-`player_up_next_seconds` (added 2026-10) is how many seconds before a track ends `/player` shows the Up Next card. `0` turns the card off. Admins set it via `PATCH /api/admin/config` (integer 0–30, otherwise `422`) or in Settings → App → Player. A Player reads it when the page loads.
+`player_up_next_seconds` (added 2026-10) is how many seconds before a track ends `/player` shows the Up Next card. `0` turns the card off. Admins set it via `PATCH /api/admin/config` (integer 0–30, otherwise `422`) or in Admin → App → Player. A Player reads it when the page loads.
 
 ### GET /api/config/default-cover _(no auth)_
 The admin-uploaded fallback cover image. If none is set, or the file is missing, it returns a bundled neutral vinyl placeholder (`image/svg+xml`, `200`) instead of a `404` (changed 2026-10). The empty `/player` and the kiosk idle screen always have an image to show.

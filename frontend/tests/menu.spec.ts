@@ -52,12 +52,12 @@ test.describe('User menu by role', () => {
     await expect(house.getByRole('menuitem')).toHaveText(['Join from your phone', 'Playlist builder', 'Admin', /^Issues\s*2$/])
   })
 
-  test('admin: Issues opens Settings on the Issues tab', async ({ page }) => {
+  test('admin: Issues opens /admin on the Issues tab', async ({ page }) => {
     await as(page, 'admin')
     await page.getByRole('button', { name: 'User menu' }).click()
     await page.getByRole('menuitem', { name: /^Issues/ }).click()
-    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
-    await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(page).toHaveURL(/\/admin\?tab=issues$/)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Issues')
   })
 
   test('kiosk: device menu with fullscreen and Exit kiosk', async ({ page }) => {

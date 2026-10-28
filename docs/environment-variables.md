@@ -56,7 +56,7 @@ shows where each one comes from in a standard Docker deployment.
 | `JUKEBOX_COVERS_DIR` | `/tmp/covers` | `docker-compose.yml` → `/data/covers` | Directory where extracted/enriched cover art and video thumbnails are stored. |
 | `JUKEBOX_FFMPEG_BIN` | `ffmpeg` | not set — dev/advanced only | Path to the `ffmpeg` binary. Only needed if `ffmpeg` isn't on `PATH`. |
 | `JUKEBOX_BACKUP_PATH` | `/data/backups` | `docker-compose.yml` | Directory for database/cover-art backups (see `BACKUP_PATH` above). |
-| `JUKEBOX_MEDIA_BROWSE_ROOT` | `/media` | `docker-compose.yml` | Root directory the Settings → Library "Add Root" folder picker (`GET /api/admin/browse-directories`) is allowed to browse. Requests outside this tree are rejected. |
+| `JUKEBOX_MEDIA_BROWSE_ROOT` | `/media` | `docker-compose.yml` | Root directory the Admin → Library "Add media folder" picker (`GET /api/admin/browse-directories`) is allowed to browse. Requests outside this tree are rejected. |
 | `JUKEBOX_YTDLP_DOWNLOAD_PATH` | _(empty)_ | `docker-compose.yml` → `/media/downloads` | Where yt-dlp saves downloaded videos. |
 | `JUKEBOX_YTDLP_COOKIES_PATH` | _(empty)_ | `docker-compose.yml` → `/data/ytdlp` | Directory containing `cookies.txt` for authenticated YouTube downloads. |
 | `JUKEBOX_YTDLP_ARCHIVE_PATH` | _(empty)_ | `docker-compose.yml` → `/data/ytdlp` | Directory containing `archive.txt`, yt-dlp's download-history file (prevents re-downloading). Audio-only downloads use a separate `archive-audio.txt` in the same directory, so downloading a song's video doesn't block downloading its audio (or the reverse). |

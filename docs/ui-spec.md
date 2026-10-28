@@ -1,5 +1,10 @@
 # UI Specification Summary
 
+> **Superseded for visuals (2026-10):** the current design is the Claude Design handoff in
+> `docs/design/ui-redesign-handoff/` (README + prototypes), implemented in phases per
+> `docs/phases/ui-redesign-todo.md`. The layout notes below describe the original v1 UI
+> and are kept for history.
+
 Full spec: `Jukebox_UI_Spec.md`
 Reference implementation: `jukebox_ui_wireframe.html` — open in a browser, resize across 768px to see both layouts.
 

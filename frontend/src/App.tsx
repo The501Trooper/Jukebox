@@ -11,7 +11,9 @@ import SlimNowPlaying from './components/SlimNowPlaying'
 import RemoteExplainerDialog from './components/RemoteExplainerDialog'
 import PlayerView from './components/PlayerView'
 import PlaylistBuilderView from './components/PlaylistBuilderView'
-import SettingsModal from './components/SettingsModal'
+import DisplaySettingsDialog from './components/DisplaySettingsDialog'
+import AdminView from './components/admin/AdminView'
+import { navigate } from './router'
 import ProfileModal from './components/ProfileModal'
 import ConnectModal from './components/ConnectModal'
 import LoginModal from './components/LoginModal'
@@ -31,12 +33,19 @@ import { RefreshCwIcon } from 'lucide-react'
 import { useIsNarrow } from './hooks/useMediaQuery'
 
 export default function App() {
-  const { activeTab, wsConnected, theme, uiScale, idleResetCount, settingsOpen, profileOpen, connectOpen, loginOpen, playlistsOpen, downloadVideoOpen, explainOpen, loadUiScale } = useUiStore()
-  const { checkAuth, user } = useAuthStore()
+  const { activeTab, wsConnected, theme, uiScale, idleResetCount, displaySettingsOpen, profileOpen, connectOpen, loginOpen, playlistsOpen, downloadVideoOpen, explainOpen, loadUiScale } = useUiStore()
+  const { checkAuth, user, checked: authChecked } = useAuthStore()
   const isKiosk = user?.username === 'kiosk'
   const pathname = usePathname()
   const isPlayerPage = pathname === '/player'
   const isPlaylistsPage = pathname === '/playlists'
+  const isAdminPage = pathname === '/admin'
+  const isAdmin = user?.role === 'admin'
+
+  // /admin is admin-only: once auth is known, send everyone else home
+  useEffect(() => {
+    if (isAdminPage && authChecked && !isAdmin) navigate('/')
+  }, [isAdminPage, authChecked, isAdmin])
   // The kiosk touchscreen gets an extra touch scale on top of its text size (not on /player)
   const zoom = uiScale * (isKiosk && !isPlayerPage ? KIOSK_TOUCH_SCALE : 1)
   const { jukeboxName, setJukeboxName, setPlayerUpNextSeconds, setPlayerName } = useConfigStore()
@@ -108,7 +117,7 @@ export default function App() {
   // -------------------------------------------------------------------------
   const modals = (
     <>
-      {settingsOpen && <SettingsModal />}
+      {displaySettingsOpen && <DisplaySettingsDialog />}
       {profileOpen && <ProfileModal />}
       {connectOpen && <ConnectModal />}
       {loginOpen && <LoginModal />}
@@ -129,6 +138,16 @@ export default function App() {
     )
   }
 
+  if (isAdminPage) {
+    return (
+      <>
+        {streamPlayer}
+        {isAdmin && <AdminView zoom={zoom} />}
+        {modals}
+      </>
+    )
+  }
+
   if (isPlaylistsPage) {
     const idParam = new URLSearchParams(window.location.search).get('id')
     const playlistId = idParam ? Number(idParam) : null
@@ -136,7 +155,7 @@ export default function App() {
       <>
         {streamPlayer}
         <PlaylistBuilderView playlistId={playlistId} />
-        {settingsOpen && <SettingsModal />}
+        {displaySettingsOpen && <DisplaySettingsDialog />}
         {profileOpen && <ProfileModal />}
         {connectOpen && <ConnectModal />}
         {loginOpen && <LoginModal />}

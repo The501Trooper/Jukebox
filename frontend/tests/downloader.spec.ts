@@ -65,7 +65,7 @@ test.describe('Convert downloads to preferred format', () => {
     await loginAsAdmin(page)
     await openUserMenu(page)
     await page.getByRole('menuitem', { name: 'Admin', exact: true }).click()
-    const settings = page.getByRole('dialog', { name: 'Settings' })
+    const settings = page.getByTestId('admin-view')
     await settings.getByRole('button', { name: 'Downloader', exact: true }).click()
 
     await expect(settings.getByText("14 downloaded files aren't in your preferred formats (9 video, 5 audio).")).toBeVisible()

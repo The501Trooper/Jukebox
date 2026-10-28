@@ -77,8 +77,7 @@ interface UiState {
   idleResetCount: number
   wsConnected: boolean
   audioLocked: boolean
-  settingsOpen: boolean
-  settingsTab: 'appearance' | 'users' | 'app' | 'library' | 'issues' | 'downloader'
+  displaySettingsOpen: boolean
   profileOpen: boolean
   connectOpen: boolean
   loginOpen: boolean
@@ -100,8 +99,7 @@ interface UiState {
   resetForIdle: () => void
   setWsConnected: (connected: boolean) => void
   setAudioLocked: (locked: boolean) => void
-  setSettingsOpen: (open: boolean) => void
-  setSettingsTab: (tab: 'appearance' | 'users' | 'app' | 'library' | 'issues' | 'downloader') => void
+  setDisplaySettingsOpen: (open: boolean) => void
   setProfileOpen: (open: boolean) => void
   setConnectOpen: (open: boolean) => void
   setLoginOpen: (open: boolean) => void
@@ -126,8 +124,7 @@ export const useUiStore = create<UiState>((set) => ({
   idleResetCount: 0,
   wsConnected: true,
   audioLocked: false,
-  settingsOpen: false,
-  settingsTab: 'appearance',
+  displaySettingsOpen: false,
   profileOpen: false,
   connectOpen: false,
   loginOpen: false,
@@ -149,7 +146,7 @@ export const useUiStore = create<UiState>((set) => ({
   loadUiScale: (userId) => set({ uiScale: loadStoredScale(userId) }),
   resetForIdle: () => set((s) => ({
     userMenuOpen: false,
-    settingsOpen: false,
+    displaySettingsOpen: false,
     profileOpen: false,
     connectOpen: false,
     loginOpen: false,
@@ -161,8 +158,7 @@ export const useUiStore = create<UiState>((set) => ({
   })),
   setWsConnected: (wsConnected) => set({ wsConnected }),
   setAudioLocked: (audioLocked) => set({ audioLocked }),
-  setSettingsOpen: (settingsOpen) => set({ settingsOpen, settingsTab: 'appearance' }),
-  setSettingsTab: (settingsTab) => set({ settingsTab }),
+  setDisplaySettingsOpen: (displaySettingsOpen) => set({ displaySettingsOpen }),
   setProfileOpen: (profileOpen) => set({ profileOpen }),
   setConnectOpen: (connectOpen) => set({ connectOpen }),
   setLoginOpen: (loginOpen) => set({ loginOpen }),

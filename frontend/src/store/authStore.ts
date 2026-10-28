@@ -3,6 +3,8 @@ import { apiKioskLogin, apiLogin, apiLogout, apiMe, apiRegister, apiUpdateMe, ty
 
 interface AuthState {
   user: AuthUser | null
+  /** True once the first checkAuth() has finished (route guards wait for it) */
+  checked: boolean
   checkAuth: () => Promise<void>
   login: (username: string, pin: string) => Promise<void>
   register: (username: string, firstName: string, pin: string, confirmPin: string) => Promise<void>
@@ -13,17 +15,18 @@ interface AuthState {
 
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
+  checked: false,
 
   checkAuth: async () => {
     try {
       const result = await apiMe()
       if ('id' in result) {
-        set({ user: result as AuthUser })
+        set({ user: result as AuthUser, checked: true })
       } else {
-        set({ user: null })
+        set({ user: null, checked: true })
       }
     } catch {
-      set({ user: null })
+      set({ user: null, checked: true })
     }
   },
 

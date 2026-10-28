@@ -21,6 +21,7 @@ import { useAuthStore } from '../store/authStore'
 import { apiListProblemFiles } from '../api/admin'
 import { navigate } from '../router'
 import { useFullscreen } from '../hooks/useFullscreen'
+import { adminHref } from './admin/adminHref'
 
 const THEME_CYCLE = { auto: 'light', light: 'dark', dark: 'auto' } as const
 const THEME_LABEL = { auto: 'Auto', light: 'Light', dark: 'Dark' } as const
@@ -42,7 +43,7 @@ type Item = {
 export default function UserMenu() {
   const {
     setUserMenuOpen, theme, setTheme, uiScale, setUiScale,
-    setSettingsOpen, setSettingsTab, setProfileOpen, setConnectOpen, setLoginOpen,
+    setDisplaySettingsOpen, setProfileOpen, setConnectOpen, setLoginOpen,
   } = useUiStore()
   const { user, logout, kioskLogin } = useAuthStore()
   const isKiosk = user?.username === 'kiosk'
@@ -76,11 +77,6 @@ export default function UserMenu() {
     return () => { cancelled = true }
   }, [isAdmin])
 
-  function openSettings(tab?: 'users' | 'issues') {
-    setSettingsOpen(true)
-    if (tab) setSettingsTab(tab)
-  }
-
   async function signInAsSomeone() {
     await logout()
     setLoginOpen(true)
@@ -102,7 +98,7 @@ export default function UserMenu() {
       onClick: () => setUiScale(nextTextSize(uiScale), userId),
       stay: true,
     },
-    { label: 'Display settings', Icon: SettingsIcon, onClick: () => openSettings() },
+    { label: 'Display settings', Icon: SettingsIcon, onClick: () => setDisplaySettingsOpen(true) },
     ...(isKiosk
       ? [{ label: isFullscreen ? 'Exit fullscreen' : 'Fullscreen', Icon: isFullscreen ? MinimizeIcon : MaximizeIcon, onClick: toggleFullscreen }]
       : [
@@ -115,11 +111,11 @@ export default function UserMenu() {
     ? [
         { label: 'Join from your phone', Icon: QrCodeIcon, onClick: () => setConnectOpen(true) },
         { label: 'Playlist builder', Icon: ListMusicIcon, onClick: () => navigate('/playlists') },
-        { label: 'Admin', Icon: ShieldIcon, onClick: () => openSettings('users') },
+        { label: 'Admin', Icon: ShieldIcon, onClick: () => navigate(adminHref('users')) },
         {
           label: 'Issues',
           Icon: TriangleAlertIcon,
-          onClick: () => openSettings('issues'),
+          onClick: () => navigate(adminHref('issues')),
           badge: issueCount ? String(issueCount) : undefined,
         },
       ]

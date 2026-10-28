@@ -198,7 +198,7 @@ export default function ProfileModal() {
                       )}
                     </div>
                   )}
-                  {nameError && <div style={{ fontSize: 11, color: 'var(--text-danger)', marginTop: 2 }}>{nameError}</div>}
+                  {nameError && <div style={{ fontSize: 11, color: 'var(--color-danger)', marginTop: 2 }}>{nameError}</div>}
                   <div style={st.sub}>{user ? user.username : ''} · {displaySub}</div>
                 </div>
               </div>
@@ -226,9 +226,9 @@ const st: Record<string, React.CSSProperties> = {
     justifyContent: 'center',
   },
   card: {
-    background: 'var(--bg-primary)',
-    border: '0.5px solid var(--border-tertiary)',
-    borderRadius: 'var(--radius-lg)',
+    background: 'var(--color-bg)',
+    border: '1px solid var(--color-divider)',
+    borderRadius: 'var(--radius-md)',
     width: '100%',
     maxWidth: 400,
     margin: 16,
@@ -242,17 +242,17 @@ const st: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: '14px 16px',
-    borderBottom: '0.5px solid var(--border-tertiary)',
+    borderBottom: '1px solid var(--color-divider)',
     flexShrink: 0,
   },
-  title: { fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' },
+  title: { fontSize: 14, fontWeight: 600, color: 'var(--color-text)' },
   close: {
     background: 'transparent', border: 'none', cursor: 'pointer',
-    color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', padding: 4, borderRadius: 6,
+    color: 'var(--color-neutral-700)', display: 'flex', alignItems: 'center', padding: 4, borderRadius: 6,
   },
   tabBar: {
     display: 'flex',
-    borderBottom: '0.5px solid var(--border-tertiary)',
+    borderBottom: '1px solid var(--color-divider)',
     padding: '0 8px',
     flexShrink: 0,
   },
@@ -260,57 +260,57 @@ const st: Record<string, React.CSSProperties> = {
     padding: '9px 12px', fontSize: 13, fontWeight: 500, cursor: 'pointer',
     background: 'transparent', border: 'none',
     borderBottom: '2px solid transparent',
-    color: 'var(--text-secondary)', fontFamily: 'inherit', marginBottom: -1,
+    color: 'var(--color-neutral-700)', fontFamily: 'inherit', marginBottom: -1,
   },
   tabBtnActive: {
-    color: 'var(--text-primary)',
-    borderBottom: '2px solid var(--text-primary)',
+    color: 'var(--color-text)',
+    borderBottom: '2px solid var(--color-text)',
   },
   body: { padding: 16, overflowY: 'auto', flex: 1 },
   avatarRow: { display: 'flex', alignItems: 'center', gap: 14, marginBottom: 12 },
   avatar: {
     width: 48, height: 48, borderRadius: '50%',
-    background: 'var(--bg-tertiary)', border: '0.5px solid var(--border-secondary)',
+    background: 'var(--color-surface)', border: '1px solid var(--color-divider)',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
-    fontSize: 20, fontWeight: 600, color: 'var(--text-secondary)', flexShrink: 0,
+    fontSize: 20, fontWeight: 600, color: 'var(--color-neutral-700)', flexShrink: 0,
   },
   nameRow: { display: 'flex', alignItems: 'center', gap: 6 },
   nameEditRow: { display: 'flex', alignItems: 'center', gap: 4, marginBottom: 2 },
-  name: { fontSize: 15, fontWeight: 600, color: 'var(--text-primary)' },
-  sub: { fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 },
+  name: { fontSize: 15, fontWeight: 600, color: 'var(--color-text)' },
+  sub: { fontSize: 12, color: 'var(--color-neutral-700)', marginTop: 2 },
   nameInput: {
     flex: 1, minWidth: 0, padding: '3px 7px', fontSize: 14, fontWeight: 600,
-    borderRadius: 5, border: '0.5px solid var(--border-secondary)',
-    background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontFamily: 'inherit', outline: 'none',
+    borderRadius: 5, border: '1px solid var(--color-divider)',
+    background: 'var(--color-surface)', color: 'var(--color-text)', fontFamily: 'inherit', outline: 'none',
   },
   iconBtn: {
     display: 'flex', alignItems: 'center', justifyContent: 'center',
-    width: 24, height: 24, borderRadius: 5, border: '0.5px solid var(--border-secondary)',
-    background: 'var(--bg-secondary)', color: 'var(--text-secondary)', cursor: 'pointer', flexShrink: 0,
+    width: 24, height: 24, borderRadius: 5, border: '1px solid var(--color-divider)',
+    background: 'var(--color-surface)', color: 'var(--color-neutral-700)', cursor: 'pointer', flexShrink: 0,
   },
   note: {
-    fontSize: 12, color: 'var(--text-tertiary)', lineHeight: 1.5,
-    padding: '10px 12px', background: 'var(--bg-secondary)', borderRadius: 6,
+    fontSize: 12, color: 'var(--color-neutral-600)', lineHeight: 1.5,
+    padding: '10px 12px', background: 'var(--color-surface)', borderRadius: 6,
   },
   list: { display: 'flex', flexDirection: 'column', gap: 2 },
   row: {
     display: 'flex', alignItems: 'center', gap: 10,
     padding: '6px 4px', borderRadius: 6,
   },
-  thumb: { width: 36, height: 36, borderRadius: 4, objectFit: 'cover', flexShrink: 0, background: 'var(--bg-tertiary)' },
+  thumb: { width: 36, height: 36, borderRadius: 4, objectFit: 'cover', flexShrink: 0, background: 'var(--color-surface)' },
   rowInfo: { flex: 1, minWidth: 0 },
-  rowTitle: { fontSize: 13, fontWeight: 500, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  rowArtist: { fontSize: 11, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  rowTitle: { fontSize: 13, fontWeight: 500, color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  rowArtist: { fontSize: 11, color: 'var(--color-neutral-700)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   badge: {
-    fontSize: 11, fontWeight: 600, color: 'var(--text-info)',
-    background: 'var(--bg-info)', padding: '2px 6px', borderRadius: 4, flexShrink: 0,
+    fontSize: 11, fontWeight: 600, color: 'var(--color-accent-700)',
+    background: 'var(--color-accent-100)', padding: '2px 6px', borderRadius: 4, flexShrink: 0,
   },
   addBtn: {
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     width: 26, height: 26, borderRadius: 5,
-    border: '0.5px solid var(--border-secondary)',
-    background: 'var(--bg-secondary)', color: 'var(--text-secondary)',
+    border: '1px solid var(--color-divider)',
+    background: 'var(--color-surface)', color: 'var(--color-neutral-700)',
     cursor: 'pointer', flexShrink: 0,
   },
-  dim: { fontSize: 13, color: 'var(--text-tertiary)', padding: '8px 0' },
+  dim: { fontSize: 13, color: 'var(--color-neutral-600)', padding: '8px 0' },
 }
