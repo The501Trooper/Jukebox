@@ -4,7 +4,7 @@ export const E2E_ADMIN_USERNAME = 'e2eadmin'
 export const E2E_ADMIN_PIN = '123456'
 
 export async function openUserMenu(page: Page) {
-  await page.getByRole('button', { name: 'User menu' }).click()
+  await page.getByRole('button', { name: /^(User|Device) menu$/ }).click()
 }
 
 export async function loginAsAdmin(page: Page) {

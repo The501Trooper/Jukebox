@@ -1,39 +1,28 @@
-import { UserIcon, MusicIcon, MaximizeIcon, MinimizeIcon, VolumeXIcon, TvIcon } from 'lucide-react'
-import { useState, useEffect } from 'react'
+import { UserIcon, MusicIcon, MaximizeIcon, MinimizeIcon, VolumeXIcon, TvIcon, QrCodeIcon, MonitorCogIcon } from 'lucide-react'
 import { navigate } from '../router'
 import { useUiStore } from '../store/uiStore'
 import { useAuthStore } from '../store/authStore'
 import { useConfigStore, usePlayerName } from '../store/configStore'
 import { useIsNarrow } from '../hooks/useMediaQuery'
+import { useFullscreen } from '../hooks/useFullscreen'
 import { Button, IconButton } from './ui/Button'
 import UserMenu from './UserMenu'
 
 export default function AppHeader() {
-  const { userMenuOpen, setUserMenuOpen, setExplainOpen } = useUiStore()
+  const { userMenuOpen, setUserMenuOpen, setExplainOpen, setConnectOpen } = useUiStore()
   const { user } = useAuthStore()
   const jukeboxName = useConfigStore((s) => s.jukeboxName)
   const playerName = usePlayerName()
   const narrow = useIsNarrow()
   const isKiosk = user?.username === 'kiosk'
-  const [isFullscreen, setIsFullscreen] = useState(!!document.fullscreenElement)
-
-  useEffect(() => {
-    const handler = () => setIsFullscreen(!!document.fullscreenElement)
-    document.addEventListener('fullscreenchange', handler)
-    return () => document.removeEventListener('fullscreenchange', handler)
-  }, [])
-
-  const toggleFullscreen = () => {
-    if (document.fullscreenElement) {
-      document.exitFullscreen()
-    } else {
-      document.documentElement.requestFullscreen()
-    }
-  }
+  const { isFullscreen, toggleFullscreen } = useFullscreen()
+  // The kiosk is a touchscreen: bigger header targets
+  const btnSize = isKiosk ? 44 : 40
 
   return (
     <header style={styles.header}>
       <span style={styles.brand}>{jukeboxName}</span>
+      {isKiosk && <span style={styles.kioskTag}>Kiosk</span>}
       <span style={{ flex: 1 }} />
 
       {/* "This device is a remote" cue → explainer dialog */}
@@ -52,28 +41,37 @@ export default function AppHeader() {
         </Button>
       )}
 
+      {isKiosk && (narrow ? (
+        <IconButton aria-label="Join from your phone" onClick={() => setConnectOpen(true)} style={{ width: 44, height: 44 }}>
+          <QrCodeIcon size={20} aria-hidden="true" />
+        </IconButton>
+      ) : (
+        <Button variant="primary" size="lg" onClick={() => setConnectOpen(true)}>
+          <QrCodeIcon size={18} aria-hidden="true" />Join from your phone
+        </Button>
+      ))}
       {isKiosk && (
         <IconButton
           aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
           onClick={toggleFullscreen}
-          style={styles.iconBtn}
+          style={{ width: 44, height: 44 }}
         >
           {isFullscreen
             ? <MinimizeIcon size={18} aria-hidden="true" />
             : <MaximizeIcon size={18} aria-hidden="true" />}
         </IconButton>
       )}
-      <IconButton aria-label="Open player view" onClick={() => navigate('/player')} style={styles.iconBtn}>
+      <IconButton aria-label="Open player view" onClick={() => navigate('/player')} style={{ width: btnSize, height: btnSize }}>
         <MusicIcon size={18} aria-hidden="true" />
       </IconButton>
       <div style={{ position: 'relative' }}>
         <IconButton
-          aria-label="User menu"
+          aria-label={isKiosk ? 'Device menu' : 'User menu'}
           aria-expanded={userMenuOpen}
           onClick={() => setUserMenuOpen(!userMenuOpen)}
-          style={styles.iconBtn}
+          style={{ width: btnSize, height: btnSize }}
         >
-          <UserIcon size={18} aria-hidden="true" />
+          {isKiosk ? <MonitorCogIcon size={18} aria-hidden="true" /> : <UserIcon size={18} aria-hidden="true" />}
         </IconButton>
         {userMenuOpen && <UserMenu />}
       </div>
@@ -118,5 +116,14 @@ const styles: Record<string, React.CSSProperties> = {
     maxWidth: 150,
   },
   cueName: { overflow: 'hidden', textOverflow: 'ellipsis' },
-  iconBtn: { width: 40, height: 40 },
+  kioskTag: {
+    flexShrink: 0,
+    padding: '2px 7px',
+    font: '600 11px var(--font-heading)',
+    letterSpacing: '0.14em',
+    textTransform: 'uppercase',
+    color: 'var(--color-accent-700)',
+    border: '1px solid var(--color-accent-400)',
+    borderRadius: 'var(--radius-sm)',
+  },
 }

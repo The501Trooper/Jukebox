@@ -5,7 +5,7 @@ test.describe('Settings', () => {
   test.beforeEach(async ({ page }) => {
     await loginAsAdmin(page)
     await openUserMenu(page)
-    await page.getByRole('menuitem', { name: 'Settings' }).click()
+    await page.getByRole('menuitem', { name: 'Display settings' }).click()
     await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
   })
 

@@ -1,23 +1,54 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   UserIcon,
   SettingsIcon,
-  MoonIcon,
+  SunMoonIcon,
+  ALargeSmallIcon,
   LogOutIcon,
   LogInIcon,
   TvIcon,
+  MonitorCogIcon,
   QrCodeIcon,
+  ListMusicIcon,
+  ShieldIcon,
+  TriangleAlertIcon,
+  MaximizeIcon,
+  MinimizeIcon,
+  UserRoundPlusIcon,
 } from 'lucide-react'
-import { useUiStore } from '../store/uiStore'
+import { useUiStore, nextTextSize, UI_SCALE_LABELS } from '../store/uiStore'
 import { useAuthStore } from '../store/authStore'
+import { apiListProblemFiles } from '../api/admin'
+import { navigate } from '../router'
+import { useFullscreen } from '../hooks/useFullscreen'
 
 const THEME_CYCLE = { auto: 'light', light: 'dark', dark: 'auto' } as const
+const THEME_LABEL = { auto: 'Auto', light: 'Light', dark: 'Dark' } as const
 
+type Item = {
+  label: string
+  Icon: typeof UserIcon
+  onClick: () => void
+  /** Keep the menu open (theme / text size cycle in place) */
+  stay?: boolean
+  danger?: boolean
+  badge?: string
+}
+
+/**
+ * User menu, grouped by role (handoff role table):
+ * You · This device · House (admin) · Exit kiosk (kiosk).
+ */
 export default function UserMenu() {
-  const { setUserMenuOpen, theme, setTheme, setSettingsOpen, setProfileOpen, setConnectOpen, setLoginOpen } = useUiStore()
+  const {
+    setUserMenuOpen, theme, setTheme, uiScale, setUiScale,
+    setSettingsOpen, setSettingsTab, setProfileOpen, setConnectOpen, setLoginOpen,
+  } = useUiStore()
   const { user, logout, kioskLogin } = useAuthStore()
   const isKiosk = user?.username === 'kiosk'
-  const canShowConnect = isKiosk || user?.role === 'admin'
+  const isAdmin = user?.role === 'admin'
+  const { isFullscreen, toggleFullscreen } = useFullscreen()
+  const [issueCount, setIssueCount] = useState<number | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -37,121 +68,147 @@ export default function UserMenu() {
     }
   }, [setUserMenuOpen])
 
-  function openSettings() {
-    setUserMenuOpen(false)
+  // "Issues (n)" for admins
+  useEffect(() => {
+    if (!isAdmin) return
+    let cancelled = false
+    apiListProblemFiles().then((f) => { if (!cancelled) setIssueCount(f.length) }).catch(() => {})
+    return () => { cancelled = true }
+  }, [isAdmin])
+
+  function openSettings(tab?: 'users' | 'issues') {
     setSettingsOpen(true)
+    if (tab) setSettingsTab(tab)
   }
 
-  function openProfile() {
-    setUserMenuOpen(false)
-    setProfileOpen(true)
-  }
-
-  function openConnect() {
-    setUserMenuOpen(false)
-    setConnectOpen(true)
-  }
-
-  function cycleTheme() {
-    setTheme(THEME_CYCLE[theme])
-  }
-
-  function handleSignIn() {
-    setUserMenuOpen(false)
+  async function signInAsSomeone() {
+    await logout()
     setLoginOpen(true)
   }
 
-  async function handleSignOut() {
-    setUserMenuOpen(false)
-    await logout()
-  }
+  const userId = user ? String(user.id) : null
+  const you: Item[] = user
+    ? [
+        { label: 'Profile & history', Icon: UserIcon, onClick: () => setProfileOpen(true) },
+        ...(!isKiosk ? [{ label: 'Sign out', Icon: LogOutIcon, onClick: logout, danger: true }] : []),
+      ]
+    : [{ label: 'Sign in or register', Icon: LogInIcon, onClick: () => setLoginOpen(true) }]
 
-  const themeLabel = theme === 'auto' ? 'Auto' : theme === 'light' ? 'Light' : 'Dark'
-  const displayName = user ? (user.first_name ?? user.username) : 'Guest'
-  const displaySub = user ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : 'Not signed in'
+  const device: Item[] = [
+    { label: `Theme: ${THEME_LABEL[theme]}`, Icon: SunMoonIcon, onClick: () => setTheme(THEME_CYCLE[theme]), stay: true },
+    {
+      label: `Text size: ${UI_SCALE_LABELS[uiScale] ?? `${Math.round(uiScale * 100)}%`}`,
+      Icon: ALargeSmallIcon,
+      onClick: () => setUiScale(nextTextSize(uiScale), userId),
+      stay: true,
+    },
+    { label: 'Display settings', Icon: SettingsIcon, onClick: () => openSettings() },
+    ...(isKiosk
+      ? [{ label: isFullscreen ? 'Exit fullscreen' : 'Fullscreen', Icon: isFullscreen ? MinimizeIcon : MaximizeIcon, onClick: toggleFullscreen }]
+      : [
+          { label: 'Use as the Player', Icon: TvIcon, onClick: () => navigate('/player') },
+          { label: 'Switch to kiosk mode', Icon: MonitorCogIcon, onClick: kioskLogin },
+        ]),
+  ]
+
+  const house: Item[] = isAdmin
+    ? [
+        { label: 'Join from your phone', Icon: QrCodeIcon, onClick: () => setConnectOpen(true) },
+        { label: 'Playlist builder', Icon: ListMusicIcon, onClick: () => navigate('/playlists') },
+        { label: 'Admin', Icon: ShieldIcon, onClick: () => openSettings('users') },
+        {
+          label: 'Issues',
+          Icon: TriangleAlertIcon,
+          onClick: () => openSettings('issues'),
+          badge: issueCount ? String(issueCount) : undefined,
+        },
+      ]
+    : []
+
+  const exitKiosk: Item[] = isKiosk
+    ? [
+        { label: 'Sign in as someone', Icon: UserRoundPlusIcon, onClick: signInAsSomeone },
+        { label: 'Sign out', Icon: LogOutIcon, onClick: logout, danger: true },
+      ]
+    : []
+
+  const groups: { label: string; items: Item[] }[] = [
+    { label: 'You', items: you },
+    { label: 'This device', items: device },
+    { label: 'House', items: house },
+    { label: 'Exit kiosk', items: exitKiosk },
+  ].filter((g) => g.items.length > 0)
+
+  const displayName = isKiosk ? 'Kiosk' : user ? (user.first_name ?? user.username) : 'Guest'
+  const displaySub = isKiosk
+    ? 'Shared device · Advanced'
+    : user ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : 'Not signed in'
 
   return (
-    <div ref={menuRef} style={styles.menu} role="menu">
-      <div style={styles.head}>
-        <div style={styles.name}>{displayName}</div>
-        <div style={styles.sub}>{displaySub}</div>
+    <div ref={menuRef} style={st.menu} role="menu" aria-label={isKiosk ? 'Device menu' : 'User menu'}>
+      <div style={st.head}>
+        <div style={st.name}>{displayName}</div>
+        <div style={st.sub} data-testid="menu-role">{displaySub}</div>
       </div>
-      <div style={styles.section}>
-        {canShowConnect && (
-          <button role="menuitem" style={styles.item} onClick={openConnect}>
-            <QrCodeIcon size={16} aria-hidden="true" style={{ color: 'var(--text-secondary)' }} />
-            <span>Join from your phone</span>
-          </button>
-        )}
-        <button role="menuitem" style={styles.item} onClick={openProfile}>
-          <UserIcon size={16} aria-hidden="true" style={{ color: 'var(--text-secondary)' }} />
-          <span>Profile</span>
-        </button>
-        <button role="menuitem" style={styles.item} onClick={openSettings}>
-          <SettingsIcon size={16} aria-hidden="true" style={{ color: 'var(--text-secondary)' }} />
-          <span>Settings</span>
-        </button>
-        <button role="menuitem" style={styles.item} onClick={cycleTheme}>
-          <MoonIcon size={16} aria-hidden="true" style={{ color: 'var(--text-secondary)' }} />
-          <span>Theme: {themeLabel}</span>
-        </button>
-        {!isKiosk && (
-          <button role="menuitem" style={styles.item} onClick={async () => { setUserMenuOpen(false); await kioskLogin() }}>
-            <TvIcon size={16} aria-hidden="true" style={{ color: 'var(--text-secondary)' }} />
-            <span>Switch to Kiosk</span>
-          </button>
-        )}
-      </div>
-      <div style={styles.section}>
-        {user ? (
-          <button
-            role="menuitem"
-            style={{ ...styles.item, color: 'var(--text-danger)' }}
-            onClick={handleSignOut}
-          >
-            <LogOutIcon size={16} aria-hidden="true" style={{ color: 'var(--text-danger)' }} />
-            <span>Sign out</span>
-          </button>
-        ) : (
-          <button role="menuitem" style={styles.item} onClick={handleSignIn}>
-            <LogInIcon size={16} aria-hidden="true" style={{ color: 'var(--text-secondary)' }} />
-            <span>Sign in</span>
-          </button>
-        )}
-      </div>
+      {groups.map((g) => (
+        <div key={g.label} style={st.group} role="group" aria-label={g.label}>
+          <div style={st.groupLabel} aria-hidden="true">{g.label}</div>
+          {g.items.map((item) => (
+            <button
+              key={item.label}
+              role="menuitem"
+              className="menu-item"
+              style={item.danger ? { color: 'var(--color-danger)' } : undefined}
+              onClick={async () => {
+                if (!item.stay) setUserMenuOpen(false)
+                await item.onClick()
+              }}
+            >
+              <item.Icon size={16} aria-hidden="true" style={{ color: item.danger ? 'inherit' : 'var(--color-neutral-700)', flexShrink: 0 }} />
+              <span style={{ flex: 1 }}>{item.label}</span>
+              {item.badge && <span style={st.badge} aria-label={`${item.badge} open`}>{item.badge}</span>}
+            </button>
+          ))}
+        </div>
+      ))}
     </div>
   )
 }
 
-const styles: Record<string, React.CSSProperties> = {
+const st: Record<string, React.CSSProperties> = {
   menu: {
     position: 'absolute',
-    top: 46,
+    top: 'calc(100% + 6px)',
     right: 0,
-    background: 'var(--bg-primary)',
-    border: '0.5px solid var(--border-tertiary)',
+    width: 268,
+    maxWidth: 'calc(100vw - 24px)',
+    maxHeight: 'calc(100dvh - 80px)',
+    overflowY: 'auto',
+    background: 'var(--color-bg)',
+    border: '1px solid var(--color-divider)',
     borderRadius: 'var(--radius-md)',
-    minWidth: 200,
-    zIndex: 10,
-    boxShadow: '0 4px 12px rgba(0,0,0,0.12)',
+    zIndex: 20,
+    boxShadow: 'var(--shadow-lg)',
   },
-  head: { padding: '10px 12px', borderBottom: '0.5px solid var(--border-tertiary)' },
-  name: { fontSize: 13, fontWeight: 500 },
-  sub: { fontSize: 11, color: 'var(--text-secondary)' },
-  section: { padding: 4 },
-  item: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 10,
-    padding: '8px 10px',
-    borderRadius: 6,
-    fontSize: 13,
-    cursor: 'pointer',
-    width: '100%',
-    background: 'transparent',
-    border: 'none',
-    color: 'var(--text-primary)',
-    fontFamily: 'inherit',
-    textAlign: 'left',
+  head: { padding: '12px 14px', borderBottom: '1px solid var(--color-divider)' },
+  name: { font: '600 17px var(--font-heading)' },
+  sub: { fontSize: 12, color: 'var(--color-neutral-700)' },
+  group: { padding: '6px 4px', borderBottom: '1px solid var(--color-divider)' },
+  groupLabel: {
+    padding: '4px 10px 2px',
+    font: '600 10.5px var(--font-heading)',
+    letterSpacing: '0.16em',
+    textTransform: 'uppercase',
+    color: 'var(--color-neutral-600)',
+  },
+  badge: {
+    minWidth: 20,
+    padding: '1px 6px',
+    borderRadius: 'var(--radius-sm)',
+    background: 'var(--color-danger)',
+    color: '#fff',
+    fontSize: 11.5,
+    fontWeight: 700,
+    textAlign: 'center',
   },
 }

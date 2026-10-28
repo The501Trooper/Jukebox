@@ -1,6 +1,6 @@
 # UI Redesign (Jukebox · Player · Kiosk · Admin) — TODO
 
-**Status:** In progress. Phases 0 (Foundation), 1 (Player), 2 (Queue) and 3 (Library) implemented 2026-10-27/28; Phase 4 next.
+**Status:** In progress. Phases 0 (Foundation), 1 (Player), 2 (Queue), 3 (Library) and 4 (Menu/Kiosk) implemented 2026-10-27/28; Phase 5 next.
 **Base branch:** `feature/ui-redesign/base`. It is based on
 `feature/guest-join-info-panel/base` because the redesign restyles
 `ConnectModal`, so merge that branch first.
@@ -310,36 +310,60 @@ first.
 ## Phase 4 — User menu IA + Kiosk (`feature/ui-redesign-kiosk/base`)
 
 ### Frontend
-- [ ] `UserMenu` rebuilt as a 268px grouped popover following the role table in
+- [x] `UserMenu` rebuilt as a 268px grouped popover following the role table in
       the handoff:
       - You
       - This device: Theme, Text size, Use as the Player, Switch to kiosk mode
       - House (admin): Join from your phone, Playlist builder, Admin, Issues (n)
       - Exit kiosk
-- [ ] Text size cycles 85 → 100 → 115 → 130%. Update `UI_SCALE_OPTIONS`/labels
+      Kept beyond the role table, so nothing that worked before is lost:
+      - "Switch to kiosk mode" stays visible to guests and Basic users,
+        because `POST /api/auth/kiosk` is open to everyone today.
+      - "Display settings" (opens the Settings modal) stays for everyone: its
+        slider has finer steps than the four text-size presets.
+      - The kiosk keeps "Profile & history" and a plain "Sign out" alongside
+        "Sign in as someone".
+      - "Admin" opens the Settings modal on the Users tab until `/admin`
+        lands in Phase 5. "Issues (n)" opens the Issues tab, with the count
+        from `GET /api/admin/problem-files`.
+- [x] Text size cycles 85 → 100 → 115 → 130%. Update `UI_SCALE_OPTIONS`/labels
       and migrate stored values to the nearest option. Set the root height to
       `calc(100dvh / zoom)` so zoomed layouts don't overflow.
-- [ ] Kiosk header:
+      Done without a migration: 115% was added to `UI_SCALE_OPTIONS`, so
+      every stored value stays valid. The menu item steps to the next preset
+      above the current scale (`nextTextSize`), wrapping to 85%.
+- [x] Kiosk header:
       - KIOSK tag.
       - Primary "Join from your phone" (44px, QR icon) and a fullscreen button.
       - `monitor-cog` avatar with `aria-label="Device menu"`.
-- [ ] `ConnectModal` restyle: "1 · JOIN THE WI-FI" / "2 · SCAN, OR OPEN", 150px
+- [x] `ConnectModal` restyle: "1 · JOIN THE WI-FI" / "2 · SCAN, OR OPEN", 150px
       QR, "Guests can add songs right away. No account needed." Same config
       source as today.
-- [ ] Kiosk touch scale of 1.25 (CSS zoom), applied only for the kiosk account
+- [x] Kiosk touch scale of 1.25 (CSS zoom), applied only for the kiosk account
       on top of the text size.
-- [ ] Kiosk idle screen: after 60s with no pointerdown, keydown or wheel,
+- [x] Kiosk idle screen: after 60s with no pointerdown, keydown or wheel,
       - reset the UI (clear search, close menus, dialogs and filters, go to the
         Queue tab),
       - then show a full-screen `#0a0a0a` layer with only the fallback image
         (55vh, 1px white-20% frame).
       Any tap dismisses it, and that tap must not fall through to the UI
       underneath.
+      `KioskIdle.tsx`: `resetForIdle()` closes menus and dialogs and returns to
+      the Queue tab. It bumps `idleResetCount`, which keys `LibraryTree` so the
+      search and filters reset. The layer wakes on `click`, and a key press
+      also wakes it (and is swallowed). The 55vh art divides out the CSS zoom.
 
 ### Tests / Verification
-- [ ] Menu contents per role (guest/basic/advanced/admin/kiosk) in
+- [x] Menu contents per role (guest/basic/advanced/admin/kiosk) in
       `auth.spec.ts` or a new `menu.spec.ts`. Kiosk idle (use a short test
       override for the idle seconds). Text size cycling.
+- [x] `npx playwright test`: 63/68. The failures are the known real-backend
+      `queue.spec.ts` tests (playback consumes pending items on native
+      Windows; "enqueue a track" also flakes, passing on re-run) and the
+      settings media-root match. Screenshots: the admin menu (light and dark),
+      the guest menu on a phone, the kiosk at 1366×768 (header, menu, Join
+      dialog) and the idle screen (measured at 55% of the viewport height).
+      (2026-10-28 @claude)
 - [ ] Manual: kiosk touchscreen at 1.25×; check the touch targets.
 
 ---

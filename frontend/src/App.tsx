@@ -18,7 +18,8 @@ import LoginModal from './components/LoginModal'
 import PlaylistsModal from './components/PlaylistsModal'
 import DownloadVideoModal from './components/DownloadVideoModal'
 import Toast from './components/Toast'
-import { useUiStore } from './store/uiStore'
+import { useUiStore, KIOSK_TOUCH_SCALE } from './store/uiStore'
+import KioskIdle from './components/KioskIdle'
 import { usePlayerStore } from './store/playerStore'
 import { useAuthStore } from './store/authStore'
 import { apiGetPublicConfig } from './api/admin'
@@ -30,8 +31,14 @@ import { RefreshCwIcon } from 'lucide-react'
 import { useIsNarrow } from './hooks/useMediaQuery'
 
 export default function App() {
-  const { activeTab, wsConnected, theme, uiScale, settingsOpen, profileOpen, connectOpen, loginOpen, playlistsOpen, downloadVideoOpen, explainOpen, loadUiScale } = useUiStore()
+  const { activeTab, wsConnected, theme, uiScale, idleResetCount, settingsOpen, profileOpen, connectOpen, loginOpen, playlistsOpen, downloadVideoOpen, explainOpen, loadUiScale } = useUiStore()
   const { checkAuth, user } = useAuthStore()
+  const isKiosk = user?.username === 'kiosk'
+  const pathname = usePathname()
+  const isPlayerPage = pathname === '/player'
+  const isPlaylistsPage = pathname === '/playlists'
+  // The kiosk touchscreen gets an extra touch scale on top of its text size (not on /player)
+  const zoom = uiScale * (isKiosk && !isPlayerPage ? KIOSK_TOUCH_SCALE : 1)
   const { jukeboxName, setJukeboxName, setPlayerUpNextSeconds, setPlayerName } = useConfigStore()
 
   // Apply manual theme override to <html>; "auto" defers to OS via @media
@@ -43,8 +50,8 @@ export default function App() {
 
   // Apply per-user UI scale via CSS zoom — works with px-based inline styles
   useEffect(() => {
-    document.documentElement.style.zoom = uiScale === 1.0 ? '' : String(uiScale)
-  }, [uiScale])
+    document.documentElement.style.zoom = zoom === 1.0 ? '' : String(zoom)
+  }, [zoom])
 
   // Load per-user scale from localStorage when auth state is known
   useEffect(() => {
@@ -73,9 +80,6 @@ export default function App() {
   const libraryRef = useRef<LibraryTreeHandle>(null)
 
   const narrow = useIsNarrow()
-  const pathname = usePathname()
-  const isPlayerPage = pathname === '/player'
-  const isPlaylistsPage = pathname === '/playlists'
   const showVideoFull = isPlayerPage && displayedTrack?.type === 'video'
 
   useEffect(() => {
@@ -150,7 +154,9 @@ export default function App() {
     <>
       {streamPlayer}
       {modals}
-      <div style={styles.app}>
+      {isKiosk && <KioskIdle zoom={zoom} />}
+      {/* Zoom scales 100dvh too, so divide it back out to fit the viewport */}
+      <div style={{ ...styles.app, height: zoom === 1 ? '100dvh' : `calc(100dvh / ${zoom})` }}>
         <AppHeader />
 
         {!wsConnected && (
@@ -166,7 +172,7 @@ export default function App() {
             className={activeTab === 'queue' ? 'panel-library-mobile-hidden' : ''}
             data-testid="library-panel"
           >
-            <LibraryTree ref={libraryRef} mode={narrow ? (activeTab === 'search' ? 'search' : 'browse') : 'full'} />
+            <LibraryTree key={idleResetCount} ref={libraryRef} mode={narrow ? (activeTab === 'search' ? 'search' : 'browse') : 'full'} />
           </section>
           <section
             style={{ ...styles.panel, borderLeft: '1px solid var(--color-divider)' }}

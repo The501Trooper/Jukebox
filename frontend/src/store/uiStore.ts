@@ -4,10 +4,21 @@ type Theme = 'light' | 'dark' | 'auto'
 /** Mobile bottom-bar tabs (<768px). Desktop shows Library and Queue side by side. */
 export type MobileTab = 'queue' | 'search' | 'library'
 
-export const UI_SCALE_OPTIONS = [0.85, 0.9, 0.95, 1.0, 1.1, 1.2, 1.3] as const
+export const UI_SCALE_OPTIONS = [0.85, 0.9, 0.95, 1.0, 1.1, 1.15, 1.2, 1.3] as const
 export const UI_SCALE_LABELS: Record<number, string> = {
-  0.85: '85%', 0.9: '90%', 0.95: '95%', 1.0: '100%', 1.1: '110%', 1.2: '120%', 1.3: '130%',
+  0.85: '85%', 0.9: '90%', 0.95: '95%', 1.0: '100%', 1.1: '110%', 1.15: '115%', 1.2: '120%', 1.3: '130%',
 }
+
+/** The user menu's "Text size" item steps through these (the Settings slider keeps every option) */
+export const TEXT_SIZE_PRESETS = [0.85, 1.0, 1.15, 1.3] as const
+
+/** Next preset above the current scale, wrapping back to the smallest */
+export function nextTextSize(current: number): number {
+  return TEXT_SIZE_PRESETS.find((p) => p > current + 0.001) ?? TEXT_SIZE_PRESETS[0]
+}
+
+/** Extra CSS zoom for the shared kiosk touchscreen, on top of its text size */
+export const KIOSK_TOUCH_SCALE = 1.25
 
 function scaleStorageKey(userId: string | null) {
   return `jukebox_scale_${userId ?? 'guest'}`
@@ -62,6 +73,8 @@ interface UiState {
   userMenuOpen: boolean
   theme: Theme
   uiScale: number
+  /** Bumped by the kiosk idle reset; keyed components remount to drop local state */
+  idleResetCount: number
   wsConnected: boolean
   audioLocked: boolean
   settingsOpen: boolean
@@ -83,6 +96,8 @@ interface UiState {
   setTheme: (theme: Theme) => void
   setUiScale: (scale: number, userId: string | null) => void
   loadUiScale: (userId: string | null) => void
+  /** Kiosk idle: close menus and dialogs, go back to the Queue tab, reset the library */
+  resetForIdle: () => void
   setWsConnected: (connected: boolean) => void
   setAudioLocked: (locked: boolean) => void
   setSettingsOpen: (open: boolean) => void
@@ -108,6 +123,7 @@ export const useUiStore = create<UiState>((set) => ({
   userMenuOpen: false,
   theme: 'auto',
   uiScale: 1.0,
+  idleResetCount: 0,
   wsConnected: true,
   audioLocked: false,
   settingsOpen: false,
@@ -131,6 +147,18 @@ export const useUiStore = create<UiState>((set) => ({
     set({ uiScale: scale })
   },
   loadUiScale: (userId) => set({ uiScale: loadStoredScale(userId) }),
+  resetForIdle: () => set((s) => ({
+    userMenuOpen: false,
+    settingsOpen: false,
+    profileOpen: false,
+    connectOpen: false,
+    loginOpen: false,
+    playlistsOpen: false,
+    downloadVideoOpen: false,
+    explainOpen: false,
+    activeTab: 'queue',
+    idleResetCount: s.idleResetCount + 1,
+  })),
   setWsConnected: (wsConnected) => set({ wsConnected }),
   setAudioLocked: (audioLocked) => set({ audioLocked }),
   setSettingsOpen: (settingsOpen) => set({ settingsOpen, settingsTab: 'appearance' }),

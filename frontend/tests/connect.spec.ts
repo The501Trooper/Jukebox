@@ -38,9 +38,13 @@ test.describe('Join from your phone', () => {
     await setConnectConfig(page, 'HomeNet-5G', 'http://192.168.1.50/')
 
     await openUserMenu(page)
-    await page.getByRole('menuitem', { name: 'Switch to Kiosk' }).click()
+    await page.getByRole('menuitem', { name: 'Switch to kiosk mode' }).click()
 
-    const dialog = await openConnect(page)
+    // The kiosk has it as a primary header button rather than a menu item
+    await page.getByRole('banner').getByRole('button', { name: MENU_ITEM }).click()
+    const dialog = page.getByRole('dialog', { name: MENU_ITEM })
+    await expect(dialog).toBeVisible()
+    await expect(dialog).toContainText('Guests can add songs right away. No account needed.')
     await expect(dialog.getByTestId('connect-wifi')).toHaveText('HomeNet-5G')
     await expect(dialog.getByTestId('connect-url')).toHaveText('http://192.168.1.50')
     await expect(dialog.getByTestId('connect-qr').locator('svg')).toBeVisible()
@@ -66,7 +70,7 @@ test.describe('Join from your phone', () => {
   test('admin can save onboarding settings from Settings → App', async ({ page }) => {
     await loginAsAdmin(page)
     await openUserMenu(page)
-    await page.getByRole('menuitem', { name: 'Settings' }).click()
+    await page.getByRole('menuitem', { name: 'Admin', exact: true }).click()
     const settings = page.getByRole('dialog', { name: 'Settings' })
     await settings.getByRole('button', { name: 'App', exact: true }).click()
 
