@@ -413,6 +413,24 @@ first.
       flaky on native Windows). (2026-10-28 @claude)
 - [ ] `docker compose up --build`, then a full UI pass from a second device:
       phone remote, kiosk, `/player` on the TV, `/admin`.
+      **Partly done 2026-10-28 (@claude), without touching production:** the
+      redesign stays off `main` (users aren't ready), so instead of
+      `docker compose up --build` (which would retag the live
+      `jukebox-jukebox` image) it was built as `jukebox-redesign:test` and run
+      as container `jukebox-redesign-test` on ports 8081/8444. It used the
+      fixture media and throwaway `jukebox-redesign-test-*` volumes; the admin
+      is bootstrapped as `e2eadmin`/`123456`. A scripted pass against it
+      passed:
+      - Barlow fonts load from the image (no network needed)
+      - the library scans and lists the fixture media
+      - `/admin` opens from the menu and lists the media folder
+      - no page errors
+      - phones open on the Queue tab, and the Search tab focuses the box
+      - `/player` renders
+      - the kiosk header, 1.25 zoom, and a layout that fits the viewport
+      On Git Bash, `docker run` needs `MSYS_NO_PATHCONV=1`, or `/data/...`
+      paths get rewritten to Windows paths.
+      Still manual: real phone, kiosk touchscreen, TV.
 
 ---
 
