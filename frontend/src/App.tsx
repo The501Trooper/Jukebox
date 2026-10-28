@@ -42,6 +42,20 @@ export default function App() {
   const isAdminPage = pathname === '/admin'
   const isAdmin = user?.role === 'admin'
 
+  // The login cookie is shared by every tab in this browser, so signing in,
+  // out, or switching to kiosk mode in one tab changes who the others act as.
+  // Re-check when a tab comes back into view so it never shows (say) admin
+  // pages while the server now sees the kiosk account.
+  useEffect(() => {
+    const recheck = () => { if (document.visibilityState === 'visible') checkAuth() }
+    window.addEventListener('focus', recheck)
+    document.addEventListener('visibilitychange', recheck)
+    return () => {
+      window.removeEventListener('focus', recheck)
+      document.removeEventListener('visibilitychange', recheck)
+    }
+  }, [checkAuth])
+
   // /admin is admin-only: once auth is known, send everyone else home
   useEffect(() => {
     if (isAdminPage && authChecked && !isAdmin) navigate('/')

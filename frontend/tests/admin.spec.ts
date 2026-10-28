@@ -57,6 +57,24 @@ test.describe('Admin page', () => {
     await expect(page.getByTestId('admin-view')).toHaveCount(0)
   })
 
+  test('switching to kiosk in another tab drops this tab out of /admin on focus', async ({ page, context }) => {
+    await loginAsAdmin(page)
+    await page.goto('/admin')
+    await expect(page.getByTestId('admin-view')).toBeVisible()
+
+    // Same browser = same login cookie
+    const other = await context.newPage()
+    await other.goto('/')
+    await openUserMenu(other)
+    await other.getByRole('menuitem', { name: 'Switch to kiosk mode' }).click()
+    await expect(other.getByRole('button', { name: 'Device menu' })).toBeVisible()
+
+    await page.bringToFront()
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(page).toHaveURL(/\/$/)
+    await expect(page.getByTestId('admin-view')).toHaveCount(0)
+  })
+
   test('phones get a tab strip instead of the side nav', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 760 })
     await loginAsAdmin(page)
