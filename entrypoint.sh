@@ -6,6 +6,11 @@ set -e
 # Ensure runtime directories exist (volumes may shadow the ones baked into the image)
 mkdir -p /var/www/hls /data/db /data/covers /var/log/supervisor /run/dbus /etc/nginx/ssl
 
+# Start each container run with an empty HLS directory. Leftover segments from
+# a previous run are never referenced again, and clearing them restarts the
+# segment counter at 0 (it resyncs from whatever is on disk).
+rm -f /var/www/hls/*.ts /var/www/hls/*.m3u8
+
 # Generate a self-signed SSL certificate if one doesn't already exist.
 # The /etc/nginx/ssl directory is a named Docker volume so the cert persists
 # across container restarts — the browser only needs to accept it once.
