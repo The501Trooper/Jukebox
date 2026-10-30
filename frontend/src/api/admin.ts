@@ -135,7 +135,7 @@ export interface ProblemFile {
   title: string
   artist_name: string | null
   album_title: string | null
-  type: 'audio' | 'video'
+  type: 'audio' | 'video' | null
   reported_at: string | null
 }
 

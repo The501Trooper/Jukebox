@@ -360,7 +360,7 @@ Current scan status and last-scan metadata per root.
 ---
 
 ### GET /api/admin/missing-count _(implemented)_
-Number of media rows currently flagged `is_missing=True` (files no longer found on disk during the last scan). Admin only.
+Number of media rows currently flagged `is_missing=True` because their files are no longer on disk. Media with a reported problem file is not counted (see `/api/admin/problem-files`). Admin only.
 
 **Response**
 ```json
@@ -370,12 +370,38 @@ Number of media rows currently flagged `is_missing=True` (files no longer found 
 ---
 
 ### POST /api/admin/missing/purge _(implemented)_
-Permanently delete all media rows flagged `is_missing=True`, along with their queue entries and play history. Admin only. Irreversible.
+Permanently delete the media rows counted by `/api/admin/missing-count`, along with their `media_files` rows, queue entries, playlist items and play history. Media with a reported problem file is kept. Admin only. Irreversible.
 
 **Response**
 ```json
 { "removed": 3 }
 ```
+
+---
+
+### GET /api/admin/problem-files _(implemented)_
+List files reported through `POST /api/media/{id}/report-issue`, newest first. Admin only. If a file's media row no longer exists, `title` is the filename stem and `type`, `artist_name` and `album_title` are `null`.
+
+**Response**
+```json
+[
+  {
+    "media_file_id": 12,
+    "media_id": 34,
+    "file_path": "/media/library1/Artist/Video.mp4",
+    "title": "Video",
+    "artist_name": "Artist",
+    "album_title": null,
+    "type": "video",
+    "reported_at": "2026-10-30T17:26:02.084216"
+  }
+]
+```
+
+---
+
+### DELETE /api/admin/problem-files/{media_file_id} _(implemented)_
+Clear a report so the file can play again. If the file's media row no longer exists, the file row is deleted and the next scan re-adds the file. Admin only. Returns `204`.
 
 ---
 

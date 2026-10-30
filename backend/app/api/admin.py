@@ -21,6 +21,7 @@ from app.db.models import (
     MediaRoot,
     MediaType,
     PlayHistory,
+    PlaylistItem,
     QueueItem,
     User,
 )
@@ -293,6 +294,18 @@ async def bumpers_status(
     return {"eligible_count": eligible_count}
 
 
+# Media.is_missing is also true when a file was reported as a problem (see
+# scanner._recompute_missing). Those rows are managed from the Issues tab, so
+# "missing" here excludes anything with a reported file.
+_MISSING_FROM_DISK = (
+    Media.is_missing == True,  # noqa: E712
+    ~select(MediaFile.id).where(
+        MediaFile.media_id == Media.id,
+        MediaFile.has_issue == True,  # noqa: E712
+    ).exists(),
+)
+
+
 @router.get("/missing-count")
 async def missing_count(
     db: AsyncSession = Depends(get_db),
@@ -300,7 +313,7 @@ async def missing_count(
 ):
     """Return the number of media rows currently flagged as missing from disk."""
     count = (
-        await db.execute(select(func.count()).where(Media.is_missing == True))  # noqa: E712
+        await db.execute(select(func.count()).select_from(Media).where(*_MISSING_FROM_DISK))
     ).scalar_one()
     return {"count": count}
 
@@ -310,15 +323,19 @@ async def purge_missing(
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_role("admin")),
 ):
-    """Permanently remove all media rows flagged as missing, along with their queue and play history entries."""
+    """Permanently remove all media rows missing from disk, along with their files, queue, playlist and play history entries."""
     ids = (
-        await db.execute(select(Media.id).where(Media.is_missing == True))  # noqa: E712
+        await db.execute(select(Media.id).where(*_MISSING_FROM_DISK))
     ).scalars().all()
     if not ids:
         return {"removed": 0}
 
+    # SQLite doesn't enforce the ON DELETE CASCADE foreign keys (PRAGMA
+    # foreign_keys is off), so dependent rows must be removed explicitly.
     await db.execute(delete(QueueItem).where(QueueItem.media_id.in_(ids)))
     await db.execute(delete(PlayHistory).where(PlayHistory.media_id.in_(ids)))
+    await db.execute(delete(PlaylistItem).where(PlaylistItem.media_id.in_(ids)))
+    await db.execute(delete(MediaFile).where(MediaFile.media_id.in_(ids)))
     await db.execute(delete(Media).where(Media.id.in_(ids)))
     await db.commit()
     return {"removed": len(ids)}
