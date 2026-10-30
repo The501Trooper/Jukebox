@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
@@ -54,10 +55,14 @@ async def report_issue(media_id: int, db: AsyncSession = Depends(get_db), _: Use
 
 @router.get("/api/admin/problem-files")
 async def list_problem_files(db: AsyncSession = Depends(get_db), _: User = Depends(require_role("admin"))):
-    """List all media files currently flagged as problematic."""
+    """List all media files currently flagged as problematic.
+
+    A flagged file can outlive its Media row (older purges deleted the row and
+    left the file behind), so it's listed by filename rather than hidden.
+    """
     rows = (await db.execute(
         select(MediaFile, Media, Artist, Album)
-        .join(Media, MediaFile.media_id == Media.id)
+        .outerjoin(Media, MediaFile.media_id == Media.id)
         .outerjoin(Artist, Media.artist_id == Artist.id)
         .outerjoin(Album, Media.album_id == Album.id)
         .where(MediaFile.has_issue == True)  # noqa: E712
@@ -67,12 +72,12 @@ async def list_problem_files(db: AsyncSession = Depends(get_db), _: User = Depen
     return [
         {
             "media_file_id": media_file.id,
-            "media_id": media.id,
+            "media_id": media_file.media_id,
             "file_path": media_file.file_path,
-            "title": media.title,
+            "title": media.title if media else Path(media_file.file_path).stem,
             "artist_name": artist.name if artist else None,
             "album_title": album.title if album else None,
-            "type": media.type.value.lower(),
+            "type": media.type.value.lower() if media else None,
             "reported_at": media_file.issue_reported_at,
         }
         for media_file, media, artist, album in rows
@@ -85,6 +90,13 @@ async def clear_problem_file(media_file_id: int, db: AsyncSession = Depends(get_
     media_file = await db.get(MediaFile, media_file_id)
     if media_file is None:
         raise HTTPException(status_code=404, detail="Media file not found")
+
+    # With no Media row left, drop the file row so the next scan re-adds the
+    # file; the scanner skips any existing row whose Media row is gone.
+    if await db.get(Media, media_file.media_id) is None:
+        await db.delete(media_file)
+        await db.commit()
+        return
 
     media_file.has_issue = False
     media_file.issue_reported_at = None
