@@ -12,6 +12,7 @@ export interface AppConfig {
   guest_address: string
   player_up_next_seconds: number
   player_name: string
+  kiosk_video_preview: boolean
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
@@ -49,6 +50,7 @@ export interface PublicConfig {
   jukebox_name: string
   player_up_next_seconds: number
   player_name: string
+  kiosk_video_preview: boolean
 }
 
 export const apiGetPublicConfig = () =>

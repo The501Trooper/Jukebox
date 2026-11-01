@@ -1,5 +1,7 @@
 # Research: muted video in the Now Playing card (#88)
 
+> **Built (2026-11-01):** a canvas mirror in `components/VideoPreview.tsx`. It's on by default. Each person can turn it off in Display settings; the admin decides for the kiosk (Admin → App → Kiosk). See the "Measured in Docker" section below.
+
 **Question:** when a video is playing, could the Now Playing card on remotes (phones, tablets, the kiosk) show the video, without sound, in place of the cover? What would it cost the server and the clients?
 
 **Short answer:** yes, and cheaply.
@@ -35,7 +37,10 @@
   - Draw only while the page is visible (`document.hidden`).
   - Watch `getVideoPlaybackQuality().droppedVideoFrames` and fall back to the cover if the device can't keep up.
   - Add a per-device "Video preview" on/off switch in Display settings.
-- **Not measured:** how much decoding a hidden video costs today. The production stream was paused while I tested, and I didn't resume someone else's playback. This only matters for the "hidden" column above; the preview's cost is the decode-and-draw described here either way.
+- **Measured in Docker** (later, on a test container built from the branch, with a 720p test video, in Google Chrome):
+  - Chrome already fully decodes the hidden video on a remote page: the stream played in real time (6 s in 6 s) at 25 fps with 0 dropped frames.
+  - The canvas preview changed at every sample.
+  - So the "hidden" column above is really "decoded" today, and the preview's only added cost is drawing the thumbnail.
 
 ## How to build it (options)
 

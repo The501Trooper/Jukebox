@@ -304,6 +304,24 @@ export default function AppTab() {
         </div>
       </div>
       <div style={s.section}>
+        <div style={s.sectionLabel}>Kiosk</div>
+        <div style={s.row}>
+          <div>
+            <div style={s.fieldLabel} id="cfg-kiosk-video-label">Video in Now Playing card</div>
+            <div style={s.fieldHint}>The kiosk shows music videos, muted, instead of the cover. Turn off if the kiosk struggles to keep up. Everyone else picks for themselves in Display settings.</div>
+          </div>
+          <button
+            type="button"
+            className="switch"
+            role="switch"
+            aria-checked={draft?.kiosk_video_preview ?? true}
+            aria-labelledby="cfg-kiosk-video-label"
+            onClick={() => draft && set('kiosk_video_preview', !draft.kiosk_video_preview)}
+            disabled={disabled}
+          />
+        </div>
+      </div>
+      <div style={s.section}>
         <div style={s.sectionLabel}>Guest Access</div>
         <div style={s.row}>
           <div>

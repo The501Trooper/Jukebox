@@ -84,3 +84,17 @@ async def test_player_name_defaults_blank_and_updates(admin_client: AsyncClient,
 async def test_player_name_too_long(admin_client: AsyncClient):
     resp = await admin_client.patch("/api/admin/config", json={"player_name": "x" * 41})
     assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_kiosk_video_preview_defaults_on(client: AsyncClient):
+    assert (await client.get("/api/config")).json()["kiosk_video_preview"] is True
+
+
+@pytest.mark.asyncio
+async def test_kiosk_video_preview_admin_toggle(admin_client: AsyncClient, client: AsyncClient):
+    resp = await admin_client.patch("/api/admin/config", json={"kiosk_video_preview": False})
+    assert resp.status_code == 204
+    assert (await admin_client.get("/api/admin/config")).json()["kiosk_video_preview"] is False
+    # The kiosk (no admin rights) reads it from the public config
+    assert (await client.get("/api/config")).json()["kiosk_video_preview"] is False

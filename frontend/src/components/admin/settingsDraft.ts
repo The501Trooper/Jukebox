@@ -20,6 +20,7 @@ export interface SettingsDraft {
   ytdlp_audio_format: string
   ytdlp_cookies_browser: string
   ytdlp_path_template: string
+  kiosk_video_preview: boolean
 }
 
 export type SettingsKey = keyof SettingsDraft
@@ -38,6 +39,7 @@ function fromConfig(cfg: AppConfig): SettingsDraft {
     ytdlp_audio_format: cfg.ytdlp_audio_format,
     ytdlp_cookies_browser: cfg.ytdlp_cookies_browser,
     ytdlp_path_template: cfg.ytdlp_path_template,
+    kiosk_video_preview: cfg.kiosk_video_preview,
   }
 }
 
@@ -71,6 +73,7 @@ function toPatch(d: SettingsDraft, keys: SettingsKey[]): Partial<AppConfig> {
     ytdlp_audio_format: d.ytdlp_audio_format,
     ytdlp_cookies_browser: d.ytdlp_cookies_browser,
     ytdlp_path_template: d.ytdlp_path_template.trim(),
+    kiosk_video_preview: d.kiosk_video_preview,
   }
   return Object.fromEntries(keys.map((k) => [k, all[k]])) as Partial<AppConfig>
 }
@@ -143,6 +146,7 @@ export const useSettingsDraft = create<SettingsDraftState>((set, get) => ({
       config.setJukeboxName(values.jukebox_name)
       config.setPlayerName(values.player_name)
       config.setPlayerUpNextSeconds(Number(values.player_up_next_seconds))
+      config.setKioskVideoPreview(values.kiosk_video_preview)
       return true
     } catch (err) {
       set({ saving: false, saveError: err instanceof Error ? err.message : 'Failed to save' })

@@ -11,6 +11,8 @@ import { canEditQueue } from '../api/enqueueWithFeedback'
 import { Button } from './ui/Button'
 import { Kicker } from './ui/Kicker'
 import CoverArt from './CoverArt'
+import VideoPreview from './VideoPreview'
+import { useVideoPreviewEnabled } from '../hooks/useVideoPreviewEnabled'
 
 function fmtTime(s: number) {
   const m = Math.floor(s / 60)
@@ -117,6 +119,10 @@ export default function NowPlayingCard() {
     ? [nowPlaying.artist_name, nowPlaying.album_title].filter(Boolean).join(' · ')
     : 'Add something from the library'
   const coverSize = narrow ? 84 : 132
+  // Videos show muted in place of the cover (per-user setting; admin decides for the kiosk)
+  const videoPreview = useVideoPreviewEnabled()
+  const [previewFailedFor, setPreviewFailedFor] = useState<number | null>(null)
+  const showVideo = videoPreview && nowPlaying?.type === 'video' && previewFailedFor !== nowPlaying.media_id
 
   const actions = (
     <>
@@ -198,13 +204,23 @@ export default function NowPlayingCard() {
 
   return (
     <div style={{ ...st.card, margin: narrow ? 12 : 18, alignItems: narrow ? 'flex-start' : 'flex-end' }} data-testid="now-playing-bar">
-      <CoverArt
-        url={nowPlaying?.cover_url ?? '/api/config/default-cover'}
-        type={nowPlaying?.type}
-        size={coverSize}
-        radius="var(--radius-sm)"
-        style={st.cover}
-      />
+      {showVideo ? (
+        <VideoPreview
+          key={nowPlaying!.media_id}
+          size={coverSize}
+          radius="var(--radius-sm)"
+          style={st.cover}
+          onUnavailable={() => setPreviewFailedFor(nowPlaying!.media_id)}
+        />
+      ) : (
+        <CoverArt
+          url={nowPlaying?.cover_url ?? '/api/config/default-cover'}
+          type={nowPlaying?.type}
+          size={coverSize}
+          radius="var(--radius-sm)"
+          style={st.cover}
+        />
+      )}
 
       {/* Narrower basis on phones keeps the 84px cover beside the text instead of wrapping above it */}
       <div style={{ ...st.body, flexBasis: narrow ? 180 : 220 }}>

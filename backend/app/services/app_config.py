@@ -22,6 +22,8 @@ _CONFIG_DEFAULTS = {
     "wifi_network_name": "",
     "guest_address": "",
     "player_up_next_seconds": "10",
+    # Kiosk shows the playing video (muted) in its Now Playing card
+    "kiosk_video_preview": "true",
     "player_name": "",
 }
 

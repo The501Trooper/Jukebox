@@ -530,12 +530,14 @@ Settings every client needs, including a `/player` that isn't signed in.
 
 **Response**
 ```json
-{ "jukebox_name": "Jukebox", "player_up_next_seconds": 10, "player_name": "Living Room TV" }
+{ "jukebox_name": "Jukebox", "player_up_next_seconds": 10, "player_name": "Living Room TV", "kiosk_video_preview": true }
 ```
 
 `player_name` (added 2026-10, ≤40 chars, trimmed, default `""`) is what the Jukebox's "This screen is silent. Sound plays on the …" cue calls the Player. When it's blank the frontend uses `jukebox_name`. It's set in Admin → App → Player.
 
 `player_up_next_seconds` (added 2026-10) is how many seconds before a track ends `/player` shows the Up Next card. `0` turns the card off. Admins set it via `PATCH /api/admin/config` (integer 0–30, otherwise `422`) or in Admin → App → Player. A Player reads it when the page loads.
+
+`kiosk_video_preview` (added 2026-11, default `true`) controls whether the kiosk shows the playing video, muted, in its Now Playing card instead of the cover. It's public because the kiosk can't read `/api/admin/config`. Admins set it via `PATCH /api/admin/config` (boolean) or in Admin → App → Kiosk. Other users choose for themselves in Display settings (saved in the browser, not on the server).
 
 ### GET /api/config/default-cover _(no auth)_
 The admin-uploaded fallback cover image. If none is set, or the file is missing, it returns a bundled neutral vinyl placeholder (`image/svg+xml`, `200`) instead of a `404` (changed 2026-10). The empty `/player` and the kiosk idle screen always have an image to show.

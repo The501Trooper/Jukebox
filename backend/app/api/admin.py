@@ -399,6 +399,7 @@ class AppConfigResponse(BaseModel):
     wifi_network_name: str
     guest_address: str
     player_up_next_seconds: int
+    kiosk_video_preview: bool
     player_name: str
 
 
@@ -421,6 +422,7 @@ class AppConfigUpdate(BaseModel):
     guest_address: str | None = Field(None, max_length=255)
     # Seconds before a track ends that /player shows the Up Next card; 0 = off
     player_up_next_seconds: int | None = Field(None, ge=0, le=30)
+    kiosk_video_preview: bool | None = None
     # What the Jukebox's "this screen is silent" cue calls the Player, e.g.
     # "Living Room TV". Blank → the frontend uses jukebox_name.
     player_name: str | None = Field(None, max_length=40)
@@ -518,6 +520,7 @@ async def get_config(
         wifi_network_name=await _get_config_value(db, "wifi_network_name"),
         guest_address=await _get_config_value(db, "guest_address"),
         player_up_next_seconds=int(await _get_config_value(db, "player_up_next_seconds")),
+        kiosk_video_preview=(await _get_config_value(db, "kiosk_video_preview")) == "true",
         player_name=await _get_config_value(db, "player_name"),
     )
 

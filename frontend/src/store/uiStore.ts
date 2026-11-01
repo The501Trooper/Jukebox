@@ -17,6 +17,18 @@ export const TEXT_SIZE_PRESETS = [0.85, 1.0, 1.15, 1.3, 1.5] as const
 /** Extra CSS zoom for the shared kiosk touchscreen, on top of its text size */
 export const KIOSK_TOUCH_SCALE = 1.25
 
+function videoPreviewStorageKey(userId: string | null) {
+  return `jukebox_video_preview_${userId ?? 'guest'}`
+}
+
+/** Per-user "Video in Now Playing card"; on unless turned off */
+export function loadStoredVideoPreview(userId: string | null): boolean {
+  try {
+    return localStorage.getItem(videoPreviewStorageKey(userId)) !== 'off'
+  } catch { /* ignore */ }
+  return true
+}
+
 function paletteStorageKey(userId: string | null) {
   return `jukebox_palette_${userId ?? 'guest'}`
 }
@@ -82,6 +94,7 @@ interface UiState {
   theme: Theme
   uiScale: number
   palette: Palette
+  videoPreview: boolean
   /** Bumped by the kiosk idle reset; keyed components remount to drop local state */
   idleResetCount: number
   wsConnected: boolean
@@ -106,6 +119,8 @@ interface UiState {
   loadUiScale: (userId: string | null) => void
   setPalette: (palette: Palette, userId: string | null) => void
   loadPalette: (userId: string | null) => void
+  setVideoPreview: (on: boolean, userId: string | null) => void
+  loadVideoPreview: (userId: string | null) => void
   /** Kiosk idle: close menus and dialogs, go back to the Queue tab, reset the library */
   resetForIdle: () => void
   setWsConnected: (connected: boolean) => void
@@ -133,6 +148,7 @@ export const useUiStore = create<UiState>((set) => ({
   theme: 'auto',
   uiScale: 1.0,
   palette: 'black',
+  videoPreview: true,
   idleResetCount: 0,
   wsConnected: true,
   audioLocked: false,
@@ -161,6 +177,11 @@ export const useUiStore = create<UiState>((set) => ({
     set({ palette })
   },
   loadPalette: (userId) => set({ palette: loadStoredPalette(userId) }),
+  setVideoPreview: (videoPreview, userId) => {
+    try { localStorage.setItem(videoPreviewStorageKey(userId), videoPreview ? 'on' : 'off') } catch { /* ignore */ }
+    set({ videoPreview })
+  },
+  loadVideoPreview: (userId) => set({ videoPreview: loadStoredVideoPreview(userId) }),
   resetForIdle: () => set((s) => ({
     userMenuOpen: false,
     displaySettingsOpen: false,

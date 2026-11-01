@@ -33,7 +33,7 @@ import { RefreshCwIcon } from 'lucide-react'
 import { useIsNarrow } from './hooks/useMediaQuery'
 
 export default function App() {
-  const { activeTab, wsConnected, theme, uiScale, idleResetCount, displaySettingsOpen, profileOpen, connectOpen, loginOpen, playlistsOpen, downloadVideoOpen, explainOpen, loadUiScale, palette, loadPalette } = useUiStore()
+  const { activeTab, wsConnected, theme, uiScale, idleResetCount, displaySettingsOpen, profileOpen, connectOpen, loginOpen, playlistsOpen, downloadVideoOpen, explainOpen, loadUiScale, palette, loadPalette, loadVideoPreview } = useUiStore()
   const { checkAuth, user, checked: authChecked } = useAuthStore()
   const isKiosk = user?.username === 'kiosk'
   const pathname = usePathname()
@@ -62,7 +62,7 @@ export default function App() {
   }, [isAdminPage, authChecked, isAdmin])
   // The kiosk touchscreen gets an extra touch scale on top of its text size (not on /player)
   const zoom = uiScale * (isKiosk && !isPlayerPage ? KIOSK_TOUCH_SCALE : 1)
-  const { jukeboxName, setJukeboxName, setPlayerUpNextSeconds, setPlayerName } = useConfigStore()
+  const { jukeboxName, setJukeboxName, setPlayerUpNextSeconds, setPlayerName, setKioskVideoPreview } = useConfigStore()
 
   // Apply manual theme override to <html>; "auto" defers to OS via @media
   useEffect(() => {
@@ -86,6 +86,7 @@ export default function App() {
   useEffect(() => {
     loadUiScale(user ? String(user.id) : null)
     loadPalette(user ? String(user.id) : null)
+    loadVideoPreview(user ? String(user.id) : null)
   }, [user?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fetch public config once on mount
@@ -95,6 +96,7 @@ export default function App() {
         setJukeboxName(cfg.jukebox_name)
         setPlayerUpNextSeconds(cfg.player_up_next_seconds)
         setPlayerName(cfg.player_name)
+        setKioskVideoPreview(cfg.kiosk_video_preview)
       })
       .catch(() => {/* keep store default "Jukebox" */})
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
