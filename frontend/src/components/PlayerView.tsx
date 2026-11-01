@@ -102,8 +102,7 @@ export default function PlayerView() {
   const showCover = !leaving && !isVideo
   const showBar = !isVideo || showTitle || showNext
 
-  const kicker = [isVideo && 'Video', playingItem?.added_by && `Added by ${playingItem.added_by}`]
-    .filter(Boolean).join(' · ')
+  const addedBy = playingItem?.added_by ? `Added by ${playingItem.added_by}` : null
   const sub = [shown.artist_name, shown.album_title].filter(Boolean).join(' · ')
 
   return (
@@ -119,32 +118,36 @@ export default function PlayerView() {
         </div>
       )}
 
-      <div
-        style={{ ...st.titleCard, ...fade(showTitle) }}
-        data-testid="player-title-card"
-        data-visible={showTitle}
-        aria-hidden={!showTitle}
-      >
-        {kicker && <div style={st.kicker}>{kicker}</div>}
-        <div style={st.title}>{shown.title}</div>
-        {sub && <div style={st.sub}>{sub}</div>}
-      </div>
+      {/* Audio: title and Up Next stack in the column left of the cover.
+          Video: no wrapper box, the cards sit on the lower third. */}
+      <div style={isVideo ? { display: 'contents' } : st.audioColumn}>
+        <div
+          style={{ ...st.titleCard, ...(isVideo ? null : st.titleCardAudio), ...fade(showTitle) }}
+          data-testid="player-title-card"
+          data-visible={showTitle}
+          aria-hidden={!showTitle}
+        >
+          {isVideo && <div style={st.kicker}>Video</div>}
+          <div style={{ ...st.title, ...(isVideo ? null : st.titleAudio) }}>{shown.title}</div>
+          {sub && <div style={st.sub}>{sub}</div>}
+          {addedBy && <div style={st.addedBy}>{addedBy}</div>}
+        </div>
 
-      <div
-        style={{ ...st.nextCard, ...fade(showNext) }}
-        data-testid="player-up-next"
-        data-visible={showNext}
-        aria-hidden={!showNext}
-      >
-        {upcoming && (
-          <>
-            <div style={st.nextKicker}>
-              {['Up next', upcoming.addedBy && `Added by ${upcoming.addedBy}`].filter(Boolean).join(' · ')}
-            </div>
-            <div style={st.nextTitle}>{upcoming.title}</div>
-            {upcoming.artist && <div style={st.nextSub}>{upcoming.artist}</div>}
-          </>
-        )}
+        <div
+          style={{ ...st.nextCard, ...(isVideo ? null : st.nextCardAudio), ...fade(showNext) }}
+          data-testid="player-up-next"
+          data-visible={showNext}
+          aria-hidden={!showNext}
+        >
+          {upcoming && (
+            <>
+              <div style={st.nextKicker}>Up next</div>
+              <div style={st.nextTitle}>{upcoming.title}</div>
+              {upcoming.artist && <div style={st.nextSub}>{upcoming.artist}</div>}
+              {upcoming.addedBy && <div style={st.nextAddedBy}>Added by {upcoming.addedBy}</div>}
+            </>
+          )}
+        </div>
       </div>
 
       <div style={{ ...st.barTrack, opacity: showBar ? 1 : 0 }}>
@@ -262,7 +265,10 @@ function TopControls() {
 const WHITE_20 = 'rgba(255,255,255,0.2)'
 const FADE = `opacity ${FADE_MS}ms ease, transform ${FADE_MS}ms ease`
 
-const COVER_SIZE = 'min(66vh, 42vw)'
+// Audio: the cover is the main thing on screen, as tall as the screen allows
+const COVER_SIZE = 'min(80vh, 50vw)'
+// Left of the cover, less the 6vw side margins and a 4vw gap
+const AUDIO_COLUMN_WIDTH = `calc(88vw - ${COVER_SIZE} - 4vw)`
 
 const st: Record<string, React.CSSProperties> = {
   root: {
@@ -284,8 +290,6 @@ const st: Record<string, React.CSSProperties> = {
     background: 'linear-gradient(transparent, rgba(0,0,0,0.8))',
     transition: 'opacity 0.8s ease',
   },
-  // With no video the cover is the main thing on screen: as large as fits
-  // above the Up Next card, beside the title card
   coverPlate: {
     position: 'absolute',
     top: '7vh',
@@ -303,8 +307,7 @@ const st: Record<string, React.CSSProperties> = {
     position: 'absolute',
     left: '6vw',
     bottom: '11vh',
-    // Up to the cover's left edge, less a gap
-    maxWidth: `calc(88vw - ${COVER_SIZE} - 4vw)`,
+    maxWidth: '62vw',
     display: 'flex',
     flexDirection: 'column',
     gap: '1.2vh',
@@ -323,7 +326,23 @@ const st: Record<string, React.CSSProperties> = {
     textWrap: 'balance',
     overflowWrap: 'anywhere',
   },
-  sub: { fontSize: '3.6vh', color: 'rgba(255,255,255,0.85)' },
+  sub: { fontSize: '3.6vh', color: 'rgba(255,255,255,0.85)', overflowWrap: 'anywhere' },
+  addedBy: { fontSize: '2.6vh', color: 'rgba(255,255,255,0.6)' },
+  audioColumn: {
+    position: 'absolute',
+    left: '6vw',
+    top: '7vh',
+    bottom: '11vh',
+    width: AUDIO_COLUMN_WIDTH,
+    display: 'flex',
+    flexDirection: 'column',
+    justifyContent: 'flex-end',
+    gap: '4vh',
+  },
+  titleCardAudio: { position: 'static', maxWidth: 'none', minHeight: 0 },
+  // Narrower column than video's lower third: smaller type, wraps to several lines
+  titleAudio: { fontSize: 'min(8vh, 4.6vw)', lineHeight: 0.98 },
+  nextCardAudio: { position: 'static', width: 'auto' },
   nextCard: {
     position: 'absolute',
     right: '6vw',
@@ -346,6 +365,7 @@ const st: Record<string, React.CSSProperties> = {
   },
   nextTitle: { font: '600 3.6vh/1.05 var(--font-heading)', overflowWrap: 'anywhere' },
   nextSub: { fontSize: '2.4vh', color: 'rgba(255,255,255,0.7)' },
+  nextAddedBy: { fontSize: '2vh', color: 'rgba(255,255,255,0.55)' },
   barTrack: {
     position: 'absolute',
     left: 0,

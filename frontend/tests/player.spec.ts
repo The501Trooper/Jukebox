@@ -63,6 +63,28 @@ test.describe('Player (/player)', () => {
     await expect(page.getByTestId('player-cover')).toBeVisible()
   })
 
+  test('audio: the cover dominates, and "Added by" sits under the artist', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    const { send } = await openPlayer(page)
+    send({ event: 'playback_tick', media_id: 101, position: 192, duration: 200 })
+    await expect(page.getByTestId('player-up-next')).toHaveAttribute('data-visible', 'true')
+
+    const cover = (await page.getByTestId('player-cover').boundingBox())!
+    expect(cover.height).toBeGreaterThanOrEqual(1080 * 0.78)
+
+    const card = page.getByTestId('player-title-card')
+    const box = (await card.boundingBox())!
+    const next = (await page.getByTestId('player-up-next').boundingBox())!
+    // Title and Up Next stay left of the cover, Up Next under the title
+    expect(box.x + box.width).toBeLessThanOrEqual(cover.x)
+    expect(next.x + next.width).toBeLessThanOrEqual(cover.x)
+    expect(next.y).toBeGreaterThanOrEqual(box.y + box.height)
+
+    const artist = (await card.getByText('Aurora Band · Polar').boundingBox())!
+    const added = (await card.getByText('Added by Sam').boundingBox())!
+    expect(added.y).toBeGreaterThan(artist.y)
+  })
+
   test('Up Next appears only in the last N seconds of the track', async ({ page }) => {
     const { send } = await openPlayer(page)
     const upNext = page.getByTestId('player-up-next')
@@ -73,7 +95,8 @@ test.describe('Player (/player)', () => {
 
     send({ event: 'playback_tick', media_id: 101, position: 192, duration: 200 })
     await expect(upNext).toHaveAttribute('data-visible', 'true')
-    await expect(upNext).toContainText('Up next · Added by Alex')
+    await expect(upNext).toContainText('Up next')
+    await expect(upNext).toContainText('Added by Alex')
     await expect(upNext).toContainText('Second Wind')
     await expect(upNext).toContainText('The Gales')
   })
@@ -98,7 +121,7 @@ test.describe('Player (/player)', () => {
     await expect(card).toHaveAttribute('data-visible', 'true')
   })
 
-  test('video shows a "Video ·" lower-third that fades after 5 s', async ({ page }) => {
+  test('video shows a "Video" lower-third that fades after 5 s', async ({ page }) => {
     await openPlayer(page, {
       nowPlaying: { ...TRACK_A, type: 'video' },
       queue: [queueItem(1, 101, 'playing', 'Northern Lights', 'Aurora Band', 'Sam')],
@@ -106,7 +129,8 @@ test.describe('Player (/player)', () => {
 
     const card = page.getByTestId('player-title-card')
     await expect(card).toHaveAttribute('data-visible', 'true')
-    await expect(card).toContainText('Video · Added by Sam')
+    await expect(card).toContainText('Video')
+    await expect(card).toContainText('Added by Sam')
     await expect(page.getByTestId('player-cover')).toHaveCount(0)
     await expect(card).toHaveAttribute('data-visible', 'false', { timeout: 8000 })
   })
