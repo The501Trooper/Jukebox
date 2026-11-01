@@ -410,7 +410,7 @@ Steps are sequential. Each must work end-to-end before proceeding:
 
 ## Current Status
 
-**Release:** v1.0 (2026-06-11) — all planned v1 features complete, plus an
+**Release:** v2.0 (2026-11-01, branch `release/v2.0/base`) — the UI redesign plus the 2026-11-01 feedback rounds (see the UI redesign bullets below). Previous: v1.0 (2026-06-11) — all planned v1 features complete, plus an
 environment-variables reference doc and expanded backend/frontend test
 coverage (auth, playback, history/smart playlists, admin, and core UI flows).
 
@@ -511,5 +511,5 @@ coverage (auth, playback, history/smart playlists, admin, and core UI flows).
   - **Playlist builder:** each item's × (remove) button is always shown, with a 40px tap target. It used to appear only on mouse hover, so touch screens couldn't remove items. Test: `frontend/tests/playlist-builder.spec.ts`.
   - **Library search:** on tablet/desktop (`LibraryTree` mode `full`) the search bar opens from a Search button. That button sits beside the media-type and sort controls. Closing it (×, or Escape) clears the query and the search filters. Phones keep the Search tab.
 
-**Next up:** The UI redesign is complete but **stays on `feature/ui-redesign/base` and must not be merged to `main` or deployed to the production container until the user says users are ready**. Manual device checks are still pending (real phone, kiosk touchscreen, `/player` on the TV) and can be done against the isolated test container `jukebox-redesign-test` (https://<host>:8444, see `docs/phases/ui-redesign-todo.md` → Phase 5). Non-UI work continues on branches off `main`.
+**Next up:** v2.0 goes to `main` through the `release/v2.0/base` PR (approved by the user 2026-11-01); tag `v2.0` after it merges. Still worth a manual pass: real phone, kiosk touchscreen, `/player` on the TV (see `docs/phases/ui-redesign-todo.md`). Known test gap: three `queue.spec.ts` tests (drag-reorder, remove, clear) fail on native Windows because the 2 s fixtures play through; `queue-ui.spec.ts` covers the same UI with a fake queue.
 **Blocker:** None.

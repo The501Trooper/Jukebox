@@ -4,6 +4,19 @@ This is a living checklist. Check off items as they are completed. Add notes, bl
 
 ---
 
+## v2.0 Release — 2026-11-01
+
+The UI redesign ("Hybrid Industry" look) across every screen: the 10-foot
+`/player`, the Library | Queue shell with a Now Playing card, search-first
+library with mobile tabs, the role-grouped user menu and kiosk header, and a
+full-page `/admin` with one Save and an unsaved-changes guard. Also: Blue/Black
+themes and text-size buttons, a muted video in the Now Playing card, one copy
+of a song in the queue (#89), yt-dlp cookies from Firefox (#79), and the 4:2:0
+encode fix for silent audio tracks on TVs and phones (#83). See
+`docs/phases/ui-redesign-todo.md`.
+
+---
+
 ## v1.0 Release — 2026-06-11
 
 All 11 build phases and the post-v1 backlog (except the deferred "Bumper
