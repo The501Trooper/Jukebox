@@ -22,8 +22,12 @@ export async function enqueueWithFeedback(media: { id: number; title: string }):
   try {
     itemId = (await enqueue(media.id)).id
   } catch (err) {
-    const limited = err instanceof Error && err.message.startsWith('HTTP 429')
-    showToast(limited ? 'Guest limit reached for this hour. Sign in for more' : 'Failed to add to queue', 'error')
+    const status = err instanceof Error ? err.message.match(/^HTTP (\d+)/)?.[1] : undefined
+    // 409: already pending or playing (one copy of a song at a time)
+    const message = status === '409' ? `"${media.title}" is already in the queue`
+      : status === '429' ? 'Guest limit reached for this hour. Sign in for more'
+      : 'Failed to add to queue'
+    showToast(message, 'error')
     if (!user) useQueueStore.getState().refreshGuestAllowance()
     return
   }

@@ -79,6 +79,49 @@ async def test_enqueued_item_is_pending(admin_client, db_session):
     assert r.json()["status"] == "pending"
 
 
+@pytest.mark.asyncio
+async def test_enqueue_duplicate_pending_is_refused(admin_client, db_session):
+    audio_id, _ = await _add_media(db_session)
+    assert (await admin_client.post("/api/queue", json={"media_id": audio_id})).status_code == 201
+    r = await admin_client.post("/api/queue", json={"media_id": audio_id})
+    assert r.status_code == 409
+    assert r.json()["detail"] == "Song is already in the queue"
+    assert len((await admin_client.get("/api/queue")).json()) == 1
+
+
+@pytest.mark.asyncio
+async def test_enqueue_duplicate_of_playing_is_refused(admin_client, db_session):
+    from app.db.models import QueueItem, QueueStatus
+    audio_id, _ = await _add_media(db_session)
+    db_session.add(QueueItem(media_id=audio_id, sort_order=1.0, status=QueueStatus.PLAYING))
+    await db_session.commit()
+    r = await admin_client.post("/api/queue", json={"media_id": audio_id})
+    assert r.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_enqueue_again_after_it_played(admin_client, db_session):
+    from app.db.models import QueueItem, QueueStatus
+    audio_id, _ = await _add_media(db_session)
+    db_session.add(QueueItem(media_id=audio_id, sort_order=1.0, status=QueueStatus.PLAYED))
+    await db_session.commit()
+    r = await admin_client.post("/api/queue", json={"media_id": audio_id})
+    assert r.status_code == 201
+
+
+@pytest.mark.asyncio
+async def test_guest_duplicate_does_not_use_up_allowance(client, db_session):
+    """A refused duplicate must not count toward the guest's hourly limit (default 3)."""
+    data = await seed_library(db_session)
+    ids = [m.id for m in data["audio"]][:3]
+    assert len(ids) == 3
+    assert (await client.post("/api/queue", json={"media_id": ids[0]})).status_code == 201
+    for _ in range(3):
+        assert (await client.post("/api/queue", json={"media_id": ids[0]})).status_code == 409
+    assert (await client.post("/api/queue", json={"media_id": ids[1]})).status_code == 201
+    assert (await client.post("/api/queue", json={"media_id": ids[2]})).status_code == 201
+
+
 # ---------------------------------------------------------------------------
 # PATCH /api/queue/{id}
 # ---------------------------------------------------------------------------
@@ -189,11 +232,14 @@ async def test_guest_allowance_counts_down_without_consuming(client, db_session)
 
 @pytest.mark.asyncio
 async def test_guest_allowance_reaches_zero(client, db_session):
-    audio_id, _ = await _add_media(db_session)
-    for _ in range(3):
-        await client.post("/api/queue", json={"media_id": audio_id})
+    data = await seed_library(db_session)
+    # Distinct songs: the same one twice is refused as a duplicate (409)
+    audio_ids = [m.id for m in data["audio"]][:3]
+    for media_id in audio_ids:
+        assert (await client.post("/api/queue", json={"media_id": media_id})).status_code == 201
     assert (await client.get("/api/queue/guest-allowance")).json()["remaining"] == 0
-    assert (await client.post("/api/queue", json={"media_id": audio_id})).status_code == 429
+    video_id = data["video"][0].id
+    assert (await client.post("/api/queue", json={"media_id": video_id})).status_code == 429
     assert (await client.get("/api/queue/guest-allowance")).json()["remaining"] == 0
 
 
