@@ -20,6 +20,20 @@ test.describe('Library browsing', () => {
     await expect(tree(page).getByRole('button', { name: 'E2E Test Album' })).toHaveAttribute('aria-expanded', 'true')
   })
 
+  test("an artist's Music videos folder comes before their albums", async ({ page }) => {
+    const videos = await (await page.request.get('/api/library/videos/unattributed')).json()
+    expect(videos.length).toBeGreaterThan(0)
+    await page.route('**/api/library/artists/*/videos', (route) => route.fulfill({ json: videos }))
+
+    await tree(page).getByText('E2E Test Artist').click()
+    await expect(tree(page).getByRole('button', { name: /^Music videos/ })).toBeVisible()
+    const nodes = await tree(page).locator('.lib-node').allInnerTexts()
+    const mv = nodes.findIndex((t) => t.startsWith('Music videos'))
+    const album = nodes.findIndex((t) => t.startsWith('E2E Test Album'))
+    expect(mv).toBeGreaterThan(-1)
+    expect(album).toBeGreaterThan(mv)
+  })
+
   test('search finds a track by title, grouped with counts', async ({ page }) => {
     await page.getByLabel('Search library').fill('E2E Track One')
 

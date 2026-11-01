@@ -631,6 +631,9 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
 
                     {isOpen && (
                       <>
+                        {/* Synthetic "Music videos" album, first: only shown if the artist has videos */}
+                        {mediaFilter !== 'audio' && artistVideos.length > 0 && renderMusicVideos(String(artist.id), artistVideos)}
+
                         {mediaFilter !== 'video' && albums.map((album) => {
                           const albumKey = `album-${album.id}`
                           const albumOpen = expanded.has(albumKey)
@@ -655,9 +658,6 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
                             </div>
                           )
                         })}
-
-                        {/* Synthetic "Music videos" album — only shown if the artist has videos */}
-                        {mediaFilter !== 'audio' && artistVideos.length > 0 && renderMusicVideos(String(artist.id), artistVideos)}
                       </>
                     )}
                   </div>
