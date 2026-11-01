@@ -3,7 +3,7 @@ import { navigate } from '../router'
 import { useUiStore } from '../store/uiStore'
 import { useAuthStore } from '../store/authStore'
 import { useConfigStore, usePlayerName } from '../store/configStore'
-import { useIsNarrow } from '../hooks/useMediaQuery'
+import { useIsNarrow, useMediaQuery } from '../hooks/useMediaQuery'
 import { useFullscreen } from '../hooks/useFullscreen'
 import { Button, IconButton } from './ui/Button'
 import UserMenu from './UserMenu'
@@ -14,6 +14,8 @@ export default function AppHeader() {
   const jukeboxName = useConfigStore((s) => s.jukeboxName)
   const playerName = usePlayerName()
   const narrow = useIsNarrow()
+  // Phones held upright have no room for the cue; landscape phones and tablets keep it
+  const phonePortrait = useMediaQuery('(max-width: 767px) and (orientation: portrait)')
   const isKiosk = user?.username === 'kiosk'
   const { isFullscreen, toggleFullscreen } = useFullscreen()
   // The kiosk is a touchscreen: bigger header targets
@@ -26,7 +28,7 @@ export default function AppHeader() {
       <span style={{ flex: 1 }} />
 
       {/* "This device is a remote" cue → explainer dialog */}
-      {narrow ? (
+      {phonePortrait ? null : narrow ? (
         <Button aria-label="Where the sound plays" onClick={() => setExplainOpen(true)} style={styles.cueNarrow}>
           <TvIcon size={15} aria-hidden="true" />
           <span style={styles.cueName}>{playerName}</span>

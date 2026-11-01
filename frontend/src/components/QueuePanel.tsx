@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import {
   DndContext,
   closestCenter,
@@ -15,18 +15,16 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GripVerticalIcon, Trash2Icon, XIcon, ListMusicIcon, TriangleAlertIcon, ClapperboardIcon, TvIcon } from 'lucide-react'
+import { GripVerticalIcon, Trash2Icon, XIcon, ListMusicIcon, TriangleAlertIcon, ClapperboardIcon } from 'lucide-react'
 import { useQueueStore } from '../store/queueStore'
 import { useUiStore } from '../store/uiStore'
 import { useAuthStore } from '../store/authStore'
-import { usePlayerName } from '../store/configStore'
 import { removeQueueItem, clearQueue, reorderQueueItem } from '../api/client'
 import { canEditQueue } from '../api/enqueueWithFeedback'
 import type { QueueItem } from '../api/types'
 import { Button, IconButton, TwoTapButton } from './ui/Button'
 import NowPlayingCard from './NowPlayingCard'
 
-const TIP_DISMISSED_KEY = 'jukebox_remote_tip_dismissed'
 const GUEST_ALLOWANCE_POLL_MS = 60_000
 
 function fmtDur(s: number | null) {
@@ -127,19 +125,12 @@ function SortableItem({ item, index, canEdit, onMove }: SortableItemProps) {
   )
 }
 
-function readTipDismissed(): boolean {
-  try { return localStorage.getItem(TIP_DISMISSED_KEY) === '1' } catch { return false }
-}
-
 export default function QueuePanel() {
   const { items, guestRemaining, refreshGuestAllowance } = useQueueStore()
   const { setPlaylistsOpen } = useUiStore()
   const user = useAuthStore((s) => s.user)
-  const playerName = usePlayerName()
   const canEdit = canEditQueue(user?.role)
   const isGuest = !user
-  const [tipDismissed, setTipDismissed] = useState(readTipDismissed)
-
   const activeItems = items.filter((i) => i.status === 'pending')
   const totalMinutes = Math.round(activeItems.reduce((sum, i) => sum + (i.duration_seconds ?? 0), 0) / 60)
 
@@ -172,11 +163,6 @@ export default function QueuePanel() {
     const overIdx = activeItems.findIndex((i) => i.id === over.id)
     if (activeIdx === -1 || overIdx === -1) return
     moveTo(active.id as number, activeIdx, overIdx)
-  }
-
-  function dismissTip() {
-    setTipDismissed(true)
-    try { localStorage.setItem(TIP_DISMISSED_KEY, '1') } catch { /* ignore */ }
   }
 
   return (
@@ -236,17 +222,6 @@ export default function QueuePanel() {
             <ListMusicIcon size={30} aria-hidden="true" />
             <div style={st.emptyTitle}>The queue is empty</div>
             <div style={{ fontSize: 13 }}>Add a song from the library. The house picks next.</div>
-            {!tipDismissed && (
-              <div style={st.tip}>
-                <TvIcon size={20} aria-hidden="true" style={{ flexShrink: 0 }} />
-                <span style={{ flex: 1 }}>
-                  Songs you add play on the <b style={{ fontWeight: 600 }}>{playerName}</b>. This device stays silent.
-                </span>
-                <IconButton variant="ghost" aria-label="Dismiss tip" onClick={dismissTip} style={{ width: 32, minHeight: 32 }}>
-                  <XIcon size={15} aria-hidden="true" />
-                </IconButton>
-              </div>
-            )}
           </div>
         )}
       </div>
@@ -317,17 +292,4 @@ const st: Record<string, React.CSSProperties> = {
     color: 'var(--color-neutral-700)',
   },
   emptyTitle: { font: '600 20px var(--font-heading)', color: 'var(--color-text)' },
-  tip: {
-    marginTop: 10,
-    padding: '10px 12px',
-    display: 'flex',
-    gap: 10,
-    alignItems: 'center',
-    textAlign: 'left',
-    fontSize: 13,
-    maxWidth: 380,
-    border: '1px solid var(--color-divider)',
-    borderRadius: 'var(--radius-md)',
-    color: 'var(--color-text)',
-  },
 }

@@ -132,19 +132,11 @@ test.describe('Queue column UI', () => {
     await expect(queue.getByText('The queue is empty')).toBeVisible()
   })
 
-  test('empty queue shows a dismissable "this device stays silent" tip', async ({ page }) => {
+  test('empty queue has no "this device stays silent" tip (the header cue says it)', async ({ page }) => {
     await fakeQueue(page, [])
     await page.goto('/')
-    await page.evaluate(() => localStorage.removeItem('jukebox_remote_tip_dismissed'))
-    await page.reload()
-
     const queue = page.locator('[data-testid="queue-panel"]')
-    await expect(queue).toContainText('This device stays silent.')
-    await queue.getByRole('button', { name: 'Dismiss tip' }).click()
-    await expect(queue).not.toContainText('This device stays silent.')
-
-    await page.reload()
     await expect(queue.getByText('The queue is empty')).toBeVisible()
-    await expect(queue).not.toContainText('This device stays silent.')
+    await expect(queue).not.toContainText('stays silent')
   })
 })

@@ -19,11 +19,25 @@ test.describe('Remote cue', () => {
     await expect(page.getByRole('button', { name: /Sound plays on the Living Room TV/ })).toBeVisible()
   })
 
-  test('on a phone the cue is a compact Player-name button', async ({ page }) => {
+  test('a phone held upright has no cue (no room)', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 760 })
+    await page.goto('/')
+    await expect(page.getByRole('button', { name: 'User menu' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Where the sound plays' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /This screen is silent/ })).toHaveCount(0)
+  })
+
+  test('a phone on its side gets the compact Player-name cue', async ({ page }) => {
+    await page.setViewportSize({ width: 740, height: 360 })
     await page.goto('/')
     await page.getByRole('button', { name: 'Where the sound plays' }).click()
     await expect(page.getByRole('dialog', { name: 'Why is this device silent?' })).toBeVisible()
+  })
+
+  test('a tablet held upright keeps the full cue', async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 1180 })
+    await page.goto('/')
+    await expect(page.getByRole('button', { name: /This screen is silent/ })).toBeVisible()
   })
 })
 
