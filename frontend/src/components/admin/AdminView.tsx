@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeftIcon } from 'lucide-react'
-import { navigate } from '../../router'
+import { navigate, replaceUrl, setLeaveGuard } from '../../router'
 import { useAuthStore } from '../../store/authStore'
 import { apiListProblemFiles } from '../../api/admin'
 import { useIsNarrow } from '../../hooks/useMediaQuery'
@@ -10,6 +10,10 @@ import LibraryTab from './LibraryTab'
 import DownloaderTab from './DownloaderTab'
 import IssuesTab from './IssuesTab'
 import { adminHref, type AdminTab } from './adminHref'
+import { Button } from '../ui/Button'
+import { Dialog } from '../ui/Dialog'
+import SaveFeedback from './SaveFeedback'
+import { changedKeys, useSettingsDraft, useSettingsDirty } from './settingsDraft'
 
 const TABS: { id: AdminTab; label: string }[] = [
   { id: 'users', label: 'Users' },
@@ -34,6 +38,41 @@ export default function AdminView({ zoom = 1 }: { zoom?: number }) {
   const narrow = useIsNarrow()
   const [tab, setTab] = useState<AdminTab>(tabFromUrl)
   const [issueCount, setIssueCount] = useState<number | null>(null)
+  const { draft, saving, saveError, justSaved, pendingLeave, load, save, discard, setPendingLeave } = useSettingsDraft()
+  const dirty = useSettingsDirty()
+
+  useEffect(() => { load().catch(() => {}) }, [load])
+
+  // Unsaved settings: leaving /admin asks to save or discard first
+  useEffect(() => {
+    setLeaveGuard((to) => {
+      const s = useSettingsDraft.getState()
+      if (!changedKeys(s.saved, s.draft).length || to.startsWith('/admin')) return true
+      s.setPendingLeave(to)
+      return false
+    })
+    const onUnload = (e: BeforeUnloadEvent) => {
+      const s = useSettingsDraft.getState()
+      if (changedKeys(s.saved, s.draft).length) e.preventDefault()
+    }
+    window.addEventListener('beforeunload', onUnload)
+    return () => {
+      setLeaveGuard(null)
+      window.removeEventListener('beforeunload', onUnload)
+    }
+  }, [])
+
+  async function leave(saveFirst: boolean) {
+    const to = pendingLeave
+    if (!to) return
+    if (saveFirst) {
+      if (!(await save())) { setPendingLeave(null); return }
+    } else {
+      discard()
+    }
+    setPendingLeave(null)
+    navigate(to)
+  }
 
   // Back/forward between ?tab= entries
   useEffect(() => {
@@ -51,7 +90,7 @@ export default function AdminView({ zoom = 1 }: { zoom?: number }) {
 
   function selectTab(id: AdminTab) {
     setTab(id)
-    window.history.replaceState(null, '', adminHref(id))
+    replaceUrl(adminHref(id))
   }
 
   const label = TABS.find((t) => t.id === tab)!.label
@@ -70,8 +109,30 @@ export default function AdminView({ zoom = 1 }: { zoom?: number }) {
         <span style={st.vDivider} aria-hidden="true" />
         <span style={st.title}>Admin</span>
         <span style={{ flex: 1 }} />
-        {!narrow && <span style={st.note}>Changes apply to the whole house</span>}
+        {!narrow && !dirty && !saveError && !justSaved && <span style={st.note}>Changes apply to the whole house</span>}
+        {dirty && !saveError && <span style={st.note} role="status">Unsaved changes</span>}
+        {saveError ? <SaveFeedback text={saveError} /> : justSaved && <SaveFeedback text="Saved" />}
+        {dirty && (
+          <Button variant="secondary" onClick={discard} disabled={saving}>Discard</Button>
+        )}
+        <Button variant="primary" onClick={() => { save() }} disabled={!dirty || saving || !draft}>
+          {saving ? 'Saving…' : 'Save'}
+        </Button>
       </header>
+
+      {pendingLeave && (
+        <Dialog title="Unsaved changes" onClose={() => setPendingLeave(null)} maxWidth={420}
+          footer={(
+            <>
+              <Button variant="secondary" onClick={() => setPendingLeave(null)}>Keep editing</Button>
+              <Button variant="secondary" onClick={() => leave(false)}>Discard</Button>
+              <Button variant="primary" onClick={() => leave(true)} disabled={saving}>Save</Button>
+            </>
+          )}
+        >
+          <p style={{ margin: 0 }}>You changed some settings. Save them before leaving, or discard them?</p>
+        </Dialog>
+      )}
 
       <div style={{ ...st.body, flexDirection: narrow ? 'column' : 'row' }}>
         <nav aria-label="Admin sections" style={narrow ? st.strip : st.side}>

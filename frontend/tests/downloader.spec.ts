@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { loginAsAdmin, openUserMenu } from './helpers'
+import { loginAsAdmin, openUserMenu, saveAdminSettings } from './helpers'
 
 test.describe('YouTube downloader modal', () => {
   test.beforeEach(async ({ page }) => {
@@ -89,11 +89,11 @@ test.describe('Cookies from browser', () => {
     await expect(select.locator('option[value="chrome"]')).toBeDisabled()
     await expect(select.locator('option[value="edge"]')).toBeDisabled()
     await select.selectOption('firefox')
-    await expect(admin.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
+    await saveAdminSettings(page)
 
     await page.reload()
     await expect(admin.getByLabel('Cookies from browser')).toHaveValue('firefox')
     await admin.getByLabel('Cookies from browser').selectOption('')
-    await expect(admin.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
+    await saveAdminSettings(page)
   })
 })

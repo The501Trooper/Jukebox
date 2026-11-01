@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { useConfigStore } from '../../store/configStore'
 import {
-  apiGetConfig, apiUpdateConfig, apiCreateBackup, apiListBackups, apiRestoreBackup, apiUploadBackup, apiUploadDefaultCover, apiDeleteDefaultCover, apiBumpersStatus, type BackupEntry,
+  apiGetConfig, apiCreateBackup, apiListBackups, apiRestoreBackup, apiUploadBackup, apiUploadDefaultCover, apiDeleteDefaultCover, apiBumpersStatus, type BackupEntry,
 } from '../../api/admin'
 import { s } from './adminStyles'
 import SaveFeedback from './SaveFeedback'
+import { useSettingsDraft } from './settingsDraft'
+import FieldError from './FieldError'
 
 // ---------------------------------------------------------------------------
 // App tab
@@ -149,112 +150,21 @@ function BackupsSection() {
 }
 
 export default function AppTab() {
-  const { setJukeboxName } = useConfigStore()
-
-  const [limit, setLimit] = useState<number | null>(null)
-  const [draft, setDraft] = useState('')
-
-  const [nameValue, setNameValue] = useState<string | null>(null)
-  const [nameDraft, setNameDraft] = useState('')
-  const [nameError, setNameError] = useState('')
-
-  const [saving, setSaving] = useState(false)
-  const [feedback, setFeedback] = useState('')
+  const { draft, saving, set } = useSettingsDraft()
+  const disabled = !draft || saving
 
   const [hasDefaultCover, setHasDefaultCover] = useState(false)
   const [coverKey, setCoverKey] = useState(0) // bumped to bust the img cache
   const [coverUploading, setCoverUploading] = useState(false)
   const [coverFeedback, setCoverFeedback] = useState('')
-
-  // Bumper settings
-  const [bumpersEnabled, setBumpersEnabled] = useState(false)
-  const [bumperInterval, setBumperInterval] = useState('5')
   const [bumperEligible, setBumperEligible] = useState<number | null>(null)
-  const [bumperFeedback, setBumperFeedback] = useState('')
-
-  // Player name ("Living Room TV"); blank = use the jukebox name
-  const [playerNameDraft, setPlayerNameDraft] = useState('')
-  const [playerNameSaving, setPlayerNameSaving] = useState(false)
-  const [playerNameFeedback, setPlayerNameFeedback] = useState('')
-
-  // Player: Up Next card duration in seconds (loaded with the rest, see connectLoaded)
-  const [upNextDraft, setUpNextDraft] = useState('')
-  const [upNextSaving, setUpNextSaving] = useState(false)
-  const [upNextFeedback, setUpNextFeedback] = useState('')
-
-  // Guest onboarding ("Join from your phone")
-  const [connectLoaded, setConnectLoaded] = useState(false)
-  const [wifiDraft, setWifiDraft] = useState('')
-  const [addressDraft, setAddressDraft] = useState('')
-  const [connectSaving, setConnectSaving] = useState(false)
-  const [connectFeedback, setConnectFeedback] = useState('')
 
   useEffect(() => {
-    // Under StrictMode this effect runs twice. Without the guard, the first
-    // run's response enables the fields and the second overwrites whatever
-    // the admin typed in between.
     let cancelled = false
-    apiGetConfig().then(cfg => {
-      if (cancelled) return
-      setWifiDraft(cfg.wifi_network_name)
-      setAddressDraft(cfg.guest_address)
-      setConnectLoaded(true)
-      setLimit(cfg.guest_queue_limit_per_hour)
-      setDraft(String(cfg.guest_queue_limit_per_hour))
-      setNameValue(cfg.jukebox_name)
-      setNameDraft(cfg.jukebox_name)
-      setHasDefaultCover(cfg.has_default_cover_art)
-      setBumpersEnabled(cfg.bumpers_enabled)
-      setBumperInterval(String(cfg.bumper_interval_songs))
-      setUpNextDraft(String(cfg.player_up_next_seconds))
-      setPlayerNameDraft(cfg.player_name)
-    }).catch(() => {})
-    apiBumpersStatus().then(bs => setBumperEligible(bs.eligible_count)).catch(() => {})
+    apiGetConfig().then(cfg => { if (!cancelled) setHasDefaultCover(cfg.has_default_cover_art) }).catch(() => {})
+    apiBumpersStatus().then(bs => { if (!cancelled) setBumperEligible(bs.eligible_count) }).catch(() => {})
     return () => { cancelled = true }
   }, [])
-
-  async function handleToggleBumpersEnabled(next: boolean) {
-    setBumpersEnabled(next)
-    setBumperFeedback('')
-    try {
-      await apiUpdateConfig({ bumpers_enabled: next })
-    } catch {
-      setBumpersEnabled(!next) // revert optimistic update on failure
-      setBumperFeedback('Failed to save')
-      setTimeout(() => setBumperFeedback(''), 2000)
-    }
-  }
-
-  async function handleSaveConnect() {
-    setConnectSaving(true)
-    setConnectFeedback('')
-    try {
-      await apiUpdateConfig({ wifi_network_name: wifiDraft, guest_address: addressDraft })
-      // Backend trims and strips any pasted http:// or path — show what was stored
-      const cfg = await apiGetConfig()
-      setWifiDraft(cfg.wifi_network_name)
-      setAddressDraft(cfg.guest_address)
-      setConnectFeedback('Saved')
-      setTimeout(() => setConnectFeedback(''), 2000)
-    } catch (err: unknown) {
-      setConnectFeedback(err instanceof Error ? err.message : 'Failed to save')
-    } finally {
-      setConnectSaving(false)
-    }
-  }
-
-  async function handleSaveBumperSettings() {
-    const interval = parseInt(bumperInterval, 10)
-    if (!Number.isFinite(interval) || interval < 1) return
-    setBumperFeedback('')
-    try {
-      await apiUpdateConfig({ bumpers_enabled: bumpersEnabled, bumper_interval_songs: interval })
-      setBumperFeedback('Saved')
-      setTimeout(() => setBumperFeedback(''), 2000)
-    } catch {
-      setBumperFeedback('Failed to save')
-    }
-  }
 
   async function handleUploadCover(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -291,118 +201,25 @@ export default function AppTab() {
     }
   }
 
-  async function handleSavePlayerName() {
-    setPlayerNameSaving(true)
-    setPlayerNameFeedback('')
-    try {
-      await apiUpdateConfig({ player_name: playerNameDraft })
-      const stored = playerNameDraft.trim()
-      setPlayerNameDraft(stored)
-      useConfigStore.getState().setPlayerName(stored)
-      setPlayerNameFeedback('Saved')
-      setTimeout(() => setPlayerNameFeedback(''), 2000)
-    } catch {
-      setPlayerNameFeedback('Failed to save')
-    } finally {
-      setPlayerNameSaving(false)
-    }
-  }
-
-  async function handleSaveUpNext() {
-    const val = parseInt(upNextDraft, 10)
-    if (isNaN(val) || val < 0 || val > 30) {
-      setUpNextFeedback('Use 0–30')
-      return
-    }
-    setUpNextSaving(true)
-    setUpNextFeedback('')
-    try {
-      await apiUpdateConfig({ player_up_next_seconds: val })
-      setUpNextDraft(String(val))
-      setUpNextFeedback('Saved')
-      setTimeout(() => setUpNextFeedback(''), 2000)
-    } catch {
-      setUpNextFeedback('Failed to save')
-    } finally {
-      setUpNextSaving(false)
-    }
-  }
-
-  async function handleSaveLimit() {
-    const val = parseInt(draft, 10)
-    if (isNaN(val) || val < 1 || val > 20) return
-    setSaving(true)
-    setFeedback('')
-    try {
-      await apiUpdateConfig({ guest_queue_limit_per_hour: val })
-      setLimit(val)
-      setFeedback('Saved')
-      setTimeout(() => setFeedback(''), 2000)
-    } catch {
-      setFeedback('Failed to save')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  async function handleSaveName() {
-    const trimmed = nameDraft.trim()
-    if (!trimmed) {
-      setNameError('Name cannot be empty')
-      return
-    }
-    setNameError('')
-    setSaving(true)
-    setFeedback('')
-    try {
-      await apiUpdateConfig({ jukebox_name: trimmed })
-      setNameValue(trimmed)
-      setNameDraft(trimmed)
-      setJukeboxName(trimmed)
-      setFeedback('Saved')
-      setTimeout(() => setFeedback(''), 2000)
-    } catch {
-      setFeedback('Failed to save')
-    } finally {
-      setSaving(false)
-    }
-  }
-
   return (
     <>
       <div style={s.section}>
         <div style={s.sectionLabel}>Branding</div>
         <div style={s.row}>
           <div>
-            <div style={s.fieldLabel}>Jukebox Name</div>
+            <label style={s.fieldLabel} htmlFor="cfg-jukebox-name">Jukebox Name</label>
             <div style={s.fieldHint}>Displayed in the header and browser tab title</div>
-            {nameError && (
-              <div style={{ fontSize: 11, color: 'var(--color-danger)', marginTop: 2 }}>{nameError}</div>
-            )}
+            <FieldError k="jukebox_name" />
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <input
-              style={{ ...s.input, width: 140 }}
-              type="text"
-              value={nameDraft}
-              onChange={e => { setNameDraft(e.target.value); setNameError('') }}
-              disabled={nameValue === null || saving}
-              maxLength={64}
-            />
-            <button
-              style={{
-                ...s.smallBtn,
-                background: 'var(--color-accent)',
-                color: 'var(--color-bg)',
-                opacity: saving ? 0.5 : 1,
-              }}
-              onClick={handleSaveName}
-              disabled={saving || nameValue === null}
-            >
-              Save
-            </button>
-            <SaveFeedback text={feedback} />
-          </div>
+          <input
+            id="cfg-jukebox-name"
+            style={{ ...s.input, width: 160 }}
+            type="text"
+            value={draft?.jukebox_name ?? ''}
+            onChange={e => set('jukebox_name', e.target.value)}
+            disabled={disabled}
+            maxLength={64}
+          />
         </div>
       </div>
       <div style={s.section}>
@@ -410,7 +227,7 @@ export default function AppTab() {
         <div style={s.row}>
           <div>
             <div style={s.fieldLabel}>Fallback image</div>
-            <div style={s.fieldHint}>Shown when a track has no cover art, and on the Player when nothing is queued.</div>
+            <div style={s.fieldHint}>Shown when a track has no cover art, and on the Player when nothing is queued. Uploads apply right away.</div>
             <SaveFeedback text={coverFeedback} />
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -453,99 +270,57 @@ export default function AppTab() {
               What remotes call the screen that plays the sound, e.g. "Living Room TV". Leave blank to use the jukebox name.
             </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <input
-              id="cfg-player-name"
-              style={{ ...s.input, width: 160 }}
-              type="text"
-              maxLength={40}
-              value={playerNameDraft}
-              onChange={e => setPlayerNameDraft(e.target.value)}
-              disabled={!connectLoaded || playerNameSaving}
-            />
-            <button
-              style={{
-                ...s.smallBtn,
-                background: 'var(--color-accent)',
-                color: 'var(--color-bg)',
-                opacity: playerNameSaving ? 0.5 : 1,
-              }}
-              onClick={handleSavePlayerName}
-              disabled={!connectLoaded || playerNameSaving}
-            >
-              Save
-            </button>
-            <SaveFeedback text={playerNameFeedback} />
-          </div>
+          <input
+            id="cfg-player-name"
+            style={{ ...s.input, width: 160 }}
+            type="text"
+            maxLength={40}
+            value={draft?.player_name ?? ''}
+            onChange={e => set('player_name', e.target.value)}
+            disabled={disabled}
+          />
         </div>
         <div style={s.row}>
           <div>
             <label style={s.fieldLabel} htmlFor="cfg-up-next">Up Next card</label>
             <div style={s.fieldHint}>
-              {upNextDraft === '0'
+              {draft?.player_up_next_seconds === '0'
                 ? 'Turned off. The Player never shows the Up Next card.'
                 : 'Seconds before a track ends that the Player shows the Up Next card. Use 0 to turn it off.'}
               {' '}A Player picks up changes the next time it loads.
             </div>
+            <FieldError k="player_up_next_seconds" />
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <input
-              id="cfg-up-next"
-              style={{ ...s.input, width: 56, textAlign: 'center' }}
-              type="number"
-              min={0}
-              max={30}
-              value={upNextDraft}
-              onChange={e => setUpNextDraft(e.target.value)}
-              disabled={!connectLoaded || upNextSaving}
-            />
-            <button
-              style={{
-                ...s.smallBtn,
-                background: 'var(--color-accent)',
-                color: 'var(--color-bg)',
-                opacity: upNextSaving ? 0.5 : 1,
-              }}
-              onClick={handleSaveUpNext}
-              disabled={!connectLoaded || upNextSaving}
-            >
-              Save
-            </button>
-            <SaveFeedback text={upNextFeedback} />
-          </div>
+          <input
+            id="cfg-up-next"
+            style={{ ...s.input, width: 64, textAlign: 'center' }}
+            type="number"
+            min={0}
+            max={30}
+            value={draft?.player_up_next_seconds ?? ''}
+            onChange={e => set('player_up_next_seconds', e.target.value)}
+            disabled={disabled}
+          />
         </div>
       </div>
       <div style={s.section}>
         <div style={s.sectionLabel}>Guest Access</div>
         <div style={s.row}>
           <div>
-            <div style={s.fieldLabel}>Queue limit per hour</div>
+            <label style={s.fieldLabel} htmlFor="cfg-guest-limit">Queue limit per hour</label>
             <div style={s.fieldHint}>Max tracks a Guest (not signed in) can add per hour</div>
+            <FieldError k="guest_queue_limit_per_hour" />
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <input
-              style={{ ...s.input, width: 56, textAlign: 'center' }}
-              type="number"
-              min={1}
-              max={20}
-              value={draft}
-              onChange={e => setDraft(e.target.value)}
-              disabled={limit === null || saving}
-            />
-            <button
-              style={{
-                ...s.smallBtn,
-                background: 'var(--color-accent)',
-                color: 'var(--color-bg)',
-                opacity: saving ? 0.5 : 1,
-              }}
-              onClick={handleSaveLimit}
-              disabled={saving || limit === null}
-            >
-              Save
-            </button>
-            <SaveFeedback text={feedback} />
-          </div>
+          <input
+            id="cfg-guest-limit"
+            style={{ ...s.input, width: 64, textAlign: 'center' }}
+            type="number"
+            min={1}
+            max={20}
+            value={draft?.guest_queue_limit_per_hour ?? ''}
+            onChange={e => set('guest_queue_limit_per_hour', e.target.value)}
+            disabled={disabled}
+          />
         </div>
       </div>
       <div style={s.section}>
@@ -560,9 +335,9 @@ export default function AppTab() {
             id="cfg-wifi-name"
             style={{ ...s.input, width: 160 }}
             type="text"
-            value={wifiDraft}
-            onChange={e => setWifiDraft(e.target.value)}
-            disabled={!connectLoaded || connectSaving}
+            value={draft?.wifi_network_name ?? ''}
+            onChange={e => set('wifi_network_name', e.target.value)}
+            disabled={disabled}
             maxLength={64}
           />
         </div>
@@ -570,32 +345,17 @@ export default function AppTab() {
           <div>
             <label style={s.fieldLabel} htmlFor="cfg-guest-address">Guest address</label>
             <div style={s.fieldHint}>This machine's LAN IP or hostname, e.g. 192.168.1.50. Used for the QR code.</div>
-            <SaveFeedback text={connectFeedback} />
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <input
-              id="cfg-guest-address"
-              style={{ ...s.input, width: 160 }}
-              type="text"
-              value={addressDraft}
-              onChange={e => setAddressDraft(e.target.value)}
-              disabled={!connectLoaded || connectSaving}
-              maxLength={255}
-              placeholder="192.168.1.50"
-            />
-            <button
-              style={{
-                ...s.smallBtn,
-                background: 'var(--color-accent)',
-                color: 'var(--color-bg)',
-                opacity: connectSaving ? 0.5 : 1,
-              }}
-              onClick={handleSaveConnect}
-              disabled={connectSaving || !connectLoaded}
-            >
-              Save
-            </button>
-          </div>
+          <input
+            id="cfg-guest-address"
+            style={{ ...s.input, width: 160 }}
+            type="text"
+            value={draft?.guest_address ?? ''}
+            onChange={e => set('guest_address', e.target.value)}
+            disabled={disabled}
+            maxLength={255}
+            placeholder="192.168.1.50"
+          />
         </div>
       </div>
       <div style={s.section}>
@@ -609,36 +369,27 @@ export default function AppTab() {
             type="button"
             className="switch"
             role="switch"
-            aria-checked={bumpersEnabled}
+            aria-checked={draft?.bumpers_enabled ?? false}
             aria-label="Enable bumper videos"
-            onClick={() => handleToggleBumpersEnabled(!bumpersEnabled)}
+            onClick={() => draft && set('bumpers_enabled', !draft.bumpers_enabled)}
+            disabled={disabled}
           />
         </div>
         <div style={s.row}>
           <div>
-            <div style={s.fieldLabel}>Songs between bumpers</div>
+            <label style={s.fieldLabel} htmlFor="cfg-bumper-interval">Songs between bumpers</label>
             <div style={s.fieldHint}>How many songs play before each bumper</div>
+            <FieldError k="bumper_interval_songs" />
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <input
-              style={{ ...s.input, width: 56, textAlign: 'center' }}
-              type="number"
-              min={1}
-              value={bumperInterval}
-              onChange={e => setBumperInterval(e.target.value)}
-            />
-            <button
-              style={{
-                ...s.smallBtn,
-                background: 'var(--color-accent)',
-                color: 'var(--color-bg)',
-              }}
-              onClick={handleSaveBumperSettings}
-            >
-              Save
-            </button>
-            <SaveFeedback text={bumperFeedback} />
-          </div>
+          <input
+            id="cfg-bumper-interval"
+            style={{ ...s.input, width: 64, textAlign: 'center' }}
+            type="number"
+            min={1}
+            value={draft?.bumper_interval_songs ?? ''}
+            onChange={e => set('bumper_interval_songs', e.target.value)}
+            disabled={disabled}
+          />
         </div>
         <div style={s.dimText}>
           {bumperEligible === null

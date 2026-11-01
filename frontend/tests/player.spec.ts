@@ -1,5 +1,5 @@
 import { test, expect, type Page, type WebSocketRoute } from '@playwright/test'
-import { loginAsAdmin, openUserMenu } from './helpers'
+import { loginAsAdmin, openUserMenu, saveAdminSettings } from './helpers'
 
 /*
  * /player is driven entirely by mocked state: the fixture tracks are 2 s
@@ -173,8 +173,7 @@ test.describe('Player settings', () => {
     await expect(field).toHaveValue('10')
     await field.fill('0')
     await expect(settings.getByText('Turned off. The Player never shows the Up Next card.')).toBeVisible()
-    await field.locator('..').getByRole('button', { name: 'Save' }).click()
-    await expect(field.locator('..').getByText('Saved')).toBeVisible()
+    await saveAdminSettings(page)
 
     const res = await page.request.get('/api/config')
     expect((await res.json()).player_up_next_seconds).toBe(0)

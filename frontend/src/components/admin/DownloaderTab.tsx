@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useUiStore } from '../../store/uiStore'
 import {
-  apiGetConfig, apiUpdateConfig, apiGetConvertPreview, apiStartConvert, type ConvertPreview,
+  apiGetConvertPreview, apiStartConvert, type ConvertPreview,
 } from '../../api/admin'
 import { s } from './adminStyles'
-import SaveFeedback from './SaveFeedback'
+import { useSettingsDraft } from './settingsDraft'
+import FieldError from './FieldError'
 
 // ---------------------------------------------------------------------------
 // Downloader tab
@@ -100,82 +101,8 @@ function ConvertMaintenance({ formats }: { formats: string }) {
 }
 
 export default function DownloaderTab() {
-  const [format, setFormat] = useState('mkv')
-  const [formatFeedback, setFormatFeedback] = useState('')
-
-  const [audioFormat, setAudioFormat] = useState('m4a')
-  const [audioFormatFeedback, setAudioFormatFeedback] = useState('')
-
-  const [cookiesBrowser, setCookiesBrowser] = useState('')
-  const [cookiesBrowserFeedback, setCookiesBrowserFeedback] = useState('')
-
-  const [templateValue, setTemplateValue] = useState<string | null>(null)
-  const [templateDraft, setTemplateDraft] = useState('')
-  const [templateFeedback, setTemplateFeedback] = useState('')
-
-  useEffect(() => {
-    apiGetConfig().then(cfg => {
-      setFormat(cfg.ytdlp_preferred_format)
-      setAudioFormat(cfg.ytdlp_audio_format)
-      setCookiesBrowser(cfg.ytdlp_cookies_browser)
-      setTemplateValue(cfg.ytdlp_path_template)
-      setTemplateDraft(cfg.ytdlp_path_template)
-    }).catch(() => {})
-  }, [])
-
-  async function handleFormatChange(e: React.ChangeEvent<HTMLSelectElement>) {
-    const val = e.target.value
-    setFormat(val)
-    setFormatFeedback('')
-    try {
-      await apiUpdateConfig({ ytdlp_preferred_format: val })
-      setFormatFeedback('Saved')
-      setTimeout(() => setFormatFeedback(''), 2000)
-    } catch {
-      setFormatFeedback('Failed to save')
-    }
-  }
-
-  async function handleAudioFormatChange(e: React.ChangeEvent<HTMLSelectElement>) {
-    const val = e.target.value
-    setAudioFormat(val)
-    setAudioFormatFeedback('')
-    try {
-      await apiUpdateConfig({ ytdlp_audio_format: val })
-      setAudioFormatFeedback('Saved')
-      setTimeout(() => setAudioFormatFeedback(''), 2000)
-    } catch {
-      setAudioFormatFeedback('Failed to save')
-    }
-  }
-
-  async function handleCookiesBrowserChange(e: React.ChangeEvent<HTMLSelectElement>) {
-    const val = e.target.value
-    setCookiesBrowser(val)
-    setCookiesBrowserFeedback('')
-    try {
-      await apiUpdateConfig({ ytdlp_cookies_browser: val })
-      setCookiesBrowserFeedback('Saved')
-      setTimeout(() => setCookiesBrowserFeedback(''), 2000)
-    } catch {
-      setCookiesBrowserFeedback('Failed to save')
-    }
-  }
-
-  async function saveTemplate() {
-    const trimmed = templateDraft.trim()
-    setTemplateFeedback('')
-    try {
-      await apiUpdateConfig({ ytdlp_path_template: trimmed })
-      setTemplateValue(trimmed)
-      setTemplateDraft(trimmed)
-      setTemplateFeedback('Saved')
-    } catch (err: unknown) {
-      setTemplateFeedback(err instanceof Error ? err.message : 'Invalid template')
-      setTemplateDraft(templateValue ?? trimmed)
-    }
-    setTimeout(() => setTemplateFeedback(''), 2500)
-  }
+  const { saved, draft, saving, set } = useSettingsDraft()
+  const disabled = !draft || saving
 
   return (
     <>
@@ -186,39 +113,34 @@ export default function DownloaderTab() {
             <div style={s.fieldLabel}>Preferred Video Format</div>
             <div style={s.fieldHint}>Container yt-dlp targets for downloads. Falls back to MKV if the streams can't be muxed into it.</div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <select
-              style={s.select}
-              value={format}
-              onChange={handleFormatChange}
-              disabled={templateValue === null}
-            >
-              <option value="mkv">MKV (default — most compatible)</option>
-              <option value="mp4">MP4</option>
-              <option value="webm">WebM</option>
-              <option value="mov">MOV</option>
-            </select>
-            <SaveFeedback text={formatFeedback} />
-          </div>
+          <select
+            style={s.select}
+            value={draft?.ytdlp_preferred_format ?? 'mkv'}
+            onChange={e => set('ytdlp_preferred_format', e.target.value)}
+            disabled={disabled}
+            aria-label="Preferred video format"
+          >
+            <option value="mkv">MKV (default — most compatible)</option>
+            <option value="mp4">MP4</option>
+            <option value="webm">WebM</option>
+            <option value="mov">MOV</option>
+          </select>
         </div>
         <div style={s.row}>
           <div>
             <div style={s.fieldLabel}>Preferred Audio Format</div>
             <div style={s.fieldHint}>Format for audio-only downloads. Saved as Artist/Album/NN - Title.</div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <select
-              style={s.select}
-              value={audioFormat}
-              onChange={handleAudioFormatChange}
-              disabled={templateValue === null}
-              aria-label="Preferred audio format"
-            >
-              <option value="m4a">M4A / AAC (default — no re-encode)</option>
-              <option value="mp3">MP3 (re-encoded)</option>
-            </select>
-            <SaveFeedback text={audioFormatFeedback} />
-          </div>
+          <select
+            style={s.select}
+            value={draft?.ytdlp_audio_format ?? 'm4a'}
+            onChange={e => set('ytdlp_audio_format', e.target.value)}
+            disabled={disabled}
+            aria-label="Preferred audio format"
+          >
+            <option value="m4a">M4A / AAC (default — no re-encode)</option>
+            <option value="mp3">MP3 (re-encoded)</option>
+          </select>
         </div>
         <div style={s.row}>
           <div>
@@ -228,46 +150,42 @@ export default function DownloaderTab() {
               profile folder must be mounted into the container (<code>JUKEBOX_YTDLP_BROWSER_PROFILE</code>).
             </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <select
-              style={s.select}
-              value={cookiesBrowser}
-              onChange={handleCookiesBrowserChange}
-              disabled={templateValue === null}
-              aria-label="Cookies from browser"
-            >
-              <option value="">Off (cookies.txt only)</option>
-              <option value="firefox">Firefox</option>
-              {/* Windows Chrome/Edge cookies can't be decrypted inside the container yet */}
-              <option value="chrome" disabled>Chrome (not supported yet)</option>
-              <option value="edge" disabled>Edge (not supported yet)</option>
-            </select>
-            <SaveFeedback text={cookiesBrowserFeedback} />
-          </div>
+          <select
+            style={s.select}
+            value={draft?.ytdlp_cookies_browser ?? ''}
+            onChange={e => set('ytdlp_cookies_browser', e.target.value)}
+            disabled={disabled}
+            aria-label="Cookies from browser"
+          >
+            <option value="">Off (cookies.txt only)</option>
+            <option value="firefox">Firefox</option>
+            {/* Windows Chrome/Edge cookies can't be decrypted inside the container yet */}
+            <option value="chrome" disabled>Chrome (not supported yet)</option>
+            <option value="edge" disabled>Edge (not supported yet)</option>
+          </select>
         </div>
         <div style={s.row}>
           <div>
-            <div style={s.fieldLabel}>Download Path Template</div>
+            <label style={s.fieldLabel} htmlFor="cfg-ytdlp-template">Download Path Template</label>
             <div style={s.fieldHint}>
               Video downloads only. Relative path within the download folder. Variables: <code>{'{artist}'}</code>, <code>{'{title}'}</code>.
               Default: <code>{'{artist}/{artist} - {title}'}</code>
             </div>
+            <FieldError k="ytdlp_path_template" />
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <input
-              style={{ ...s.input, width: 200 }}
-              type="text"
-              value={templateDraft}
-              onChange={e => setTemplateDraft(e.target.value)}
-              onBlur={saveTemplate}
-              disabled={templateValue === null}
-              placeholder="{artist}/{artist} - {title}"
-            />
-            <SaveFeedback text={templateFeedback} />
-          </div>
+          <input
+            id="cfg-ytdlp-template"
+            style={{ ...s.input, width: 220 }}
+            type="text"
+            value={draft?.ytdlp_path_template ?? ''}
+            onChange={e => set('ytdlp_path_template', e.target.value)}
+            disabled={disabled}
+            placeholder="{artist}/{artist} - {title}"
+          />
         </div>
       </div>
-      <ConvertMaintenance formats={`${format}/${audioFormat}`} />
+      {/* Conversion targets what's saved on the server, not unsaved edits */}
+      {saved && <ConvertMaintenance formats={`${saved.ytdlp_preferred_format}/${saved.ytdlp_audio_format}`} />}
     </>
   )
 }

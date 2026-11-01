@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { loginAsAdmin, openUserMenu } from './helpers'
+import { loginAsAdmin, openUserMenu, saveAdminSettings } from './helpers'
 
 test.describe('Admin page', () => {
   test('the user menu opens /admin on the Users tab', async ({ page }) => {
@@ -39,16 +39,97 @@ test.describe('Admin page', () => {
     await expect(page.getByTestId('library-panel')).toBeVisible()
   })
 
-  test('saving a field shows "Saved"', async ({ page }) => {
-    await loginAsAdmin(page)
-    await page.goto('/admin?tab=app')
-    const admin = page.getByTestId('admin-view')
-    const field = admin.getByLabel('Up Next card')
-    await expect(field).toHaveValue(/\d+/)
-    const current = await field.inputValue()
-    await field.locator('..').getByRole('button', { name: 'Save' }).click()
-    await expect(admin.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
-    await expect(field).toHaveValue(current)
+  test.describe('one Save for all settings', () => {
+    test.afterEach(async ({ page }) => {
+      await page.request.patch('/api/admin/config', { data: { bumper_interval_songs: 5, guest_queue_limit_per_hour: 3, ytdlp_audio_format: 'm4a' } })
+    })
+
+    // Bumper interval: no other spec touches it (specs run in parallel against one backend)
+    const interval = async (page: import('@playwright/test').Page) =>
+      (await (await page.request.get('/api/admin/config')).json()).bumper_interval_songs
+
+    test('Save is greyed out until something changes, then saves every tab at once', async ({ page }) => {
+      await loginAsAdmin(page)
+      await page.goto('/admin?tab=app')
+      const admin = page.getByTestId('admin-view')
+      const save = admin.locator('header').getByRole('button', { name: 'Save', exact: true })
+      const field = admin.getByLabel('Songs between bumpers')
+      await expect(field).toHaveValue('5')
+      await expect(save).toBeDisabled()
+      // No per-field Save buttons
+      await expect(admin.locator('main').getByRole('button', { name: 'Save', exact: true })).toHaveCount(0)
+
+      await field.fill('7')
+      await expect(save).toBeEnabled()
+      await expect(admin.getByText('Unsaved changes')).toBeVisible()
+
+      // Edits survive switching tabs; one Save covers both
+      await admin.getByRole('button', { name: 'Downloader', exact: true }).click()
+      await admin.getByLabel('Preferred audio format').selectOption('mp3')
+      await saveAdminSettings(page)
+      await expect(save).toBeDisabled()
+
+      expect(await interval(page)).toBe(7)
+      const cfg = await (await page.request.get('/api/admin/config')).json()
+      expect(cfg.ytdlp_audio_format).toBe('mp3')
+    })
+
+    test('Discard puts the saved values back', async ({ page }) => {
+      await loginAsAdmin(page)
+      await page.goto('/admin?tab=app')
+      const admin = page.getByTestId('admin-view')
+      await admin.getByLabel('Songs between bumpers').fill('3')
+      await admin.locator('header').getByRole('button', { name: 'Discard' }).click()
+      await expect(admin.getByLabel('Songs between bumpers')).toHaveValue('5')
+      await expect(admin.locator('header').getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+    })
+
+    test('an invalid value is flagged and nothing is saved', async ({ page }) => {
+      await loginAsAdmin(page)
+      await page.goto('/admin?tab=app')
+      const admin = page.getByTestId('admin-view')
+      await admin.getByLabel('Queue limit per hour').fill('99')
+      await admin.locator('header').getByRole('button', { name: 'Save', exact: true }).click()
+      await expect(admin.getByRole('alert').filter({ hasText: 'Use 1–20' })).toBeVisible()
+      const cfg = await (await page.request.get('/api/admin/config')).json()
+      expect(cfg.guest_queue_limit_per_hour).toBe(3)
+    })
+
+    test('leaving with unsaved changes asks to save or discard', async ({ page }) => {
+      await loginAsAdmin(page)
+      // Arrive in-app (as users do) so Back is an in-app navigation
+      await openUserMenu(page)
+      await page.getByRole('menuitem', { name: 'Admin settings' }).click()
+      const admin = page.getByTestId('admin-view')
+      await admin.getByRole('button', { name: 'App', exact: true }).click()
+      await admin.getByLabel('Songs between bumpers').fill('4')
+
+      await admin.getByRole('link', { name: 'Jukebox' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Unsaved changes' })
+      await expect(dialog).toBeVisible()
+      await dialog.getByRole('button', { name: 'Keep editing' }).click()
+      await expect(page).toHaveURL(/\/admin/)
+      await expect(admin.getByLabel('Songs between bumpers')).toHaveValue('4')
+
+      // Browser Back is caught too
+      await page.goBack()
+      await expect(dialog).toBeVisible()
+      await expect(page).toHaveURL(/\/admin/)
+      await dialog.getByRole('button', { name: 'Discard' }).click()
+      await expect(page).toHaveURL(/\/$/)
+      expect(await interval(page)).toBe(5)
+    })
+
+    test('"Save" in the leave dialog saves, then leaves', async ({ page }) => {
+      await loginAsAdmin(page)
+      await page.goto('/admin?tab=app')
+      const admin = page.getByTestId('admin-view')
+      await admin.getByLabel('Songs between bumpers').fill('6')
+      await admin.getByRole('link', { name: 'Jukebox' }).click()
+      await page.getByRole('dialog', { name: 'Unsaved changes' }).getByRole('button', { name: 'Save' }).click()
+      await expect(page).toHaveURL(/\/$/)
+      expect(await interval(page)).toBe(6)
+    })
   })
 
   test('non-admins are sent back to /', async ({ page }) => {

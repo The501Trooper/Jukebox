@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { loginAsAdmin, openUserMenu } from './helpers'
+import { loginAsAdmin, openUserMenu, saveAdminSettings } from './helpers'
 
 const MENU_ITEM = 'Join from your phone'
 
@@ -76,7 +76,7 @@ test.describe('Join from your phone', () => {
 
     await settings.getByLabel('Wi-Fi network name').fill('Guests')
     await settings.getByLabel('Guest address').fill('https://10.0.0.5/player')
-    await settings.getByLabel('Guest address').locator('..').getByRole('button', { name: 'Save' }).click()
+    await saveAdminSettings(page)
     // Backend strips the pasted scheme + path; the field shows what was stored
     await expect(settings.getByLabel('Guest address')).toHaveValue('10.0.0.5')
     await settings.getByRole('link', { name: 'Jukebox' }).click()
