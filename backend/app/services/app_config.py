@@ -18,6 +18,7 @@ _CONFIG_DEFAULTS = {
     "ytdlp_preferred_format": "mkv",
     "ytdlp_path_template": "{artist}/{artist} - {title}",
     "ytdlp_audio_format": "m4a",
+    "ytdlp_cookies_browser": "",
     "wifi_network_name": "",
     "guest_address": "",
 }

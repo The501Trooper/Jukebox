@@ -17,7 +17,13 @@ from app.db.session import AsyncSessionLocal
 from app.services import scanner as scanner_service
 from app.services.app_config import get_config_value
 from app.services.scanner import _first_artist
-from app.services.ytdlp_service import _ensure_media_root, _resolve_download_path, _sanitize_for_path
+from app.services.ytdlp_service import (
+    _cookie_attempts,
+    _cookies_txt_args,
+    _ensure_media_root,
+    _resolve_download_path,
+    _sanitize_for_path,
+)
 from app.ws.state import manager
 
 log = logging.getLogger(__name__)
@@ -146,7 +152,9 @@ def _write_audio_tags(file_path: str, tags: AudioTags) -> None:
     audio.save()
 
 
-def _build_ytdlp_audio_cmd(url: str, staging_dir: str, audio_format: str, is_album: bool) -> list[str]:
+def _build_ytdlp_audio_cmd(
+    url: str, staging_dir: str, audio_format: str, is_album: bool, cookie_args: list[str] | None = None,
+) -> list[str]:
     cmd = [
         "yt-dlp",
         "-f", "bestaudio[ext=m4a]/bestaudio",
@@ -161,8 +169,7 @@ def _build_ytdlp_audio_cmd(url: str, staging_dir: str, audio_format: str, is_alb
         "--remote-components", "ejs:github",
     ]
     cmd += ["--yes-playlist", "--ignore-errors"] if is_album else ["--no-playlist"]
-    if settings.ytdlp_cookies_path:
-        cmd += ["--cookies", os.path.join(settings.ytdlp_cookies_path, "cookies.txt")]
+    cmd += _cookies_txt_args() if cookie_args is None else cookie_args
     if settings.ytdlp_archive_path:
         cmd += ["--download-archive", os.path.join(settings.ytdlp_archive_path, AUDIO_ARCHIVE_FILENAME)]
     # "--" stops yt-dlp from parsing the URL as an option (e.g. "--exec=...").
@@ -278,11 +285,18 @@ async def run_audio_download(url: str, is_album: bool) -> None:
     async with AsyncSessionLocal() as session:
         try:
             audio_format = await get_config_value(session, "ytdlp_audio_format")
-            cmd = _build_ytdlp_audio_cmd(url, staging_dir, audio_format, is_album)
-            log.info("Starting yt-dlp (audio): %s", " ".join(cmd))
-            returncode, stdout, stderr = await _run_ytdlp(cmd)
+            browser = await get_config_value(session, "ytdlp_cookies_browser")
 
-            downloads = _collect_staged_downloads(staging_dir)
+            for cookie_args in _cookie_attempts(browser):
+                cmd = _build_ytdlp_audio_cmd(url, staging_dir, audio_format, is_album, cookie_args)
+                log.info("Starting yt-dlp (audio): %s", " ".join(cmd))
+                returncode, stdout, stderr = await _run_ytdlp(cmd)
+                downloads = _collect_staged_downloads(staging_dir)
+                # Anything downloaded (even a partial album) means these cookies work.
+                if downloads or "has already been recorded in the archive" in stdout + stderr:
+                    break
+                log.warning("yt-dlp (audio) got nothing with %s; trying the next cookie source", cookie_args or "no cookies")
+
             if not downloads:
                 if "has already been recorded in the archive" in stdout + stderr:
                     raise RuntimeError("Already in the audio download archive — nothing new to download.")

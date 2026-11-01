@@ -77,3 +77,26 @@ test.describe('Convert downloads to preferred format', () => {
     await expect(confirm).not.toBeVisible()
   })
 })
+
+test.describe('Cookies from browser', () => {
+  test('admin picks a browser and it saves', async ({ page }) => {
+    await loginAsAdmin(page)
+    await openUserMenu(page)
+    await page.getByRole('menuitem', { name: 'Settings' }).click()
+    const settings = page.getByRole('dialog', { name: 'Settings' })
+    await settings.getByRole('button', { name: 'Downloader', exact: true }).click()
+
+    const select = settings.getByLabel('Cookies from browser')
+    await expect(select).toBeEnabled()
+    await select.selectOption('firefox')
+    await expect(settings.getByText('Saved')).toBeVisible()
+
+    await page.reload()
+    await openUserMenu(page)
+    await page.getByRole('menuitem', { name: 'Settings' }).click()
+    await settings.getByRole('button', { name: 'Downloader', exact: true }).click()
+    await expect(settings.getByLabel('Cookies from browser')).toHaveValue('firefox')
+    await settings.getByLabel('Cookies from browser').selectOption('')
+    await expect(settings.getByText('Saved')).toBeVisible()
+  })
+})
