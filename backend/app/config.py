@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     # yt-dlp video downloader
     ytdlp_download_path: str = ""   # JUKEBOX_YTDLP_DOWNLOAD_PATH; defaults to first MEDIA_PATHS entry
     ytdlp_cookies_path: str = ""    # JUKEBOX_YTDLP_COOKIES_PATH; directory containing cookies.txt
+    ytdlp_browser_profile: str = ""  # JUKEBOX_YTDLP_BROWSER_PROFILE; browser profile dir mounted into the container (for --cookies-from-browser)
     ytdlp_archive_path: str = ""    # JUKEBOX_YTDLP_ARCHIVE_PATH; directory containing archive.txt
 
     # Auth

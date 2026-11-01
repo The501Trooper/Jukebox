@@ -106,6 +106,9 @@ export default function DownloaderTab() {
   const [audioFormat, setAudioFormat] = useState('m4a')
   const [audioFormatFeedback, setAudioFormatFeedback] = useState('')
 
+  const [cookiesBrowser, setCookiesBrowser] = useState('')
+  const [cookiesBrowserFeedback, setCookiesBrowserFeedback] = useState('')
+
   const [templateValue, setTemplateValue] = useState<string | null>(null)
   const [templateDraft, setTemplateDraft] = useState('')
   const [templateFeedback, setTemplateFeedback] = useState('')
@@ -114,6 +117,7 @@ export default function DownloaderTab() {
     apiGetConfig().then(cfg => {
       setFormat(cfg.ytdlp_preferred_format)
       setAudioFormat(cfg.ytdlp_audio_format)
+      setCookiesBrowser(cfg.ytdlp_cookies_browser)
       setTemplateValue(cfg.ytdlp_path_template)
       setTemplateDraft(cfg.ytdlp_path_template)
     }).catch(() => {})
@@ -142,6 +146,19 @@ export default function DownloaderTab() {
       setTimeout(() => setAudioFormatFeedback(''), 2000)
     } catch {
       setAudioFormatFeedback('Failed to save')
+    }
+  }
+
+  async function handleCookiesBrowserChange(e: React.ChangeEvent<HTMLSelectElement>) {
+    const val = e.target.value
+    setCookiesBrowser(val)
+    setCookiesBrowserFeedback('')
+    try {
+      await apiUpdateConfig({ ytdlp_cookies_browser: val })
+      setCookiesBrowserFeedback('Saved')
+      setTimeout(() => setCookiesBrowserFeedback(''), 2000)
+    } catch {
+      setCookiesBrowserFeedback('Failed to save')
     }
   }
 
@@ -201,6 +218,30 @@ export default function DownloaderTab() {
               <option value="mp3">MP3 (re-encoded)</option>
             </select>
             <SaveFeedback text={audioFormatFeedback} />
+          </div>
+        </div>
+        <div style={s.row}>
+          <div>
+            <div style={s.fieldLabel}>Cookies From Browser</div>
+            <div style={s.fieldHint}>
+              Uses this browser's YouTube sign-in first, then falls back to cookies.txt. The browser's
+              profile folder must be mounted into the container (<code>JUKEBOX_YTDLP_BROWSER_PROFILE</code>).
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <select
+              style={s.select}
+              value={cookiesBrowser}
+              onChange={handleCookiesBrowserChange}
+              disabled={templateValue === null}
+              aria-label="Cookies from browser"
+            >
+              <option value="">Off (cookies.txt only)</option>
+              <option value="chrome">Chrome</option>
+              <option value="firefox">Firefox</option>
+              <option value="edge">Edge</option>
+            </select>
+            <SaveFeedback text={cookiesBrowserFeedback} />
           </div>
         </div>
         <div style={s.row}>

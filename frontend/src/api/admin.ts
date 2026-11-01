@@ -7,6 +7,7 @@ export interface AppConfig {
   ytdlp_preferred_format: string
   ytdlp_path_template: string
   ytdlp_audio_format: string
+  ytdlp_cookies_browser: string
   wifi_network_name: string
   guest_address: string
   player_up_next_seconds: number
