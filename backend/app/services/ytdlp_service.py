@@ -43,7 +43,9 @@ def _render_path_template(template: str, artist: str, title: str) -> str:
     )
 
 
-COOKIE_BROWSERS = ("chrome", "firefox", "edge")
+# Chrome and Edge on Windows encrypt cookies with OS keys this Linux container
+# can't read, so only Firefox (plain SQLite) is offered for now.
+COOKIE_BROWSERS = ("firefox",)
 
 
 def _cookies_txt_args() -> list[str]:

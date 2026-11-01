@@ -474,7 +474,7 @@ An audio album where some tracks fail still reports `success` as long as at leas
 
 Audio mode only accepts YouTube hosts (`youtube.com`, `www.`, `m.`, `music.`, `youtu.be`; input without a scheme is treated as `https://`). Anything else → `422` (`"Only YouTube and YouTube Music links are supported."`). Both modes pass `--` before the URL so it can never be read as a yt-dlp option.
 
-**Related config** (`GET`/`PATCH /api/admin/config`, Admin): `ytdlp_preferred_format` (`mkv`/`mp4`/`webm`/`mov`), `ytdlp_path_template` (video only), `ytdlp_audio_format` (`m4a`/`mp3`), `ytdlp_cookies_browser` (`""` = off / `chrome` / `firefox` / `edge`). With a browser set, each download first runs with `--cookies-from-browser` (profile from `JUKEBOX_YTDLP_BROWSER_PROFILE`) and, if that fails, retries with `cookies.txt`.
+**Related config** (`GET`/`PATCH /api/admin/config`, Admin): `ytdlp_preferred_format` (`mkv`/`mp4`/`webm`/`mov`), `ytdlp_path_template` (video only), `ytdlp_audio_format` (`m4a`/`mp3`), `ytdlp_cookies_browser` (`""` = off / `firefox`; Chrome and Edge are rejected until their Windows-encrypted cookies can be read). With a browser set, each download first runs with `--cookies-from-browser` (profile from `JUKEBOX_YTDLP_BROWSER_PROFILE`) and, if that fails, retries with `cookies.txt`.
 
 ---
 

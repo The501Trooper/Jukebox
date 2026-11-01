@@ -88,6 +88,8 @@ test.describe('Cookies from browser', () => {
 
     const select = settings.getByLabel('Cookies from browser')
     await expect(select).toBeEnabled()
+    await expect(select.locator('option[value="chrome"]')).toBeDisabled()
+    await expect(select.locator('option[value="edge"]')).toBeDisabled()
     await select.selectOption('firefox')
     await expect(settings.getByText('Saved')).toBeVisible()
 

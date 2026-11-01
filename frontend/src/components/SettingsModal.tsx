@@ -1513,7 +1513,7 @@ function DownloaderTab() {
           <div>
             <div style={s.fieldLabel}>Cookies From Browser</div>
             <div style={s.fieldHint}>
-              Uses this browser's YouTube sign-in first, then falls back to cookies.txt. The browser's
+              Uses Firefox's YouTube sign-in first, then falls back to cookies.txt. The Firefox
               profile folder must be mounted into the container (<code>JUKEBOX_YTDLP_BROWSER_PROFILE</code>).
             </div>
           </div>
@@ -1526,9 +1526,10 @@ function DownloaderTab() {
               aria-label="Cookies from browser"
             >
               <option value="">Off (cookies.txt only)</option>
-              <option value="chrome">Chrome</option>
               <option value="firefox">Firefox</option>
-              <option value="edge">Edge</option>
+              {/* Windows Chrome/Edge cookies can't be decrypted inside the container yet */}
+              <option value="chrome" disabled>Chrome (not supported yet)</option>
+              <option value="edge" disabled>Edge (not supported yet)</option>
             </select>
             {cookiesBrowserFeedback && (
               <span style={{ fontSize: 11, color: cookiesBrowserFeedback === 'Saved' ? 'var(--text-info)' : 'var(--text-danger)' }}>
