@@ -102,7 +102,7 @@ export default function PlayerView() {
   const showCover = !leaving && !isVideo
   const showBar = !isVideo || showTitle || showNext
 
-  const addedBy = playingItem?.added_by ? `Added by ${playingItem.added_by}` : null
+  const addedBy = playingItem?.added_by ? `Queued by ${playingItem.added_by}` : null
   const sub = [shown.artist_name, shown.album_title].filter(Boolean).join(' · ')
 
   return (
@@ -144,7 +144,7 @@ export default function PlayerView() {
               <div style={st.nextKicker}>Up next</div>
               <div style={st.nextTitle}>{upcoming.title}</div>
               {upcoming.artist && <div style={st.nextSub}>{upcoming.artist}</div>}
-              {upcoming.addedBy && <div style={st.nextAddedBy}>Added by {upcoming.addedBy}</div>}
+              {upcoming.addedBy && <div style={st.nextAddedBy}>Queued by {upcoming.addedBy}</div>}
             </>
           )}
         </div>

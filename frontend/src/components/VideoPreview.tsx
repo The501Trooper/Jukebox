@@ -9,8 +9,9 @@ const CHECK_MS = 5000
 
 /**
  * Muted video in the Now Playing card. Mirrors frames from StreamPlayer's
- * hidden <video> (the stream every page already plays) into a canvas, so
- * nothing is downloaded or decoded twice and StreamPlayer is untouched.
+ * hidden <video> (the stream every page already plays) into a canvas,
+ * cropped to fill the card's square slot. Nothing is downloaded or decoded
+ * twice and StreamPlayer is untouched.
  * Calls onUnavailable when the device can't keep up, so the card falls
  * back to the cover.
  */
@@ -41,8 +42,8 @@ export default function VideoPreview({ size, radius, style, onUnavailable }: {
 
       const video = videoElRef.current
       if (!video || !video.videoWidth) return
-      // Letterbox 16:9 into the square slot
-      const scale = Math.min(canvas.width / video.videoWidth, canvas.height / video.videoHeight)
+      // Fill the square slot (like object-fit: cover): crop the sides of 16:9, centred
+      const scale = Math.max(canvas.width / video.videoWidth, canvas.height / video.videoHeight)
       const w = video.videoWidth * scale
       const h = video.videoHeight * scale
       ctx.fillStyle = '#000'

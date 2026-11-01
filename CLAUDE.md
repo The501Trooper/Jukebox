@@ -505,6 +505,10 @@ coverage (auth, playback, history/smart playlists, admin, and core UI flows).
   - **What it does:** while a video plays, `components/VideoPreview.tsx` draws frames from StreamPlayer's existing hidden `<video>` (via `videoElRef`; StreamPlayer itself is unchanged) into a canvas in place of the cover. It draws at 15 fps with a letterboxed 16:9 picture, pauses with `requestAnimationFrame` while the tab is hidden, and falls back to the cover for the track if more than 30% of frames are dropped.
   - **Settings:** each person picks in Display settings (`jukebox_video_preview_<user>`, default on). The kiosk follows the new admin config `kiosk_video_preview` (default true; public in `GET /api/config`; Admin → App → Kiosk) through `hooks/useVideoPreviewEnabled.ts`.
   - **Verified:** in a Docker build, with real frames, 0 dropped. Tests: `frontend/tests/video-preview.spec.ts`, `backend/tests/test_public_config.py`.
+- **Small round (2026-11-01):**
+  - **Player:** "Added by" now reads "Queued by".
+  - **Now Playing video:** fills its square, cropped like `object-fit: cover`, instead of being letterboxed.
+  - **Library search:** on tablet/desktop (`LibraryTree` mode `full`) the search bar opens from a Search button. That button sits beside the media-type and sort controls. Closing it (×, or Escape) clears the query and the search filters. Phones keep the Search tab.
 
 **Next up:** The UI redesign is complete but **stays on `feature/ui-redesign/base` and must not be merged to `main` or deployed to the production container until the user says users are ready**. Manual device checks are still pending (real phone, kiosk touchscreen, `/player` on the TV) and can be done against the isolated test container `jukebox-redesign-test` (https://<host>:8444, see `docs/phases/ui-redesign-todo.md` → Phase 5). Non-UI work continues on branches off `main`.
 **Blocker:** None.

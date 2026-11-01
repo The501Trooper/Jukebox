@@ -57,13 +57,13 @@ test.describe('Player (/player)', () => {
 
     const card = page.getByTestId('player-title-card')
     await expect(card).toHaveAttribute('data-visible', 'true')
-    await expect(card).toContainText('Added by Sam')
+    await expect(card).toContainText('Queued by Sam')
     await expect(card).toContainText('Northern Lights')
     await expect(card).toContainText('Aurora Band · Polar')
     await expect(page.getByTestId('player-cover')).toBeVisible()
   })
 
-  test('audio: the cover dominates, and "Added by" sits under the artist', async ({ page }) => {
+  test('audio: the cover dominates, and "Queued by" sits under the artist', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 })
     const { send } = await openPlayer(page)
     send({ event: 'playback_tick', media_id: 101, position: 192, duration: 200 })
@@ -81,7 +81,7 @@ test.describe('Player (/player)', () => {
     expect(next.y).toBeGreaterThanOrEqual(box.y + box.height)
 
     const artist = (await card.getByText('Aurora Band · Polar').boundingBox())!
-    const added = (await card.getByText('Added by Sam').boundingBox())!
+    const added = (await card.getByText('Queued by Sam').boundingBox())!
     expect(added.y).toBeGreaterThan(artist.y)
   })
 
@@ -96,7 +96,7 @@ test.describe('Player (/player)', () => {
     send({ event: 'playback_tick', media_id: 101, position: 192, duration: 200 })
     await expect(upNext).toHaveAttribute('data-visible', 'true')
     await expect(upNext).toContainText('Up next')
-    await expect(upNext).toContainText('Added by Alex')
+    await expect(upNext).toContainText('Queued by Alex')
     await expect(upNext).toContainText('Second Wind')
     await expect(upNext).toContainText('The Gales')
   })
@@ -130,7 +130,7 @@ test.describe('Player (/player)', () => {
     const card = page.getByTestId('player-title-card')
     await expect(card).toHaveAttribute('data-visible', 'true')
     await expect(card).toContainText('Video')
-    await expect(card).toContainText('Added by Sam')
+    await expect(card).toContainText('Queued by Sam')
     await expect(page.getByTestId('player-cover')).toHaveCount(0)
     await expect(card).toHaveAttribute('data-visible', 'false', { timeout: 8000 })
   })

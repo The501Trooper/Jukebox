@@ -1,6 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
 
 const tree = (page: Page) => page.locator('[data-testid="library-tree"]')
+// Tablet/desktop: the search bar opens from a Search button
+const openSearch = (page: Page) => tree(page).getByRole('button', { name: 'Search', exact: true }).click()
 
 test.describe('Library browsing', () => {
   test.beforeEach(async ({ page }) => {
@@ -34,7 +36,32 @@ test.describe('Library browsing', () => {
     expect(album).toBeGreaterThan(mv)
   })
 
+  test('Search button opens the search bar; close and Escape put it away', async ({ page }) => {
+    await expect(page.getByLabel('Search library')).toHaveCount(0)
+    await expect(tree(page).getByText(/^Artists · \d+$/)).toBeVisible()
+
+    await openSearch(page)
+    const box = page.getByLabel('Search library')
+    await expect(box).toBeFocused()
+    await expect(tree(page).getByRole('button', { name: 'Title', exact: true })).toBeVisible()
+    await expect(tree(page).getByRole('button', { name: /^Filters/ })).toBeVisible()
+
+    await box.fill('E2E Track One')
+    await expect(page.getByTestId('search-results')).toBeVisible()
+    await tree(page).getByRole('button', { name: 'Close search' }).click()
+    await expect(box).toHaveCount(0)
+    await expect(page.getByTestId('search-results')).toHaveCount(0)
+    await expect(tree(page).getByText(/^Artists · \d+$/)).toBeVisible()
+
+    // Reopens empty; Escape closes it too
+    await openSearch(page)
+    await expect(box).toHaveValue('')
+    await page.keyboard.press('Escape')
+    await expect(box).toHaveCount(0)
+  })
+
   test('search finds a track by title, grouped with counts', async ({ page }) => {
+    await openSearch(page)
     await page.getByLabel('Search library').fill('E2E Track One')
 
     const results = page.getByTestId('search-results')
@@ -43,17 +70,19 @@ test.describe('Library browsing', () => {
     await expect(tracks.getByText('E2E Track One', { exact: true })).toBeVisible()
     await expect(tracks.getByText(/^E2E Test Artist · E2E Test Album · \d+:\d\d$/).first()).toBeVisible()
 
-    await page.getByLabel('Clear search').click()
-    await expect(page.getByLabel('Search library')).toHaveValue('')
+    await page.getByLabel('Close search').click()
+    await expect(page.getByLabel('Search library')).toHaveCount(0)
     await expect(results).toHaveCount(0)
   })
 
   test('no results shows the reset hint', async ({ page }) => {
+    await openSearch(page)
     await page.getByLabel('Search library').fill('zzzz-nothing-matches')
     await expect(tree(page)).toContainText('No results. Try another scope or reset the filters.')
   })
 
   test('scope chips are a single choice', async ({ page }) => {
+    await openSearch(page)
     const scope = page.getByRole('group', { name: 'Search in' })
     await expect(scope.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
     await scope.getByRole('button', { name: 'Artist' }).click()
@@ -62,6 +91,7 @@ test.describe('Library browsing', () => {
   })
 
   test('artist result chevron jumps to the artist in the tree', async ({ page }) => {
+    await openSearch(page)
     await page.getByLabel('Search library').fill('E2E Test Artist')
     const artists = page.getByTestId('search-results').getByRole('region', { name: 'Artists' })
     await artists.getByRole('button', { name: /E2E Test Artist/ }).click()
@@ -72,6 +102,7 @@ test.describe('Library browsing', () => {
   })
 
   test('filters: media type, count, sort and reset', async ({ page }) => {
+    await openSearch(page)
     const filtersBtn = page.getByRole('button', { name: /^Filters/ })
     await filtersBtn.click()
     await expect(page.getByLabel('Filter by genre')).toBeVisible()

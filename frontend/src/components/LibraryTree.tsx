@@ -257,6 +257,10 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
   const [searchState, setSearchState] = useState<{ key: string; results: SearchResult } | null>(null)
   const [mediaFilter, setMediaFilter] = useState<MediaFilter>('all')
   const [showFilters, setShowFilters] = useState(false)
+  // Tablet/desktop: the search bar opens from a Search button (phones have the Search tab)
+  const collapsible = mode === 'full'
+  const [searchOpen, setSearchOpen] = useState(false)
+  const showSearch = mode === 'search' || (collapsible && searchOpen)
   const [genreFilter, setGenreFilter] = useState('')
   const [decadeFilter, setDecadeFilter] = useState('')
   const [fieldFilter, setFieldFilter] = useState<FieldFilter>('all')
@@ -375,6 +379,16 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
     scrollToNode(albumId != null ? `album-${albumId}` : `artist-${artistId}`)
   }
 
+  /** Close the tablet/desktop search bar and go back to browsing the tree */
+  function closeSearch() {
+    setQuery('')
+    setGenreFilter('')
+    setDecadeFilter('')
+    setFieldFilter('all')
+    setShowFilters(false)
+    setSearchOpen(false)
+  }
+
   function resetFilters() {
     setMediaFilter('all')
     setGenreFilter('')
@@ -486,7 +500,16 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
   return (
     <div style={st.outer} data-testid="library-tree">
       <div style={st.header}>
-        {mode !== 'browse' && (
+        {collapsible && !searchOpen && (
+          <div style={st.filterRow}>
+            <button type="button" className="btn btn-secondary" style={st.searchBtn} onClick={() => setSearchOpen(true)}>
+              <SearchIcon size={16} aria-hidden="true" />Search
+            </button>
+            {mediaSeg}
+            {sortToggle}
+          </div>
+        )}
+        {showSearch && (
           <>
             <div style={st.searchBox}>
               <SearchIcon size={18} aria-hidden="true" style={{ color: 'var(--color-neutral-600)', flexShrink: 0 }} />
@@ -496,11 +519,19 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
                 placeholder="Search songs, artists, albums…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={collapsible ? (e) => { if (e.key === 'Escape') closeSearch() } : undefined}
                 style={st.searchInput}
                 aria-label="Search library"
+                // Opened from the Search button: ready to type
+                autoFocus={collapsible}
               />
-              {query && (
+              {query && !collapsible && (
                 <button className="btn btn-ghost btn-icon" style={st.clearBtn} onClick={() => setQuery('')} aria-label="Clear search">
+                  <XIcon size={16} aria-hidden="true" />
+                </button>
+              )}
+              {collapsible && (
+                <button className="btn btn-ghost btn-icon" style={st.clearBtn} onClick={closeSearch} aria-label="Close search">
                   <XIcon size={16} aria-hidden="true" />
                 </button>
               )}
@@ -718,6 +749,7 @@ const st: Record<string, React.CSSProperties> = {
     color: 'var(--color-text)',
     padding: 0,
   },
+  searchBtn: { minHeight: 36, gap: 6 },
   clearBtn: { width: 36, minHeight: 36, color: 'var(--color-neutral-700)' },
   chipRow: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   chips: { display: 'flex', gap: 6, flexWrap: 'wrap' },
