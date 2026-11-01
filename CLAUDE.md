@@ -493,6 +493,14 @@ coverage (auth, playback, history/smart playlists, admin, and core UI flows).
   - **Player (#84, #85):** the audio cover is `min(80vh, 50vw)`. Title and Up Next stack in a column to its left, and the title wraps. "Added by" sits under the artist on the title card and on Up Next.
   - **Backend fixes merged in:** #83 (4:2:0 encode) and #79 (cookies from browser, with its setting in `/admin` → Downloader).
 - One copy of a song in the queue (2026-11-01, #89, branch `ticket/89-no-duplicate-queue-songs/base`): `POST /api/queue` returns `409 "Song is already in the queue"` when the media is already pending or playing, checked before the guest rate limit so a refused duplicate doesn't use up a guest add. The library shows `"<title>" is already in the queue` instead of the Added toast. Bulk playlist enqueue is unchanged. Tests: `backend/tests/test_queue.py`, `frontend/tests/queue.spec.ts`.
+- UI redesign, second feedback round (2026-11-01, on `feature/ui-redesign/base`; issues #86–#95):
+  - **User menu (#90, #91, #92, #94):** the menu button closes an open menu (the outside-click handler skips `[data-user-menu-toggle]`). "Use as the Player", Text size and Light or dark are removed (the header has the Player button; both settings are in Display settings). "Admin" is renamed "Admin settings".
+  - **Theme (#87):** Black is the default; Blue is opt-in, stored as `jukebox_palette_<user>`.
+  - **Downloader (#86):** cookies-from-browser is Firefox-only; Chrome and Edge are shown greyed out and rejected by the API.
+  - **Queue (#89):** only one copy of a song at a time (`POST /api/queue` returns 409), merged from `ticket/89-no-duplicate-queue-songs/base`. `enqueueWithFeedback` shows `"<title>" is already in the queue`.
+  - **Admin settings (#95):** one Save in the `/admin` header. The App and Downloader fields are a single draft (`admin/settingsDraft.ts`), greyed out until changed, with Discard and client-side checks (`FieldError`). Leaving with unsaved changes asks Keep editing / Discard / Save, through a new `setLeaveGuard` in `router.ts` that covers `navigate()` and browser Back; `replaceUrl` keeps the guard's URL current. Cover, backups, users and library actions still apply immediately.
+  - **Profile & history (#93):** restyled on `Dialog` + `SegmentedControl` + `CoverArt`. "+" uses `enqueueWithFeedback`.
+  - **Research (#88):** a muted video in the Now Playing card is feasible. See `docs/research/now-playing-video-preview.md`.
 
 **Next up:** The UI redesign is complete but **stays on `feature/ui-redesign/base` and must not be merged to `main` or deployed to the production container until the user says users are ready**. Manual device checks are still pending (real phone, kiosk touchscreen, `/player` on the TV) and can be done against the isolated test container `jukebox-redesign-test` (https://<host>:8444, see `docs/phases/ui-redesign-todo.md` → Phase 5). Non-UI work continues on branches off `main`.
 **Blocker:** None.
