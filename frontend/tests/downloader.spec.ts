@@ -86,6 +86,8 @@ test.describe('Cookies from browser', () => {
 
     const select = admin.getByLabel('Cookies from browser')
     await expect(select).toBeEnabled()
+    await expect(select.locator('option[value="chrome"]')).toBeDisabled()
+    await expect(select.locator('option[value="edge"]')).toBeDisabled()
     await select.selectOption('firefox')
     await expect(admin.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
 

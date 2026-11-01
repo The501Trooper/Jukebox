@@ -28,7 +28,7 @@ def test_browser_first_then_cookies_txt(cookie_settings):
 
 def test_browser_profile_path_is_appended(cookie_settings):
     cookie_settings.setattr(ytdlp_service.settings, "ytdlp_browser_profile", "/profiles/ff")
-    assert _cookie_attempts("edge")[0] == ["--cookies-from-browser", "edge:/profiles/ff"]
+    assert _cookie_attempts("firefox")[0] == ["--cookies-from-browser", "firefox:/profiles/ff"]
 
 
 def test_off_uses_cookies_txt_only(cookie_settings):
@@ -38,11 +38,13 @@ def test_off_uses_cookies_txt_only(cookie_settings):
 def test_no_cookie_sources_is_one_bare_attempt(cookie_settings):
     cookie_settings.setattr(ytdlp_service.settings, "ytdlp_cookies_path", "")
     assert _cookie_attempts("") == [[]]
-    assert _cookie_attempts("chrome") == [["--cookies-from-browser", "chrome"]]
+    assert _cookie_attempts("firefox") == [["--cookies-from-browser", "firefox"]]
 
 
-def test_unknown_browser_is_ignored(cookie_settings):
-    assert _cookie_attempts("safari") == [COOKIES_TXT]
+@pytest.mark.parametrize("browser", ["safari", "chrome", "edge"])
+def test_unsupported_browser_is_ignored(cookie_settings, browser):
+    # Chrome/Edge can't be decrypted in the container yet; a stale stored value falls back to cookies.txt
+    assert _cookie_attempts(browser) == [COOKIES_TXT]
 
 
 # ---------------------------------------------------------------------------
@@ -56,7 +58,7 @@ async def test_admin_config_cookies_browser_default_off(admin_client: AsyncClien
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("browser", ["chrome", "firefox", "edge", ""])
+@pytest.mark.parametrize("browser", ["firefox", ""])
 async def test_admin_config_sets_cookies_browser(admin_client: AsyncClient, browser):
     resp = await admin_client.patch("/api/admin/config", json={"ytdlp_cookies_browser": browser})
     assert resp.status_code == 204
@@ -64,8 +66,9 @@ async def test_admin_config_sets_cookies_browser(admin_client: AsyncClient, brow
 
 
 @pytest.mark.asyncio
-async def test_admin_config_rejects_unknown_browser(admin_client: AsyncClient):
-    resp = await admin_client.patch("/api/admin/config", json={"ytdlp_cookies_browser": "safari"})
+@pytest.mark.parametrize("browser", ["safari", "chrome", "edge"])
+async def test_admin_config_rejects_unsupported_browser(admin_client: AsyncClient, browser):
+    resp = await admin_client.patch("/api/admin/config", json={"ytdlp_cookies_browser": browser})
     assert resp.status_code == 422
 
 
@@ -102,7 +105,7 @@ async def test_audio_download_falls_back_to_cookies_txt(cookie_settings, tmp_pat
     m.setattr(ytdlp_audio, "_resolve_download_path", lambda: str(tmp_path / "dl"))
     m.setattr(ytdlp_audio.tempfile, "mkdtemp", lambda **kw: str(staging))
     m.setattr(ytdlp_audio, "AsyncSessionLocal", lambda: _FakeSessionCtx())
-    m.setattr(ytdlp_audio, "get_config_value", _config("chrome"))
+    m.setattr(ytdlp_audio, "get_config_value", _config("firefox"))
     m.setattr(ytdlp_audio, "_write_audio_tags", lambda path, tags: None)
     m.setattr(ytdlp_audio, "_ensure_media_root", AsyncMock(return_value=object()))
     m.setattr(ytdlp_audio.scanner_service, "scan_root", AsyncMock())
@@ -114,7 +117,7 @@ async def test_audio_download_falls_back_to_cookies_txt(cookie_settings, tmp_pat
     async def run(cmd):
         tried.append(_cookie_source(cmd))
         if "--cookies-from-browser" in cmd:
-            return 1, "", "ERROR: could not find chrome cookies database\n"
+            return 1, "", "ERROR: could not find firefox cookies database\n"
         (staging / "abc.m4a").write_bytes(b"audio")
         (staging / "abc.info.json").write_text('{"id": "abc", "title": "Song", "artists": ["A"]}')
         return 0, "", ""
@@ -122,7 +125,7 @@ async def test_audio_download_falls_back_to_cookies_txt(cookie_settings, tmp_pat
 
     await ytdlp_audio.run_audio_download("https://www.youtube.com/watch?v=abc", False)
 
-    assert tried == ["--cookies-from-browser chrome", " ".join(COOKIES_TXT)]
+    assert tried == ["--cookies-from-browser firefox", " ".join(COOKIES_TXT)]
     assert broadcast.await_args.args[0]["status"] == "success"
 
 
@@ -159,7 +162,7 @@ async def test_video_download_falls_back_to_cookies_txt(cookie_settings, tmp_pat
     dl = tmp_path / "dl"
     m.setattr(ytdlp_service, "_resolve_download_path", lambda: str(dl))
     m.setattr(ytdlp_service, "AsyncSessionLocal", lambda: _FakeSessionCtx())
-    m.setattr(app_config, "get_config_value", _config("edge"))
+    m.setattr(app_config, "get_config_value", _config("firefox"))
     m.setattr(ytdlp_service, "_embed_metadata", AsyncMock())
     m.setattr(ytdlp_service, "_ensure_media_root", AsyncMock(return_value=object()))
     m.setattr(ytdlp_service.scanner_service, "scan_root", AsyncMock())
@@ -180,5 +183,5 @@ async def test_video_download_falls_back_to_cookies_txt(cookie_settings, tmp_pat
 
     await ytdlp_service.run_download("https://www.youtube.com/watch?v=abc", "A", "T")
 
-    assert tried == ["--cookies-from-browser edge", " ".join(COOKIES_TXT)]
+    assert tried == ["--cookies-from-browser firefox", " ".join(COOKIES_TXT)]
     assert broadcast.await_args.args[0]["status"] == "success"
