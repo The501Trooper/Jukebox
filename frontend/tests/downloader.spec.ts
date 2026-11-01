@@ -64,7 +64,7 @@ test.describe('Convert downloads to preferred format', () => {
 
     await loginAsAdmin(page)
     await openUserMenu(page)
-    await page.getByRole('menuitem', { name: 'Admin', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Admin settings' }).click()
     const settings = page.getByTestId('admin-view')
     await settings.getByRole('button', { name: 'Downloader', exact: true }).click()
 

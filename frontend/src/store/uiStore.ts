@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
 type Theme = 'light' | 'dark' | 'auto'
-/** Colour palette, independent of light/dark. Blue is the original steel accent. */
+/** Colour palette, independent of light/dark. Black is the default; Blue is the original steel accent. */
 export type Palette = 'blue' | 'black'
 /** Mobile bottom-bar tabs (<768px). Desktop shows Library and Queue side by side. */
 export type MobileTab = 'queue' | 'search' | 'library'
@@ -23,9 +23,9 @@ function paletteStorageKey(userId: string | null) {
 
 export function loadStoredPalette(userId: string | null): Palette {
   try {
-    if (localStorage.getItem(paletteStorageKey(userId)) === 'black') return 'black'
+    if (localStorage.getItem(paletteStorageKey(userId)) === 'blue') return 'blue'
   } catch { /* ignore */ }
-  return 'blue'
+  return 'black'
 }
 
 function scaleStorageKey(userId: string | null) {
@@ -132,7 +132,7 @@ export const useUiStore = create<UiState>((set) => ({
   userMenuOpen: false,
   theme: 'auto',
   uiScale: 1.0,
-  palette: 'blue',
+  palette: 'black',
   idleResetCount: 0,
   wsConnected: true,
   audioLocked: false,

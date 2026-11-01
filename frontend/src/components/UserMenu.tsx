@@ -2,10 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import {
   UserIcon,
   SettingsIcon,
-  SunMoonIcon,
   LogOutIcon,
   LogInIcon,
-  TvIcon,
   MonitorCogIcon,
   QrCodeIcon,
   ListMusicIcon,
@@ -21,17 +19,11 @@ import { apiListProblemFiles } from '../api/admin'
 import { navigate } from '../router'
 import { useFullscreen } from '../hooks/useFullscreen'
 import { adminHref } from './admin/adminHref'
-import TextSizeButtons from './TextSizeButtons'
-
-const THEME_CYCLE = { auto: 'light', light: 'dark', dark: 'auto' } as const
-const THEME_LABEL = { auto: 'Auto', light: 'Light', dark: 'Dark' } as const
 
 type Item = {
   label: string
   Icon: typeof UserIcon
   onClick: () => void
-  /** Keep the menu open (light/dark cycles in place) */
-  stay?: boolean
   danger?: boolean
   badge?: string
 }
@@ -42,7 +34,7 @@ type Item = {
  */
 export default function UserMenu() {
   const {
-    setUserMenuOpen, theme, setTheme,
+    setUserMenuOpen,
     setDisplaySettingsOpen, setProfileOpen, setConnectOpen, setLoginOpen,
   } = useUiStore()
   const { user, logout, kioskLogin } = useAuthStore()
@@ -54,7 +46,10 @@ export default function UserMenu() {
 
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+      const target = e.target as Element
+      // The header button toggles the menu itself; closing here too would reopen it on click
+      if (target.closest?.('[data-user-menu-toggle]')) return
+      if (menuRef.current && !menuRef.current.contains(target)) {
         setUserMenuOpen(false)
       }
     }
@@ -82,7 +77,6 @@ export default function UserMenu() {
     setLoginOpen(true)
   }
 
-  const userId = user ? String(user.id) : null
   const you: Item[] = user
     ? [
         { label: 'Profile & history', Icon: UserIcon, onClick: () => setProfileOpen(true) },
@@ -91,12 +85,10 @@ export default function UserMenu() {
     : [{ label: 'Sign in or register', Icon: LogInIcon, onClick: () => setLoginOpen(true) }]
 
   const device: Item[] = [
-    { label: `Light or dark: ${THEME_LABEL[theme]}`, Icon: SunMoonIcon, onClick: () => setTheme(THEME_CYCLE[theme]), stay: true },
     { label: 'Display settings', Icon: SettingsIcon, onClick: () => setDisplaySettingsOpen(true) },
     ...(isKiosk
       ? [{ label: isFullscreen ? 'Exit fullscreen' : 'Fullscreen', Icon: isFullscreen ? MinimizeIcon : MaximizeIcon, onClick: toggleFullscreen }]
       : [
-          { label: 'Use as the Player', Icon: TvIcon, onClick: () => navigate('/player') },
           { label: 'Switch to kiosk mode', Icon: MonitorCogIcon, onClick: kioskLogin },
         ]),
   ]
@@ -105,7 +97,7 @@ export default function UserMenu() {
     ? [
         { label: 'Join from your phone', Icon: QrCodeIcon, onClick: () => setConnectOpen(true) },
         { label: 'Playlist builder', Icon: ListMusicIcon, onClick: () => navigate('/playlists') },
-        { label: 'Admin', Icon: ShieldIcon, onClick: () => navigate(adminHref('users')) },
+        { label: 'Admin settings', Icon: ShieldIcon, onClick: () => navigate(adminHref('users')) },
         {
           label: 'Issues',
           Icon: TriangleAlertIcon,
@@ -143,12 +135,6 @@ export default function UserMenu() {
       {groups.map((g) => (
         <div key={g.label} style={st.group} role="group" aria-label={g.label}>
           <div style={st.groupLabel} aria-hidden="true">{g.label}</div>
-          {g.label === 'This device' && (
-            <div style={st.textSize}>
-              <span style={st.textSizeLabel}>Text size</span>
-              <TextSizeButtons userId={userId} fill />
-            </div>
-          )}
           {g.items.map((item) => (
             <button
               key={item.label}
@@ -156,7 +142,7 @@ export default function UserMenu() {
               className="menu-item"
               style={item.danger ? { color: 'var(--color-danger)' } : undefined}
               onClick={async () => {
-                if (!item.stay) setUserMenuOpen(false)
+                setUserMenuOpen(false)
                 await item.onClick()
               }}
             >
@@ -197,8 +183,6 @@ const st: Record<string, React.CSSProperties> = {
     textTransform: 'uppercase',
     color: 'var(--color-neutral-600)',
   },
-  textSize: { padding: '6px 10px 8px', display: 'flex', flexDirection: 'column', gap: 6 },
-  textSizeLabel: { fontSize: 16 },
   badge: {
     minWidth: 20,
     padding: '1px 6px',

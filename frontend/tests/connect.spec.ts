@@ -70,7 +70,7 @@ test.describe('Join from your phone', () => {
   test('admin can save onboarding settings from Admin → App', async ({ page }) => {
     await loginAsAdmin(page)
     await openUserMenu(page)
-    await page.getByRole('menuitem', { name: 'Admin', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Admin settings' }).click()
     const settings = page.getByTestId('admin-view')
     await settings.getByRole('button', { name: 'App', exact: true }).click()
 

@@ -32,10 +32,18 @@ test.describe('User menu by role', () => {
     await as(page, 'guest')
     const { groups, items } = await menuGroups(page)
     expect(groups).toEqual(['You', 'This device'])
-    expect(items).toEqual([
-      'Sign in or register',
-      'Light or dark: Auto', 'Display settings', 'Use as the Player', 'Switch to kiosk mode',
-    ])
+    // Text size and light/dark live in Display settings; the header has the Player button
+    expect(items).toEqual(['Sign in or register', 'Display settings', 'Switch to kiosk mode'])
+  })
+
+  test('the menu button closes the menu when it is open', async ({ page }) => {
+    await as(page, 'guest')
+    const button = page.getByRole('button', { name: 'User menu' })
+    await button.click()
+    await expect(page.getByRole('menu')).toBeVisible()
+    await button.click()
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(button).toHaveAttribute('aria-expanded', 'false')
   })
 
   test('basic: profile and sign out, no House', async ({ page }) => {
@@ -50,7 +58,7 @@ test.describe('User menu by role', () => {
     const { groups } = await menuGroups(page)
     expect(groups).toEqual(['You', 'This device', 'House'])
     const house = page.getByRole('group', { name: 'House' })
-    await expect(house.getByRole('menuitem')).toHaveText(['Join from your phone', 'Playlist builder', 'Admin', /^Issues\s*2$/])
+    await expect(house.getByRole('menuitem')).toHaveText(['Join from your phone', 'Playlist builder', 'Admin settings', /^Issues\s*2$/])
   })
 
   test('admin: Issues opens /admin on the Issues tab', async ({ page }) => {
@@ -77,20 +85,6 @@ test.describe('User menu by role', () => {
 })
 
 test.describe('Text size', () => {
-  test('menu has a button per size; picking one zooms the page', async ({ page }) => {
-    await as(page, 'guest')
-    await page.getByRole('button', { name: 'User menu' }).click()
-    const sizes = page.getByRole('group', { name: 'Text size' })
-    await expect(sizes.getByRole('button')).toHaveText(['85%', '100%', '115%', '130%', '150%'])
-    await expect(sizes.getByRole('button', { name: '100%' })).toHaveAttribute('aria-pressed', 'true')
-    for (const [label, zoom] of [['150%', '1.5'], ['85%', '0.85'], ['115%', '1.15'], ['100%', '']] as const) {
-      await sizes.getByRole('button', { name: label }).click()
-      // Menu stays open, so sizes can be compared
-      await expect(sizes.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'true')
-      expect(await page.evaluate(() => document.documentElement.style.zoom)).toBe(zoom)
-    }
-  })
-
   test('the kiosk adds a 1.25 touch scale on top', async ({ page }) => {
     await as(page, 'kiosk')
     await expect.poll(() => page.evaluate(() => document.documentElement.style.zoom)).toBe('1.25')

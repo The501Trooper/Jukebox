@@ -165,7 +165,7 @@ test.describe('Player settings', () => {
   test('admin sets the Up Next duration in Admin → App and /player reads it', async ({ page }) => {
     await loginAsAdmin(page)
     await openUserMenu(page)
-    await page.getByRole('menuitem', { name: 'Admin', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Admin settings' }).click()
     const settings = page.getByTestId('admin-view')
     await settings.getByRole('button', { name: 'App', exact: true }).click()
 

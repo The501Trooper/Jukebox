@@ -70,6 +70,7 @@ export default function AppHeader() {
         <IconButton
           aria-label={isKiosk ? 'Device menu' : 'User menu'}
           aria-expanded={userMenuOpen}
+          data-user-menu-toggle
           onClick={() => setUserMenuOpen(!userMenuOpen)}
           style={{ width: btnSize, height: btnSize }}
         >

@@ -5,7 +5,7 @@ test.describe('Admin page', () => {
   test('the user menu opens /admin on the Users tab', async ({ page }) => {
     await loginAsAdmin(page)
     await openUserMenu(page)
-    await page.getByRole('menuitem', { name: 'Admin', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Admin settings' }).click()
 
     await expect(page).toHaveURL(/\/admin\?tab=users$/)
     const admin = page.getByTestId('admin-view')
@@ -94,11 +94,10 @@ test.describe('Display settings', () => {
     await page.getByRole('menuitem', { name: 'Display settings' }).click()
     const dialog = page.getByRole('dialog', { name: 'Display settings' })
 
+    // Black is the default
     const palette = dialog.getByRole('group', { name: 'Colour theme' })
-    await expect(palette.getByRole('button', { name: 'Blue' })).toHaveAttribute('aria-pressed', 'true')
-    await palette.getByRole('button', { name: 'Black' }).click()
+    await expect(palette.getByRole('button', { name: 'Black' })).toHaveAttribute('aria-pressed', 'true')
     await expect(page.locator('html')).toHaveAttribute('data-palette', 'black')
-    // Black accent is a grey, not the steel blue
     const accent = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-accent').trim())
     expect(await accent()).toBe('#2b2b2d')
 
@@ -107,14 +106,15 @@ test.describe('Display settings', () => {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-bg').trim())).toBe('#000000')
 
-    // Palette is remembered on this device
-    await page.reload()
-    await expect(page.locator('html')).toHaveAttribute('data-palette', 'black')
-    await openUserMenu(page)
-    await page.getByRole('menuitem', { name: 'Display settings' }).click()
-    await dialog.getByRole('group', { name: 'Colour theme' }).getByRole('button', { name: 'Blue' }).click()
+    // Choosing Blue is remembered on this device
+    await mode.getByRole('button', { name: 'Auto' }).click()
+    await palette.getByRole('button', { name: 'Blue' }).click()
     await expect(page.locator('html')).not.toHaveAttribute('data-palette')
     expect(await accent()).toBe('#5980a6')
+    await page.reload()
+    await expect(page.locator('html')).not.toHaveAttribute('data-palette')
+    await openUserMenu(page)
+    await page.getByRole('menuitem', { name: 'Display settings' }).click()
 
     const sizes = dialog.getByRole('group', { name: 'Text size' })
     await sizes.getByRole('button', { name: '130%' }).click()
