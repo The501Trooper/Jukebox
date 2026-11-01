@@ -57,14 +57,14 @@ const st: Record<string, React.CSSProperties> = {
   text: { flex: 1, minWidth: 0 },
   title: {
     display: 'block',
-    font: '600 15px/1.05 var(--font-heading)',
+    font: '600 17px/1.05 var(--font-heading)',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   },
   sub: {
     display: 'block',
-    fontSize: 11.5,
+    fontSize: 13.5,
     color: 'var(--color-neutral-700)',
     overflow: 'hidden',
     textOverflow: 'ellipsis',

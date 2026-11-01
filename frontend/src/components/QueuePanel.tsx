@@ -221,7 +221,7 @@ export default function QueuePanel() {
           <div style={st.empty}>
             <ListMusicIcon size={30} aria-hidden="true" />
             <div style={st.emptyTitle}>The queue is empty</div>
-            <div style={{ fontSize: 13 }}>Add a song from the library. The house picks next.</div>
+            <div style={{ fontSize: 15 }}>Add a song from the library. The house picks next.</div>
           </div>
         )}
       </div>
@@ -238,7 +238,7 @@ const st: Record<string, React.CSSProperties> = {
     background: 'var(--color-bg)',
   },
   header: {
-    padding: '0 18px',
+    padding: '0 12px',
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -247,13 +247,13 @@ const st: Record<string, React.CSSProperties> = {
     flexWrap: 'wrap',
   },
   headerLabel: {
-    font: '600 13px var(--font-heading)',
+    font: '600 15px var(--font-heading)',
     letterSpacing: '0.14em',
     textTransform: 'uppercase',
   },
-  headerBtn: { fontFamily: 'var(--font-body)', fontWeight: 500, fontSize: 12.5, letterSpacing: 0, gap: 4 },
-  guestLine: { padding: '2px 18px 0', fontSize: 12, color: 'var(--color-neutral-600)' },
-  list: { padding: '4px 18px 18px' },
+  headerBtn: { fontFamily: 'var(--font-body)', fontWeight: 500, fontSize: 14, letterSpacing: 0, gap: 4 },
+  guestLine: { padding: '2px 12px 0', fontSize: 14, color: 'var(--color-neutral-600)' },
+  list: { padding: '2px 12px 12px' },
   row: {
     display: 'grid',
     gap: 8,
@@ -275,15 +275,15 @@ const st: Record<string, React.CSSProperties> = {
     touchAction: 'none',
     borderRadius: 'var(--radius-sm)',
   },
-  num: { font: '600 18px var(--font-heading)', color: 'var(--color-accent-700)' },
-  title: { fontWeight: 600, fontSize: 14, display: 'flex', gap: 6, alignItems: 'center', minWidth: 0 },
+  num: { font: '600 20px var(--font-heading)', color: 'var(--color-accent-700)' },
+  title: { fontWeight: 600, fontSize: 18, display: 'flex', gap: 6, alignItems: 'center', minWidth: 0 },
   ellipsis: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 },
-  sub: { fontSize: 12, color: 'var(--color-neutral-700)', display: 'flex', gap: 6, alignItems: 'center', minWidth: 0 },
+  sub: { fontSize: 15, color: 'var(--color-neutral-700)', display: 'flex', gap: 6, alignItems: 'center', minWidth: 0 },
   missing: { display: 'inline-flex', alignItems: 'center', gap: 3, color: 'var(--color-warning-text)', fontWeight: 600, flexShrink: 0 },
-  dur: { fontSize: 12, color: 'var(--color-neutral-600)', textAlign: 'right' },
+  dur: { fontSize: 15, color: 'var(--color-neutral-600)', textAlign: 'right' },
   remove: { width: 40, minHeight: 40, color: 'var(--color-neutral-700)' },
   empty: {
-    padding: '36px 8px',
+    padding: '24px 8px',
     textAlign: 'center',
     display: 'flex',
     flexDirection: 'column',

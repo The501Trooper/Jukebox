@@ -577,7 +577,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
             <div style={st.hint}>
               <SearchIcon size={28} aria-hidden="true" />
               <div style={st.hintTitle}>Find something to play</div>
-              <div style={{ fontSize: 13 }}>Search by title, artist or album, or open Filters to browse by genre and decade.</div>
+              <div style={{ fontSize: 15 }}>Search by title, artist or album, or open Filters to browse by genre and decade.</div>
             </div>
           )}
 
@@ -607,7 +607,7 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
                 <div style={st.hint}>
                   <Disc3Icon size={28} aria-hidden="true" />
                   <div style={st.hintTitle}>No media found</div>
-                  <div style={{ fontSize: 13 }}>An admin can add a media folder and scan it in Settings → Library.</div>
+                  <div style={{ fontSize: 15 }}>An admin can add a media folder and scan it in Settings → Library.</div>
                 </div>
               )}
 
@@ -696,7 +696,7 @@ export default LibraryTree
 
 const st: Record<string, React.CSSProperties> = {
   outer: { display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', background: 'var(--color-bg)' },
-  header: { flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 10, padding: '14px 16px 0' },
+  header: { flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px 0' },
   searchBox: {
     display: 'flex',
     alignItems: 'center',
@@ -714,7 +714,7 @@ const st: Record<string, React.CSSProperties> = {
     border: 'none',
     outline: 'none',
     font: 'inherit',
-    fontSize: 15,
+    fontSize: 17,
     color: 'var(--color-text)',
     padding: 0,
   },
@@ -729,14 +729,14 @@ const st: Record<string, React.CSSProperties> = {
     height: 34,
     padding: '0 8px',
     font: 'inherit',
-    fontSize: 13,
+    fontSize: 15,
     color: 'var(--color-text)',
     background: 'var(--color-bg)',
     border: '1px solid var(--color-divider)',
     borderRadius: 'var(--radius-sm)',
     cursor: 'pointer',
   },
-  smallBtn: { minHeight: 34, padding: '0 10px', fontSize: 13 },
+  smallBtn: { minHeight: 34, padding: '0 10px', fontSize: 15 },
   listHeader: {
     flexShrink: 0,
     display: 'flex',
@@ -748,13 +748,13 @@ const st: Record<string, React.CSSProperties> = {
     borderBottom: '1px solid var(--color-divider)',
   },
   listLabel: {
-    font: '600 11px var(--font-heading)',
+    font: '600 13px var(--font-heading)',
     letterSpacing: '0.14em',
     textTransform: 'uppercase',
     color: 'var(--color-neutral-600)',
   },
   body: { flex: 1, minHeight: 0, display: 'flex' },
-  scrollArea: { flex: 1, minWidth: 0, overflowY: 'auto', padding: '0 8px 16px 12px' },
+  scrollArea: { flex: 1, minWidth: 0, overflowY: 'auto', padding: '0 6px 12px 8px' },
   trackRow: {
     display: 'flex',
     alignItems: 'center',
@@ -765,23 +765,23 @@ const st: Record<string, React.CSSProperties> = {
   },
   playing: { background: 'var(--color-accent-100)' },
   lead: { width: 20, flexShrink: 0, display: 'flex', justifyContent: 'center', color: 'var(--color-neutral-600)' },
-  trackNum: { fontSize: 12.5, fontVariantNumeric: 'tabular-nums' },
+  trackNum: { fontSize: 14, fontVariantNumeric: 'tabular-nums' },
   text: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' },
-  trackTitle: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 },
-  note: { fontSize: 12, color: 'var(--color-neutral-700)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  dur: { fontSize: 12.5, color: 'var(--color-neutral-600)', flexShrink: 0, fontVariantNumeric: 'tabular-nums' },
+  trackTitle: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500, fontSize: 17 },
+  note: { fontSize: 14, color: 'var(--color-neutral-700)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  dur: { fontSize: 15, color: 'var(--color-neutral-600)', flexShrink: 0, fontVariantNumeric: 'tabular-nums' },
   tag: {
     flexShrink: 0,
     padding: '2px 6px',
-    font: '600 11px var(--font-heading)',
+    font: '600 13px var(--font-heading)',
     letterSpacing: '0.08em',
     textTransform: 'uppercase',
     color: 'var(--color-accent-700)',
     border: '1px solid var(--color-accent-400)',
     borderRadius: 'var(--radius-sm)',
   },
-  nodeLabel: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  meta: { flexShrink: 0, fontSize: 12.5, color: 'var(--color-neutral-600)', paddingRight: 8 },
+  nodeLabel: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 17 },
+  meta: { flexShrink: 0, fontSize: 15, color: 'var(--color-neutral-600)', paddingRight: 8 },
   thumb: { border: '1px solid var(--color-divider)', flexShrink: 0 },
   iconThumb: {
     width: 24,
@@ -795,7 +795,7 @@ const st: Record<string, React.CSSProperties> = {
     color: 'var(--color-neutral-700)',
   },
   sectionLabel: {
-    font: '600 11px var(--font-heading)',
+    font: '600 13px var(--font-heading)',
     letterSpacing: '0.14em',
     textTransform: 'uppercase',
     color: 'var(--color-neutral-600)',

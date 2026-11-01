@@ -48,7 +48,7 @@ const st: Record<string, React.CSSProperties> = {
     background: 'transparent',
     border: 'none',
     borderTop: '2px solid transparent',
-    font: '600 13px var(--font-heading)',
+    font: '600 15px var(--font-heading)',
     letterSpacing: '0.04em',
     color: 'var(--color-neutral-700)',
     cursor: 'pointer',

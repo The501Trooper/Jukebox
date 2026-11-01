@@ -8,7 +8,7 @@ interface KickerProps {
 }
 
 /** Uppercase condensed label, e.g. "NOW PLAYING · ADDED BY SAM". */
-export function Kicker({ children, tone = 'accent', size = 11, style, id }: KickerProps) {
+export function Kicker({ children, tone = 'accent', size = 13, style, id }: KickerProps) {
   return (
     <div
       id={id}

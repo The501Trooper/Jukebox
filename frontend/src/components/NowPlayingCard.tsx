@@ -244,9 +244,9 @@ export default function NowPlayingCard() {
 
 const st: Record<string, React.CSSProperties> = {
   card: {
-    padding: 16,
+    padding: 12,
     display: 'flex',
-    gap: 18,
+    gap: 14,
     alignItems: 'flex-end',
     flexWrap: 'wrap',
     flexShrink: 0,
@@ -265,15 +265,15 @@ const st: Record<string, React.CSSProperties> = {
     lineHeight: 1,
     overflowWrap: 'anywhere',
   },
-  sub: { fontSize: 14, color: 'var(--color-neutral-700)' },
-  progressRow: { display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, fontSize: 11.5, color: 'var(--color-neutral-600)' },
+  sub: { fontSize: 16, color: 'var(--color-neutral-700)' },
+  progressRow: { display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, fontSize: 13.5, color: 'var(--color-neutral-600)' },
   time: { minWidth: 30 },
   progressTrack: { flex: 1, height: 3, background: 'var(--color-divider)', position: 'relative' },
   progressFill: { position: 'absolute', left: 0, top: 0, bottom: 0, background: 'var(--color-accent)', transition: 'width 1s linear' },
-  status: { fontSize: 11.5, color: 'var(--color-neutral-600)' },
+  status: { fontSize: 13.5, color: 'var(--color-neutral-600)' },
   controls: { display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' },
-  volumeRow: { display: 'flex', alignItems: 'center', gap: 10, marginTop: 6, fontSize: 12.5, color: 'var(--color-neutral-700)' },
+  volumeRow: { display: 'flex', alignItems: 'center', gap: 10, marginTop: 6, fontSize: 14, color: 'var(--color-neutral-700)' },
   actionsRow: { flexBasis: '100%', display: 'flex', flexDirection: 'column', gap: 4, marginTop: -8 },
-  lockLine: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, fontSize: 12.5, color: 'var(--color-neutral-700)', flexWrap: 'wrap' },
-  inlineBtn: { minHeight: 0, padding: '2px 4px', fontFamily: 'var(--font-body)', fontSize: 12.5 },
+  lockLine: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, fontSize: 14, color: 'var(--color-neutral-700)', flexWrap: 'wrap' },
+  inlineBtn: { minHeight: 0, padding: '2px 4px', fontFamily: 'var(--font-body)', fontSize: 14 },
 }
