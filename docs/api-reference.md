@@ -99,6 +99,8 @@ Add a media item to the end of the queue.
 
 **Response:** `201 Created` with the new queue item object.
 
+**Errors:** `404` media not found · `409` `{"detail": "Song is already in the queue"}` when that media is already pending or playing (one copy at a time; checked before the guest limit, so a refused duplicate doesn't count against a guest's hourly adds; bulk playlist enqueue is unaffected) · `429` guest queue limit reached.
+
 ---
 
 ### PATCH /api/queue/{id} _(implemented — Phase 7)_
