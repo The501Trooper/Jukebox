@@ -1,24 +1,32 @@
 import { create } from 'zustand'
 
 type Theme = 'light' | 'dark' | 'auto'
+/** Colour palette, independent of light/dark. Blue is the original steel accent. */
+export type Palette = 'blue' | 'black'
 /** Mobile bottom-bar tabs (<768px). Desktop shows Library and Queue side by side. */
 export type MobileTab = 'queue' | 'search' | 'library'
 
-export const UI_SCALE_OPTIONS = [0.85, 0.9, 0.95, 1.0, 1.1, 1.15, 1.2, 1.3] as const
+export const UI_SCALE_OPTIONS = [0.85, 0.9, 0.95, 1.0, 1.1, 1.15, 1.2, 1.3, 1.5] as const
 export const UI_SCALE_LABELS: Record<number, string> = {
-  0.85: '85%', 0.9: '90%', 0.95: '95%', 1.0: '100%', 1.1: '110%', 1.15: '115%', 1.2: '120%', 1.3: '130%',
+  0.85: '85%', 0.9: '90%', 0.95: '95%', 1.0: '100%', 1.1: '110%', 1.15: '115%', 1.2: '120%', 1.3: '130%', 1.5: '150%',
 }
 
-/** The user menu's "Text size" item steps through these (the Settings slider keeps every option) */
-export const TEXT_SIZE_PRESETS = [0.85, 1.0, 1.15, 1.3] as const
-
-/** Next preset above the current scale, wrapping back to the smallest */
-export function nextTextSize(current: number): number {
-  return TEXT_SIZE_PRESETS.find((p) => p > current + 0.001) ?? TEXT_SIZE_PRESETS[0]
-}
+/** Text-size buttons (user menu + Display settings). Older in-between values still load. */
+export const TEXT_SIZE_PRESETS = [0.85, 1.0, 1.15, 1.3, 1.5] as const
 
 /** Extra CSS zoom for the shared kiosk touchscreen, on top of its text size */
 export const KIOSK_TOUCH_SCALE = 1.25
+
+function paletteStorageKey(userId: string | null) {
+  return `jukebox_palette_${userId ?? 'guest'}`
+}
+
+export function loadStoredPalette(userId: string | null): Palette {
+  try {
+    if (localStorage.getItem(paletteStorageKey(userId)) === 'black') return 'black'
+  } catch { /* ignore */ }
+  return 'blue'
+}
 
 function scaleStorageKey(userId: string | null) {
   return `jukebox_scale_${userId ?? 'guest'}`
@@ -73,6 +81,7 @@ interface UiState {
   userMenuOpen: boolean
   theme: Theme
   uiScale: number
+  palette: Palette
   /** Bumped by the kiosk idle reset; keyed components remount to drop local state */
   idleResetCount: number
   wsConnected: boolean
@@ -95,6 +104,8 @@ interface UiState {
   setTheme: (theme: Theme) => void
   setUiScale: (scale: number, userId: string | null) => void
   loadUiScale: (userId: string | null) => void
+  setPalette: (palette: Palette, userId: string | null) => void
+  loadPalette: (userId: string | null) => void
   /** Kiosk idle: close menus and dialogs, go back to the Queue tab, reset the library */
   resetForIdle: () => void
   setWsConnected: (connected: boolean) => void
@@ -121,6 +132,7 @@ export const useUiStore = create<UiState>((set) => ({
   userMenuOpen: false,
   theme: 'auto',
   uiScale: 1.0,
+  palette: 'blue',
   idleResetCount: 0,
   wsConnected: true,
   audioLocked: false,
@@ -144,6 +156,11 @@ export const useUiStore = create<UiState>((set) => ({
     set({ uiScale: scale })
   },
   loadUiScale: (userId) => set({ uiScale: loadStoredScale(userId) }),
+  setPalette: (palette, userId) => {
+    try { localStorage.setItem(paletteStorageKey(userId), palette) } catch { /* ignore */ }
+    set({ palette })
+  },
+  loadPalette: (userId) => set({ palette: loadStoredPalette(userId) }),
   resetForIdle: () => set((s) => ({
     userMenuOpen: false,
     displaySettingsOpen: false,

@@ -94,6 +94,45 @@
   --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.45);
 }
 
+/* Black palette (Display settings → Theme): the steel-blue accent ramp
+   becomes greys, and dark mode goes true black. Blue is the default above. */
+:root[data-palette="black"] {
+  --color-accent: #2b2b2d;
+  --color-accent-100: #ececed;
+  --color-accent-200: #dcdcde;
+  --color-accent-300: #c4c4c7;
+  --color-accent-400: #a3a3a6;
+  --color-accent-500: #7d7d80;
+  --color-accent-600: #48484b;
+  --color-accent-700: #333335;
+  --color-accent-800: #1f1f21;
+  --color-accent-900: #111112;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-palette="black"]:not([data-theme="light"]) {
+    --color-bg: #000000;
+    --color-surface: #141414;
+    --color-accent: #e4e4e6;
+    --color-accent-100: #262628;
+    --color-accent-300: #3c3c3f;
+    --color-accent-600: #ffffff;
+    --color-accent-700: #ffffff;
+    --color-accent-800: #f2f2f3;
+  }
+}
+
+:root[data-palette="black"][data-theme="dark"] {
+  --color-bg: #000000;
+  --color-surface: #141414;
+  --color-accent: #e4e4e6;
+  --color-accent-100: #262628;
+  --color-accent-300: #3c3c3f;
+  --color-accent-600: #ffffff;
+  --color-accent-700: #ffffff;
+  --color-accent-800: #f2f2f3;
+}
+
 * { box-sizing: border-box; }
 
 html, body {
@@ -287,6 +326,8 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
   border: none;
   cursor: pointer;
 }
+.seg-fill { display: flex; width: 100%; }
+.seg-fill .seg-opt { flex: 1; padding: 0 4px; }
 .seg-opt + .seg-opt { border-left: 1px solid var(--color-divider); }
 .seg-opt[aria-pressed="true"] { background: var(--color-accent); color: var(--color-bg); }
 .seg-opt[aria-pressed="false"]:hover { background: color-mix(in srgb, var(--color-text) 7%, transparent); }

@@ -1,9 +1,15 @@
-import { useUiStore, UI_SCALE_OPTIONS, UI_SCALE_LABELS } from '../store/uiStore'
+import { useUiStore, type Palette } from '../store/uiStore'
+import TextSizeButtons from './TextSizeButtons'
 import { useAuthStore } from '../store/authStore'
 import { Dialog } from './ui/Dialog'
 import { SegmentedControl } from './ui/SegmentedControl'
 
 type Theme = 'light' | 'dark' | 'auto'
+
+const PALETTE_OPTIONS: { value: Palette; label: string }[] = [
+  { value: 'blue', label: 'Blue' },
+  { value: 'black', label: 'Black' },
+]
 
 const THEME_OPTIONS: { value: Theme; label: string }[] = [
   { value: 'auto', label: 'Auto' },
@@ -12,11 +18,11 @@ const THEME_OPTIONS: { value: Theme; label: string }[] = [
 ]
 
 /**
- * Per-device appearance (formerly Settings → Appearance). The user menu cycles
- * theme and four text-size presets; this keeps the finer slider steps.
+ * Per-device appearance (formerly Settings → Appearance): colour theme,
+ * light/dark, and text size.
  */
 export default function DisplaySettingsDialog() {
-  const { theme, setTheme, uiScale, setUiScale, setDisplaySettingsOpen } = useUiStore()
+  const { theme, setTheme, palette, setPalette, setDisplaySettingsOpen } = useUiStore()
   const user = useAuthStore((s) => s.user)
   const userId = user ? String(user.id) : null
 
@@ -25,28 +31,28 @@ export default function DisplaySettingsDialog() {
       <div style={st.row}>
         <div>
           <div style={st.label}>Theme</div>
+          <div style={st.hint}>Saved for {user ? 'your account' : 'guests'} on this device</div>
+        </div>
+        <SegmentedControl
+          options={PALETTE_OPTIONS}
+          value={palette}
+          onChange={(p) => setPalette(p, userId)}
+          aria-label="Colour theme"
+        />
+      </div>
+      <div style={st.row}>
+        <div>
+          <div style={st.label}>Light or dark</div>
           <div style={st.hint}>Auto follows this device's setting</div>
         </div>
-        <SegmentedControl options={THEME_OPTIONS} value={theme} onChange={setTheme} aria-label="Theme" />
+        <SegmentedControl options={THEME_OPTIONS} value={theme} onChange={setTheme} aria-label="Light or dark" />
       </div>
       <div style={{ ...st.row, borderBottom: 'none' }}>
         <div>
           <div style={st.label}>Text size</div>
           <div style={st.hint}>Saved for {user ? 'your account' : 'guests'} on this device</div>
         </div>
-        <div style={st.slider}>
-          <input
-            type="range"
-            min={0}
-            max={UI_SCALE_OPTIONS.length - 1}
-            step={1}
-            value={UI_SCALE_OPTIONS.indexOf(uiScale as typeof UI_SCALE_OPTIONS[number])}
-            onChange={(e) => setUiScale(UI_SCALE_OPTIONS[Number(e.target.value)], userId)}
-            style={{ flex: 1, accentColor: 'var(--color-accent)' }}
-            aria-label="Text size"
-          />
-          <span style={st.value}>{UI_SCALE_LABELS[uiScale]}</span>
-        </div>
+        <TextSizeButtons userId={userId} />
       </div>
     </Dialog>
   )
@@ -64,6 +70,4 @@ const st: Record<string, React.CSSProperties> = {
   },
   label: { fontSize: 15, fontWeight: 500 },
   hint: { fontSize: 12.5, color: 'var(--color-neutral-700)', marginTop: 2 },
-  slider: { display: 'flex', alignItems: 'center', gap: 10, flex: '1 1 160px', maxWidth: 220 },
-  value: { minWidth: 40, textAlign: 'right', fontSize: 13, fontVariantNumeric: 'tabular-nums' },
 }

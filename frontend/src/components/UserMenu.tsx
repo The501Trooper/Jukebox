@@ -3,7 +3,6 @@ import {
   UserIcon,
   SettingsIcon,
   SunMoonIcon,
-  ALargeSmallIcon,
   LogOutIcon,
   LogInIcon,
   TvIcon,
@@ -16,12 +15,13 @@ import {
   MinimizeIcon,
   UserRoundPlusIcon,
 } from 'lucide-react'
-import { useUiStore, nextTextSize, UI_SCALE_LABELS } from '../store/uiStore'
+import { useUiStore } from '../store/uiStore'
 import { useAuthStore } from '../store/authStore'
 import { apiListProblemFiles } from '../api/admin'
 import { navigate } from '../router'
 import { useFullscreen } from '../hooks/useFullscreen'
 import { adminHref } from './admin/adminHref'
+import TextSizeButtons from './TextSizeButtons'
 
 const THEME_CYCLE = { auto: 'light', light: 'dark', dark: 'auto' } as const
 const THEME_LABEL = { auto: 'Auto', light: 'Light', dark: 'Dark' } as const
@@ -30,7 +30,7 @@ type Item = {
   label: string
   Icon: typeof UserIcon
   onClick: () => void
-  /** Keep the menu open (theme / text size cycle in place) */
+  /** Keep the menu open (light/dark cycles in place) */
   stay?: boolean
   danger?: boolean
   badge?: string
@@ -42,7 +42,7 @@ type Item = {
  */
 export default function UserMenu() {
   const {
-    setUserMenuOpen, theme, setTheme, uiScale, setUiScale,
+    setUserMenuOpen, theme, setTheme,
     setDisplaySettingsOpen, setProfileOpen, setConnectOpen, setLoginOpen,
   } = useUiStore()
   const { user, logout, kioskLogin } = useAuthStore()
@@ -91,13 +91,7 @@ export default function UserMenu() {
     : [{ label: 'Sign in or register', Icon: LogInIcon, onClick: () => setLoginOpen(true) }]
 
   const device: Item[] = [
-    { label: `Theme: ${THEME_LABEL[theme]}`, Icon: SunMoonIcon, onClick: () => setTheme(THEME_CYCLE[theme]), stay: true },
-    {
-      label: `Text size: ${UI_SCALE_LABELS[uiScale] ?? `${Math.round(uiScale * 100)}%`}`,
-      Icon: ALargeSmallIcon,
-      onClick: () => setUiScale(nextTextSize(uiScale), userId),
-      stay: true,
-    },
+    { label: `Light or dark: ${THEME_LABEL[theme]}`, Icon: SunMoonIcon, onClick: () => setTheme(THEME_CYCLE[theme]), stay: true },
     { label: 'Display settings', Icon: SettingsIcon, onClick: () => setDisplaySettingsOpen(true) },
     ...(isKiosk
       ? [{ label: isFullscreen ? 'Exit fullscreen' : 'Fullscreen', Icon: isFullscreen ? MinimizeIcon : MaximizeIcon, onClick: toggleFullscreen }]
@@ -149,6 +143,12 @@ export default function UserMenu() {
       {groups.map((g) => (
         <div key={g.label} style={st.group} role="group" aria-label={g.label}>
           <div style={st.groupLabel} aria-hidden="true">{g.label}</div>
+          {g.label === 'This device' && (
+            <div style={st.textSize}>
+              <span style={st.textSizeLabel}>Text size</span>
+              <TextSizeButtons userId={userId} fill />
+            </div>
+          )}
           {g.items.map((item) => (
             <button
               key={item.label}
@@ -197,6 +197,8 @@ const st: Record<string, React.CSSProperties> = {
     textTransform: 'uppercase',
     color: 'var(--color-neutral-600)',
   },
+  textSize: { padding: '6px 10px 8px', display: 'flex', flexDirection: 'column', gap: 6 },
+  textSizeLabel: { fontSize: 14 },
   badge: {
     minWidth: 20,
     padding: '1px 6px',

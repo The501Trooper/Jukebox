@@ -21,7 +21,8 @@ async function menuGroups(page: Page) {
   await page.getByRole('button', { name: /^(User|Device) menu$/ }).click()
   const menu = page.getByRole('menu')
   await expect(menu).toBeVisible()
-  const groups = await menu.getByRole('group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
+  // Top-level sections only (the text-size buttons are a nested group)
+  const groups = await menu.locator(':scope > [role="group"]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
   const items = await menu.getByRole('menuitem').allTextContents()
   return { groups, items }
 }
@@ -33,7 +34,7 @@ test.describe('User menu by role', () => {
     expect(groups).toEqual(['You', 'This device'])
     expect(items).toEqual([
       'Sign in or register',
-      'Theme: Auto', 'Text size: 100%', 'Display settings', 'Use as the Player', 'Switch to kiosk mode',
+      'Light or dark: Auto', 'Display settings', 'Use as the Player', 'Switch to kiosk mode',
     ])
   })
 
@@ -76,14 +77,16 @@ test.describe('User menu by role', () => {
 })
 
 test.describe('Text size', () => {
-  test('cycles 100 → 115 → 130 → 85 → 100 and zooms the page', async ({ page }) => {
+  test('menu has a button per size; picking one zooms the page', async ({ page }) => {
     await as(page, 'guest')
     await page.getByRole('button', { name: 'User menu' }).click()
-    const item = page.getByRole('menuitem', { name: /^Text size/ })
-    for (const [label, zoom] of [['115%', '1.15'], ['130%', '1.3'], ['85%', '0.85'], ['100%', '']] as const) {
-      await item.click()
-      // Stays open so it can be tapped repeatedly
-      await expect(item).toHaveText(`Text size: ${label}`)
+    const sizes = page.getByRole('group', { name: 'Text size' })
+    await expect(sizes.getByRole('button')).toHaveText(['85%', '100%', '115%', '130%', '150%'])
+    await expect(sizes.getByRole('button', { name: '100%' })).toHaveAttribute('aria-pressed', 'true')
+    for (const [label, zoom] of [['150%', '1.5'], ['85%', '0.85'], ['115%', '1.15'], ['100%', '']] as const) {
+      await sizes.getByRole('button', { name: label }).click()
+      // Menu stays open, so sizes can be compared
+      await expect(sizes.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'true')
       expect(await page.evaluate(() => document.documentElement.style.zoom)).toBe(zoom)
     }
   })

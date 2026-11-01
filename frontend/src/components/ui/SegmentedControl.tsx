@@ -3,12 +3,14 @@ interface SegmentedControlProps<T extends string> {
   value: T
   onChange: (value: T) => void
   'aria-label': string
+  /** Stretch to the container, options sharing the width equally */
+  fill?: boolean
 }
 
 /** Single-choice toggle group (e.g. Video | Audio). Buttons use aria-pressed. */
-export function SegmentedControl<T extends string>({ options, value, onChange, ...rest }: SegmentedControlProps<T>) {
+export function SegmentedControl<T extends string>({ options, value, onChange, fill, ...rest }: SegmentedControlProps<T>) {
   return (
-    <div className="seg" role="group" aria-label={rest['aria-label']}>
+    <div className={fill ? 'seg seg-fill' : 'seg'} role="group" aria-label={rest['aria-label']}>
       {options.map((opt) => (
         <button
           key={opt.value}

@@ -33,7 +33,7 @@ import { RefreshCwIcon } from 'lucide-react'
 import { useIsNarrow } from './hooks/useMediaQuery'
 
 export default function App() {
-  const { activeTab, wsConnected, theme, uiScale, idleResetCount, displaySettingsOpen, profileOpen, connectOpen, loginOpen, playlistsOpen, downloadVideoOpen, explainOpen, loadUiScale } = useUiStore()
+  const { activeTab, wsConnected, theme, uiScale, idleResetCount, displaySettingsOpen, profileOpen, connectOpen, loginOpen, playlistsOpen, downloadVideoOpen, explainOpen, loadUiScale, palette, loadPalette } = useUiStore()
   const { checkAuth, user, checked: authChecked } = useAuthStore()
   const isKiosk = user?.username === 'kiosk'
   const pathname = usePathname()
@@ -71,6 +71,12 @@ export default function App() {
     else el.dataset.theme = theme
   }, [theme])
 
+  useEffect(() => {
+    const el = document.documentElement
+    if (palette === 'blue') delete el.dataset.palette
+    else el.dataset.palette = palette
+  }, [palette])
+
   // Apply per-user UI scale via CSS zoom — works with px-based inline styles
   useEffect(() => {
     document.documentElement.style.zoom = zoom === 1.0 ? '' : String(zoom)
@@ -79,6 +85,7 @@ export default function App() {
   // Load per-user scale from localStorage when auth state is known
   useEffect(() => {
     loadUiScale(user ? String(user.id) : null)
+    loadPalette(user ? String(user.id) : null)
   }, [user?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fetch public config once on mount

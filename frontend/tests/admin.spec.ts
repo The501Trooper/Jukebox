@@ -88,27 +88,38 @@ test.describe('Admin page', () => {
 })
 
 test.describe('Display settings', () => {
-  test('theme and the fine text-size slider', async ({ page }) => {
+  test('colour theme, light or dark, and text size buttons', async ({ page }) => {
     await page.goto('/')
     await openUserMenu(page)
     await page.getByRole('menuitem', { name: 'Display settings' }).click()
     const dialog = page.getByRole('dialog', { name: 'Display settings' })
 
-    const theme = dialog.getByRole('group', { name: 'Theme' })
-    await theme.getByRole('button', { name: 'Dark' }).click()
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-    await theme.getByRole('button', { name: 'Light' }).click()
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-    await theme.getByRole('button', { name: 'Auto' }).click()
-    await expect(page.locator('html')).not.toHaveAttribute('data-theme')
+    const palette = dialog.getByRole('group', { name: 'Colour theme' })
+    await expect(palette.getByRole('button', { name: 'Blue' })).toHaveAttribute('aria-pressed', 'true')
+    await palette.getByRole('button', { name: 'Black' }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-palette', 'black')
+    // Black accent is a grey, not the steel blue
+    const accent = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-accent').trim())
+    expect(await accent()).toBe('#2b2b2d')
 
-    // 100% is index 3; one step right is 110% (a value the menu's 4 presets skip)
-    const slider = dialog.getByLabel('Text size')
-    await slider.focus()
-    await page.keyboard.press('ArrowRight')
-    await expect(dialog).toContainText('110%')
-    expect(await page.evaluate(() => document.documentElement.style.zoom)).toBe('1.1')
-    await page.keyboard.press('ArrowLeft')
+    const mode = dialog.getByRole('group', { name: 'Light or dark' })
+    await mode.getByRole('button', { name: 'Dark' }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-bg').trim())).toBe('#000000')
+
+    // Palette is remembered on this device
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('data-palette', 'black')
+    await openUserMenu(page)
+    await page.getByRole('menuitem', { name: 'Display settings' }).click()
+    await dialog.getByRole('group', { name: 'Colour theme' }).getByRole('button', { name: 'Blue' }).click()
+    await expect(page.locator('html')).not.toHaveAttribute('data-palette')
+    expect(await accent()).toBe('#5980a6')
+
+    const sizes = dialog.getByRole('group', { name: 'Text size' })
+    await sizes.getByRole('button', { name: '130%' }).click()
+    expect(await page.evaluate(() => document.documentElement.style.zoom)).toBe('1.3')
+    await sizes.getByRole('button', { name: '100%' }).click()
     expect(await page.evaluate(() => document.documentElement.style.zoom)).toBe('')
   })
 })
