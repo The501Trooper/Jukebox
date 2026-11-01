@@ -255,8 +255,13 @@ const LibraryTree = forwardRef<LibraryTreeHandle, LibraryTreeProps>(function Lib
     try {
       await enqueue(media.id)
       showToast(`Added "${media.title}" to queue`, 'success')
-    } catch {
-      showToast('Failed to add to queue', 'error')
+    } catch (err) {
+      // 409: the song is already pending or playing (one copy at a time)
+      if (err instanceof Error && err.message.startsWith('HTTP 409')) {
+        showToast(`"${media.title}" is already in the queue`, 'error')
+      } else {
+        showToast('Failed to add to queue', 'error')
+      }
     }
   }
 

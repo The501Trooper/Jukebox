@@ -108,13 +108,25 @@ async def add_to_queue(
     db: AsyncSession = Depends(get_db),
     current_user: User | None = Depends(get_optional_user),
 ):
+    media = await db.get(Media, body.media_id)
+    if media is None or media.is_bumper:
+        raise HTTPException(status_code=404, detail="Media not found")
+
+    # One copy of a song at a time. Checked before the guest limit so a
+    # refused duplicate doesn't use up one of a guest's hourly adds.
+    already_queued = (await db.execute(
+        select(QueueItem.id).where(
+            QueueItem.media_id == body.media_id,
+            QueueItem.status.in_([QueueStatus.PENDING, QueueStatus.PLAYING]),
+        ).limit(1)
+    )).scalar_one_or_none()
+    if already_queued is not None:
+        raise HTTPException(status_code=409, detail="Song is already in the queue")
+
     # Guests can enqueue but are rate-limited by IP
     if current_user is None:
         await check_guest_queue_limit(request, db)
 
-    media = await db.get(Media, body.media_id)
-    if media is None or media.is_bumper:
-        raise HTTPException(status_code=404, detail="Media not found")
     item = await queue_manager.enqueue(body.media_id, user_id=current_user.id if current_user else None, session=db)
     await queue_manager.rebalance_bumpers(session=db)
     await ws_manager.broadcast({"event": "queue_updated"})

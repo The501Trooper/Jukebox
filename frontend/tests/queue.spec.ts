@@ -110,3 +110,20 @@ test.describe('Queue management', () => {
     await expect(queue.locator('[data-testid="queue-item"][data-status="pending"]')).toHaveCount(0)
   })
 })
+
+test.describe('Duplicate songs', () => {
+  test('adding a song that is already queued says so instead of "Added"', async ({ page }) => {
+    await page.route('**/api/queue', (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({ status: 409, json: { detail: 'Song is already in the queue' } })
+        : route.continue())
+    await page.goto('/')
+    const tree = page.locator('[data-testid="library-tree"]')
+    await tree.getByText('E2E Test Artist').click()
+    await tree.getByText('E2E Test Album').click()
+    await addTrackToQueue(page, 'E2E Track One')
+
+    await expect(page.getByText('"E2E Track One" is already in the queue')).toBeVisible()
+    await expect(page.getByText('Added "E2E Track One" to queue')).toHaveCount(0)
+  })
+})
