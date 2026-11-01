@@ -57,16 +57,16 @@ function SortableItem({ item, onRemove }: { item: PlaylistItemDetail; onRemove: 
           {fmtDur(item.duration_seconds)}
         </div>
       </div>
-      {hovered && (
-        <button
-          style={styles.removeBtn}
-          aria-label="Remove from playlist"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => { e.stopPropagation(); onRemove() }}
-        >
-          <XIcon size={14} aria-hidden="true" />
-        </button>
-      )}
+      {/* Always shown: touch screens have no hover to reveal it */}
+      <button
+        style={styles.removeBtn}
+        aria-label={`Remove ${item.title} from playlist`}
+        title="Remove from playlist"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => { e.stopPropagation(); onRemove() }}
+      >
+        <XIcon size={18} aria-hidden="true" />
+      </button>
     </div>
   )
 }
@@ -252,7 +252,8 @@ const styles: Record<string, React.CSSProperties> = {
   metaSub: { fontSize: 11, color: 'var(--color-neutral-700)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   removeBtn: {
     background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--color-neutral-700)',
-    display: 'flex', alignItems: 'center', padding: 4, borderRadius: 4, flexShrink: 0,
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    width: 40, height: 40, borderRadius: 4, flexShrink: 0,
   },
   emptyState: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '40px 16px', textAlign: 'center' },
   emptyTitle: { fontSize: 14, fontWeight: 500, color: 'var(--color-neutral-700)' },

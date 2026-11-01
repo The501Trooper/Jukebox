@@ -508,6 +508,7 @@ coverage (auth, playback, history/smart playlists, admin, and core UI flows).
 - **Small round (2026-11-01):**
   - **Player:** "Added by" now reads "Queued by".
   - **Now Playing video:** fills its square, cropped like `object-fit: cover`, instead of being letterboxed.
+  - **Playlist builder:** each item's × (remove) button is always shown, with a 40px tap target. It used to appear only on mouse hover, so touch screens couldn't remove items. Test: `frontend/tests/playlist-builder.spec.ts`.
   - **Library search:** on tablet/desktop (`LibraryTree` mode `full`) the search bar opens from a Search button. That button sits beside the media-type and sort controls. Closing it (×, or Escape) clears the query and the search filters. Phones keep the Search tab.
 
 **Next up:** The UI redesign is complete but **stays on `feature/ui-redesign/base` and must not be merged to `main` or deployed to the production container until the user says users are ready**. Manual device checks are still pending (real phone, kiosk touchscreen, `/player` on the TV) and can be done against the isolated test container `jukebox-redesign-test` (https://<host>:8444, see `docs/phases/ui-redesign-todo.md` → Phase 5). Non-UI work continues on branches off `main`.
