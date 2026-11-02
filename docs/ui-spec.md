@@ -1,5 +1,10 @@
 # UI Specification Summary
 
+> **Superseded for visuals (2026-10):** the current design is the Claude Design handoff in
+> `docs/design/ui-redesign-handoff/` (README + prototypes), implemented in phases per
+> `docs/phases/ui-redesign-todo.md`. The layout notes below describe the original v1 UI
+> and are kept for history.
+
 Full spec: `Jukebox_UI_Spec.md`
 Reference implementation: `jukebox_ui_wireframe.html` — open in a browser, resize across 768px to see both layouts.
 
@@ -56,14 +61,14 @@ frontend/src/
 ## npm Packages (Phase 9)
 
 ```bash
-npm install hls.js zustand @tabler/icons-react @dnd-kit/core @dnd-kit/sortable
+npm install hls.js zustand lucide-react @fontsource/barlow @fontsource/barlow-condensed @dnd-kit/core @dnd-kit/sortable
 ```
 
 | Package | Used for |
 |---|---|
 | `hls.js` | HLS stream playback in `StreamPlayer` |
 | `zustand` | All four state stores |
-| `@tabler/icons-react` | All icons throughout the UI |
+| `lucide-react` | All icons throughout the UI (stroke 1.5 via `LucideProvider`) |
 | `@dnd-kit/core` + `@dnd-kit/sortable` | Drag-to-reorder in `QueuePanel` |
 
 No Tailwind. Styling uses plain CSS with custom properties (design tokens).
@@ -72,7 +77,7 @@ No Tailwind. Styling uses plain CSS with custom properties (design tokens).
 
 ## Design Tokens
 
-CSS variables defined in `frontend/src/index.css`. Copy from `jukebox_ui_wireframe.html` `:root` block.
+CSS variables defined in `frontend/src/index.css`. **Superseded (2026-10):** the token set is now "Hybrid Industry" — see `docs/design/ui-redesign-handoff/README.md` and `docs/phases/ui-redesign-todo.md`; the table below describes the pre-redesign names, which remain as aliases until the redesign completes.
 
 | Token | Light | Purpose |
 |---|---|---|

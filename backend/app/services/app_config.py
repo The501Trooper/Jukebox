@@ -18,8 +18,13 @@ _CONFIG_DEFAULTS = {
     "ytdlp_preferred_format": "mkv",
     "ytdlp_path_template": "{artist}/{artist} - {title}",
     "ytdlp_audio_format": "m4a",
+    "ytdlp_cookies_browser": "",
     "wifi_network_name": "",
     "guest_address": "",
+    "player_up_next_seconds": "10",
+    # Kiosk shows the playing video (muted) in its Now Playing card
+    "kiosk_video_preview": "true",
+    "player_name": "",
 }
 
 _CONFIG_KEYS = set(_CONFIG_DEFAULTS.keys())

@@ -1,67 +1,82 @@
-import { IconUser, IconMusic, IconMaximize, IconMinimize } from '@tabler/icons-react'
-import { useState, useEffect } from 'react'
+import { UserIcon, MusicIcon, MaximizeIcon, MinimizeIcon, VolumeXIcon, TvIcon, QrCodeIcon, MonitorCogIcon } from 'lucide-react'
 import { navigate } from '../router'
 import { useUiStore } from '../store/uiStore'
 import { useAuthStore } from '../store/authStore'
-import { useConfigStore } from '../store/configStore'
+import { useConfigStore, usePlayerName } from '../store/configStore'
+import { useIsNarrow, useMediaQuery } from '../hooks/useMediaQuery'
+import { useFullscreen } from '../hooks/useFullscreen'
+import { Button, IconButton } from './ui/Button'
 import UserMenu from './UserMenu'
 
 export default function AppHeader() {
-  const { userMenuOpen, setUserMenuOpen } = useUiStore()
+  const { userMenuOpen, setUserMenuOpen, setExplainOpen, setConnectOpen } = useUiStore()
   const { user } = useAuthStore()
   const jukeboxName = useConfigStore((s) => s.jukeboxName)
+  const playerName = usePlayerName()
+  const narrow = useIsNarrow()
+  // Phones held upright have no room for the cue; landscape phones and tablets keep it
+  const phonePortrait = useMediaQuery('(max-width: 767px) and (orientation: portrait)')
   const isKiosk = user?.username === 'kiosk'
-  const [isFullscreen, setIsFullscreen] = useState(!!document.fullscreenElement)
-
-  useEffect(() => {
-    const handler = () => setIsFullscreen(!!document.fullscreenElement)
-    document.addEventListener('fullscreenchange', handler)
-    return () => document.removeEventListener('fullscreenchange', handler)
-  }, [])
-
-  const toggleFullscreen = () => {
-    if (document.fullscreenElement) {
-      document.exitFullscreen()
-    } else {
-      document.documentElement.requestFullscreen()
-    }
-  }
+  const { isFullscreen, toggleFullscreen } = useFullscreen()
+  // The kiosk is a touchscreen: bigger header targets
+  const btnSize = isKiosk ? 44 : 40
 
   return (
     <header style={styles.header}>
-      <div style={styles.brand}>
-        <span>{jukeboxName}</span>
-      </div>
-      <div style={styles.actions}>
-        {isKiosk && (
-          <button
-            style={styles.userBtn}
-            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-            onClick={toggleFullscreen}
-          >
-            {isFullscreen
-              ? <IconMinimize size={16} aria-hidden="true" />
-              : <IconMaximize size={16} aria-hidden="true" />}
-          </button>
-        )}
-        <button
-          style={styles.userBtn}
-          aria-label="Open player view"
-          onClick={() => navigate('/player')}
+      <span style={styles.brand}>{jukeboxName}</span>
+      {isKiosk && <span style={styles.kioskTag}>Kiosk</span>}
+      <span style={{ flex: 1 }} />
+
+      {/* "This device is a remote" cue → explainer dialog */}
+      {phonePortrait ? null : narrow ? (
+        <Button aria-label="Where the sound plays" onClick={() => setExplainOpen(true)} style={styles.cueNarrow}>
+          <TvIcon size={15} aria-hidden="true" />
+          <span style={styles.cueName}>{playerName}</span>
+        </Button>
+      ) : (
+        <Button variant="ghost" onClick={() => setExplainOpen(true)} style={styles.cueWide}>
+          <VolumeXIcon size={15} aria-hidden="true" />
+          <span>
+            This screen is silent. Sound plays on the{' '}
+            <b style={{ fontWeight: 600, color: 'var(--color-accent-800)' }}>{playerName}</b>
+          </span>
+        </Button>
+      )}
+
+      {isKiosk && (narrow ? (
+        <IconButton aria-label="Join from your phone" onClick={() => setConnectOpen(true)} style={{ width: 44, height: 44 }}>
+          <QrCodeIcon size={20} aria-hidden="true" />
+        </IconButton>
+      ) : (
+        <Button variant="primary" size="lg" onClick={() => setConnectOpen(true)}>
+          <QrCodeIcon size={18} aria-hidden="true" />Join from your phone
+        </Button>
+      ))}
+      {isKiosk && (
+        <IconButton
+          aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+          onClick={toggleFullscreen}
+          style={{ width: 44, height: 44 }}
         >
-          <IconMusic size={16} aria-hidden="true" />
-        </button>
-        <div style={{ position: 'relative' }}>
-          <button
-            style={styles.userBtn}
-            aria-label="User menu"
-            aria-expanded={userMenuOpen}
-            onClick={() => setUserMenuOpen(!userMenuOpen)}
-          >
-            <IconUser size={16} aria-hidden="true" />
-          </button>
-          {userMenuOpen && <UserMenu />}
-        </div>
+          {isFullscreen
+            ? <MinimizeIcon size={18} aria-hidden="true" />
+            : <MaximizeIcon size={18} aria-hidden="true" />}
+        </IconButton>
+      )}
+      <IconButton aria-label="Open player view" onClick={() => navigate('/player')} style={{ width: btnSize, height: btnSize }}>
+        <MusicIcon size={18} aria-hidden="true" />
+      </IconButton>
+      <div style={{ position: 'relative' }}>
+        <IconButton
+          aria-label={isKiosk ? 'Device menu' : 'User menu'}
+          aria-expanded={userMenuOpen}
+          data-user-menu-toggle
+          onClick={() => setUserMenuOpen(!userMenuOpen)}
+          style={{ width: btnSize, height: btnSize }}
+        >
+          {isKiosk ? <MonitorCogIcon size={18} aria-hidden="true" /> : <UserIcon size={18} aria-hidden="true" />}
+        </IconButton>
+        {userMenuOpen && <UserMenu />}
       </div>
     </header>
   )
@@ -71,35 +86,47 @@ const styles: Record<string, React.CSSProperties> = {
   header: {
     display: 'flex',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: '10px 16px',
-    borderBottom: '0.5px solid var(--border-tertiary)',
+    gap: 10,
+    padding: '8px 12px',
+    borderBottom: '1px solid var(--color-divider)',
     position: 'relative',
     flexShrink: 0,
-    background: 'var(--bg-primary)',
+    background: 'var(--color-bg)',
   },
   brand: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 8,
+    font: '600 20px var(--font-heading)',
+    letterSpacing: '0.08em',
+    textTransform: 'uppercase',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    minWidth: 0,
+  },
+  cueWide: {
+    fontFamily: 'var(--font-body)',
+    fontWeight: 400,
+    fontSize: 14,
+    letterSpacing: 0,
+    color: 'var(--color-neutral-700)',
+  },
+  cueNarrow: {
+    gap: 5,
+    padding: '0 9px',
+    fontFamily: 'var(--font-body)',
     fontWeight: 500,
-    fontSize: 15,
+    fontSize: 14,
+    letterSpacing: 0,
+    maxWidth: 150,
   },
-  actions: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 8,
-  },
-  userBtn: {
-    background: 'transparent',
-    border: '0.5px solid var(--border-tertiary)',
-    borderRadius: '50%',
-    width: 32,
-    height: 32,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    cursor: 'pointer',
-    color: 'var(--text-primary)',
+  cueName: { overflow: 'hidden', textOverflow: 'ellipsis' },
+  kioskTag: {
+    flexShrink: 0,
+    padding: '2px 7px',
+    font: '600 13px var(--font-heading)',
+    letterSpacing: '0.14em',
+    textTransform: 'uppercase',
+    color: 'var(--color-accent-700)',
+    border: '1px solid var(--color-accent-400)',
+    borderRadius: 'var(--radius-sm)',
   },
 }

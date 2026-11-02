@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { loginAsAdmin, openUserMenu } from './helpers'
+import { loginAsAdmin, openUserMenu, saveAdminSettings } from './helpers'
 
 test.describe('YouTube downloader modal', () => {
   test.beforeEach(async ({ page }) => {
@@ -64,8 +64,8 @@ test.describe('Convert downloads to preferred format', () => {
 
     await loginAsAdmin(page)
     await openUserMenu(page)
-    await page.getByRole('menuitem', { name: 'Settings' }).click()
-    const settings = page.getByRole('dialog', { name: 'Settings' })
+    await page.getByRole('menuitem', { name: 'Admin settings' }).click()
+    const settings = page.getByTestId('admin-view')
     await settings.getByRole('button', { name: 'Downloader', exact: true }).click()
 
     await expect(settings.getByText("14 downloaded files aren't in your preferred formats (9 video, 5 audio).")).toBeVisible()
@@ -75,5 +75,25 @@ test.describe('Convert downloads to preferred format', () => {
     await confirm.getByRole('button', { name: 'Convert 14 files' }).click()
     await expect.poll(() => started).toBe(true)
     await expect(confirm).not.toBeVisible()
+  })
+})
+
+test.describe('Cookies from browser', () => {
+  test('admin picks a browser and it saves', async ({ page }) => {
+    await loginAsAdmin(page)
+    await page.goto('/admin?tab=downloader')
+    const admin = page.getByTestId('admin-view')
+
+    const select = admin.getByLabel('Cookies from browser')
+    await expect(select).toBeEnabled()
+    await expect(select.locator('option[value="chrome"]')).toBeDisabled()
+    await expect(select.locator('option[value="edge"]')).toBeDisabled()
+    await select.selectOption('firefox')
+    await saveAdminSettings(page)
+
+    await page.reload()
+    await expect(admin.getByLabel('Cookies from browser')).toHaveValue('firefox')
+    await admin.getByLabel('Cookies from browser').selectOption('')
+    await saveAdminSettings(page)
   })
 })

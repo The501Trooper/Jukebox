@@ -1,60 +1,57 @@
-import { useRef, useState, useCallback, useEffect } from 'react'
+import { useRef, useState, useCallback, useEffect, useMemo } from 'react'
 
 const LETTERS = ['#', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K',
   'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z']
 
 interface AlphaScrubberProps {
   scrollContainerRef: React.RefObject<HTMLDivElement | null>
+  /** The artists the tree currently shows, used to dim letters with none */
   artists: { id: number; name: string }[]
   sortDir: 'asc' | 'desc'
 }
 
-export default function AlphaScrubber({ scrollContainerRef, artists: _artists, sortDir }: AlphaScrubberProps) {
+/** '#' for anything that doesn't start with A–Z, else the uppercase letter */
+function initialOf(name: string): string {
+  const c = name.trim().charAt(0).toUpperCase()
+  return c >= 'A' && c <= 'Z' ? c : '#'
+}
+
+// '#' sorts before A
+const rank = (letter: string) => (letter === '#' ? 0 : letter.charCodeAt(0) - 64)
+
+/**
+ * 26px A–Z rail beside the library tree. Tapping (or dragging over) a letter
+ * smooth-scrolls to the first artist at or after it in the current sort
+ * direction. Letters with no artists are dimmed.
+ */
+export default function AlphaScrubber({ scrollContainerRef, artists, sortDir }: AlphaScrubberProps) {
   const [activeLetter, setActiveLetter] = useState<string | null>(null)
   // bubbleTopPct: top position of bubble as percentage of strip height (0–100)
   const [bubbleTopPct, setBubbleTopPct] = useState(0)
-  const [hoveredLetter, setHoveredLetter] = useState<string | null>(null)
   const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const stripRef = useRef<HTMLDivElement>(null)
 
-  const letters = sortDir === 'desc' ? [...LETTERS].reverse() : LETTERS
+  const letters = useMemo(() => (sortDir === 'desc' ? [...LETTERS].reverse() : LETTERS), [sortDir])
+  const present = useMemo(() => new Set(artists.map((a) => initialOf(a.name))), [artists])
 
-  function scrollToLetter(letter: string) {
+  const scrollToLetter = useCallback((letter: string) => {
     const container = scrollContainerRef.current
     if (!container) return
     const rows = Array.from(container.querySelectorAll<HTMLElement>('[data-artist-name]'))
     if (rows.length === 0) return
 
-    let target: HTMLElement | null = null
+    // Rows are already in display order; take the first one at or past the
+    // letter in that direction, or the last row if the letter is past them all.
+    const want = rank(letter)
+    const target = rows.find((el) => {
+      const r = rank(initialOf(el.dataset.artistName ?? ''))
+      return sortDir === 'desc' ? r <= want : r >= want
+    }) ?? rows[rows.length - 1]
 
-    if (letter === '#') {
-      target = rows.find((el) => !/^[a-zA-Z]/.test(el.dataset.artistName ?? '')) ?? null
-      if (!target) target = sortDir === 'desc' ? rows[rows.length - 1] : rows[0]
-    } else {
-      target = rows.find((el) =>
-        (el.dataset.artistName ?? '').toUpperCase().startsWith(letter)
-      ) ?? null
+    target.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }, [scrollContainerRef, sortDir])
 
-      if (!target) {
-        const letterCode = letter.charCodeAt(0)
-        let best: HTMLElement | null = null
-        let bestDist = Infinity
-        for (const row of rows) {
-          const name = (row.dataset.artistName ?? '').toUpperCase()
-          if (!name) continue
-          const dist = Math.abs(name.charCodeAt(0) - letterCode)
-          if (dist < bestDist) { bestDist = dist; best = row }
-        }
-        target = best
-      }
-    }
-
-    if (target) {
-      target.scrollIntoView({ block: 'start', behavior: 'smooth' })
-    }
-  }
-
-  function letterFromY(clientY: number): { letter: string; topPct: number } | null {
+  const letterFromY = useCallback((clientY: number): { letter: string; topPct: number } | null => {
     const strip = stripRef.current
     if (!strip) return null
     const rect = strip.getBoundingClientRect()
@@ -63,135 +60,92 @@ export default function AlphaScrubber({ scrollContainerRef, artists: _artists, s
     // Center the bubble on the chosen letter slot
     const topPct = ((index + 0.5) / letters.length) * 100
     return { letter: letters[index], topPct }
-  }
+  }, [letters])
 
   const startFadeTimer = useCallback(() => {
     if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current)
     fadeTimerRef.current = setTimeout(() => setActiveLetter(null), 800)
   }, [])
 
-  // Wrap letterFromY in useCallback so it can be a dependency
-  const memoLetterFromY = useCallback(letterFromY, [letters])
+  useEffect(() => () => {
+    if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current)
+  }, [])
 
-  // Wrap scrollToLetter in useCallback so it can be a dependency
-  const memoScrollToLetter = useCallback(scrollToLetter, [sortDir])
+  function jump(letter: string, topPct: number) {
+    setActiveLetter(letter)
+    setBubbleTopPct(topPct)
+    scrollToLetter(letter)
+  }
 
   function handleClick(e: React.MouseEvent) {
-    const result = memoLetterFromY(e.clientY)
+    const result = letterFromY(e.clientY)
     if (!result) return
-    setActiveLetter(result.letter)
-    setBubbleTopPct(result.topPct)
-    memoScrollToLetter(result.letter)
+    jump(result.letter, result.topPct)
     startFadeTimer()
   }
 
   const handleTouchStart = useCallback((e: TouchEvent) => {
     e.preventDefault()
-    const touch = e.touches[0]
-    const result = memoLetterFromY(touch.clientY)
+    const result = letterFromY(e.touches[0].clientY)
     if (!result) return
     setActiveLetter(result.letter)
     setBubbleTopPct(result.topPct)
-    memoScrollToLetter(result.letter)
-  }, [memoLetterFromY, memoScrollToLetter])
+    scrollToLetter(result.letter)
+  }, [letterFromY, scrollToLetter])
 
   const handleTouchMove = useCallback((e: TouchEvent) => {
     e.preventDefault()
-    const touch = e.touches[0]
-    const result = memoLetterFromY(touch.clientY)
-    if (!result) return
-    if (result.letter !== activeLetter) {
-      setActiveLetter(result.letter)
-      setBubbleTopPct(result.topPct)
-      memoScrollToLetter(result.letter)
-    }
-  }, [activeLetter, memoLetterFromY, memoScrollToLetter])
-
-  const handleTouchEnd = useCallback(() => {
-    startFadeTimer()
-  }, [startFadeTimer])
+    const result = letterFromY(e.touches[0].clientY)
+    if (!result || result.letter === activeLetter) return
+    setActiveLetter(result.letter)
+    setBubbleTopPct(result.topPct)
+    scrollToLetter(result.letter)
+  }, [activeLetter, letterFromY, scrollToLetter])
 
   // Attach touch listeners imperatively with { passive: false } to allow preventDefault()
   useEffect(() => {
     const el = stripRef.current
     if (!el) return
-    el.addEventListener('touchstart', handleTouchStart as unknown as EventListener, { passive: false })
-    el.addEventListener('touchmove', handleTouchMove as unknown as EventListener, { passive: false })
-    el.addEventListener('touchend', handleTouchEnd as unknown as EventListener)
+    el.addEventListener('touchstart', handleTouchStart, { passive: false })
+    el.addEventListener('touchmove', handleTouchMove, { passive: false })
+    el.addEventListener('touchend', startFadeTimer)
     return () => {
-      el.removeEventListener('touchstart', handleTouchStart as unknown as EventListener)
-      el.removeEventListener('touchmove', handleTouchMove as unknown as EventListener)
-      el.removeEventListener('touchend', handleTouchEnd as unknown as EventListener)
+      el.removeEventListener('touchstart', handleTouchStart)
+      el.removeEventListener('touchmove', handleTouchMove)
+      el.removeEventListener('touchend', startFadeTimer)
     }
-  }, [handleTouchStart, handleTouchMove, handleTouchEnd])
+  }, [handleTouchStart, handleTouchMove, startFadeTimer])
 
   return (
     <div
       ref={stripRef}
       role="listbox"
       aria-label="Jump to letter"
-      style={{
-        position: 'relative',
-        flexShrink: 0,
-        width: 16,
-        height: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        paddingTop: 4,
-        paddingBottom: 4,
-        cursor: 'pointer',
-        userSelect: 'none',
-        WebkitUserSelect: 'none',
-      }}
+      data-testid="alpha-rail"
+      style={st.strip}
       onClick={handleClick}
     >
-      {/* Bubble label — position: absolute inside the strip, to its left */}
+      {/* Bubble label — to the left of the rail */}
       {activeLetter && (
-        <div
-          style={{
-            position: 'absolute',
-            top: `${bubbleTopPct}%`,
-            right: '100%',
-            transform: 'translateY(-50%)',
-            marginRight: 6,
-            width: 28,
-            height: 28,
-            borderRadius: 14,
-            background: 'var(--bg-secondary)',
-            color: 'var(--text-primary)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: 13,
-            fontWeight: 600,
-            pointerEvents: 'none',
-            boxShadow: '0 1px 4px rgba(0,0,0,0.3)',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {activeLetter}
-        </div>
+        <div style={{ ...st.bubble, top: `${bubbleTopPct}%` }}>{activeLetter}</div>
       )}
 
       {letters.map((letter) => {
         const isActive = activeLetter === letter
-        const isHovered = hoveredLetter === letter
+        const has = present.has(letter)
         return (
           <span
             key={letter}
             role="option"
             aria-label={`Jump to artists starting with ${letter === '#' ? 'symbol' : letter}`}
-            aria-selected={activeLetter === letter}
-            onMouseEnter={() => setHoveredLetter(letter)}
-            onMouseLeave={() => setHoveredLetter(null)}
+            aria-selected={isActive}
+            aria-disabled={!has || undefined}
+            className="alpha-letter"
             style={{
-              fontSize: isActive ? 11 : 10,
-              lineHeight: 1,
-              color: (isActive || isHovered) ? 'var(--text-primary)' : 'var(--text-secondary)',
-              fontWeight: isActive ? 600 : 400,
-              transition: 'color 0.1s, font-size 0.1s',
+              ...st.letter,
+              color: isActive ? 'var(--color-accent-700)' : has ? 'var(--color-text)' : 'var(--color-neutral-500)',
+              opacity: has || isActive ? 1 : 0.55,
+              fontWeight: isActive ? 700 : 600,
             }}
           >
             {letter}
@@ -200,4 +154,49 @@ export default function AlphaScrubber({ scrollContainerRef, artists: _artists, s
       })}
     </div>
   )
+}
+
+const st: Record<string, React.CSSProperties> = {
+  strip: {
+    position: 'relative',
+    flexShrink: 0,
+    width: 26,
+    height: '100%',
+    display: 'flex',
+    flexDirection: 'column',
+    justifyContent: 'space-between',
+    alignItems: 'stretch',
+    padding: '6px 0',
+    borderLeft: '1px solid var(--color-divider)',
+    cursor: 'pointer',
+    userSelect: 'none',
+    WebkitUserSelect: 'none',
+    touchAction: 'none',
+  },
+  letter: {
+    flex: 1,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 0,
+    font: '600 10.5px var(--font-heading)',
+    lineHeight: 1,
+  },
+  bubble: {
+    position: 'absolute',
+    right: '100%',
+    transform: 'translateY(-50%)',
+    marginRight: 8,
+    width: 36,
+    height: 36,
+    borderRadius: 'var(--radius-sm)',
+    background: 'var(--color-text)',
+    color: 'var(--color-bg)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    font: '600 18px var(--font-heading)',
+    pointerEvents: 'none',
+    boxShadow: 'var(--shadow-md)',
+  },
 }

@@ -145,6 +145,16 @@ async def test_search_media_titles(client, db_session):
 
 
 @pytest.mark.asyncio
+async def test_search_media_includes_album_title(client, db_session):
+    await seed_library(db_session)
+    r = await client.get("/api/library/search?q=Track")
+    by_title = {m["title"]: m for m in r.json()["media"]}
+    assert by_title["Track One"]["album_title"] == "First Album"
+    assert by_title["Track Three"]["album_title"] == "Second Album"
+    assert by_title["Orphan Track"]["album_title"] is None
+
+
+@pytest.mark.asyncio
 async def test_search_type_audio_only(client, db_session):
     await seed_library(db_session)
     r = await client.get("/api/library/search?q=Video&type=audio")

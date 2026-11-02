@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics>
+<meta name="design_doc_mode" content="canvas">
+<link rel="stylesheet" href="_ds/industry-5676b75e-0352-4123-8f6f-480dd1ed313b/styles.css">
+<script src="_ds/industry-5676b75e-0352-4123-8f6f-480dd1ed313b/_ds_bundle.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<style>
+body{margin:0;background:var(--color-bg);font-family:var(--font-body);color:var(--color-text)}
+a{color:var(--color-accent-700)}a:hover{color:var(--color-accent-800)}
+.dv-turn{padding:44px 48px 36px;border-bottom:1px solid var(--color-divider);scroll-margin-top:16px}
+.dv-thd{display:flex;align-items:baseline;gap:12px;margin:0 0 6px}
+.dv-tid{font:600 11px ui-monospace,Menlo,monospace;padding:3px 7px;background:var(--color-text);color:var(--color-bg);text-decoration:none}
+.dv-tname{font:600 28px/1.1 var(--font-heading);letter-spacing:.01em;text-transform:uppercase}
+.dv-sub{font:15px/1.5 var(--font-body);color:var(--color-neutral-700);max-width:820px;margin:0 0 26px;text-wrap:pretty}
+.dv-group{font:600 13px var(--font-heading);letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700);margin:34px 0 14px}
+.dv-opts{display:flex;flex-wrap:wrap;gap:36px;align-items:flex-start}
+.dv-opt{flex:none;display:flex;flex-direction:column;gap:10px;scroll-margin-top:16px;max-width:100%}
+.dv-oid{font:600 10.5px ui-monospace,Menlo,monospace;padding:3px 7px;background:var(--color-accent-200);color:var(--color-accent-900);text-decoration:none}
+.dv-olabel{display:flex;align-items:baseline;gap:8px;font:600 17px/1.2 var(--font-heading);text-transform:uppercase;letter-spacing:.03em}
+.dv-note{font:13.5px/1.5 var(--font-body);color:var(--color-neutral-700);max-width:520px;margin:0;text-wrap:pretty}
+.dv-card{max-width:100%;overflow:hidden;border:1px solid var(--color-divider);box-shadow:var(--shadow-sm)}
+.dv-opt:target .dv-oid{background:var(--color-accent);color:var(--color-bg)}
+.dv-next{margin:28px 0 0;font:13px/1.5 var(--font-body);color:var(--color-neutral-700)}
+</style>
+</helmet>
+
+<section class="dv-turn" id="t3">
+<div class="dv-thd"><a class="dv-tid" href="#t3">3</a><span class="dv-tname">Riffs on <a class="dv-oid" href="#2b">2b</a> + <a class="dv-oid" href="#2e">2e</a></span></div>
+<p class="dv-sub">Takes the queue-as-stage Jukebox and the lower-third Player forward together: 2b in dark mode for a guest, 2b's mobile library and search states, and an audio Player that uses 2e's grammar so both Player modes match.</p>
+<div class="dv-opts">
+
+<div class="dv-opt" id="3a">
+<div class="dv-olabel"><a class="dv-oid" href="#3a">3a</a>2b · dark · Guest</div>
+<p class="dv-note">The same stage in dark mode. Guests see playback status but get no controls; the space shows who's in the queue instead. A "Sign in for more" link sits where controls would be.</p>
+<div class="dv-card" style="width:900px;height:580px;display:flex;flex-direction:column;background:var(--color-accent-900);color:var(--color-bg);font-size:14px">
+  <div style="display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid color-mix(in srgb,var(--color-bg) 16%,transparent)">
+    <span style="font:600 20px var(--font-heading);letter-spacing:.08em">JUKEBOX</span><span style="flex:1"></span>
+    <span style="font-size:12.5px;color:var(--color-accent-200);display:flex;align-items:center;gap:6px"><i class="ti ti-volume-off" style="font-size:15px"></i>This screen is silent. Sound plays on the <b style="font-weight:600;color:var(--color-bg)">Living Room TV</b></span>
+    <button class="btn btn-icon" aria-label="Account" style="width:36px;height:36px;border:1px solid color-mix(in srgb,var(--color-bg) 25%,transparent);color:var(--color-bg)"><i class="ti ti-user" style="font-size:17px"></i></button>
+  </div>
+  <div style="flex:1;display:grid;grid-template-columns:5fr 7fr;min-height:0">
+    <div style="display:flex;flex-direction:column;border-right:1px solid color-mix(in srgb,var(--color-bg) 16%,transparent);min-height:0">
+      <div style="padding:14px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid color-mix(in srgb,var(--color-bg) 16%,transparent)">
+        <div style="display:flex;align-items:center;gap:8px;border:1px solid var(--color-accent-300);padding:10px 12px;font-size:15px;color:var(--color-accent-300)"><i class="ti ti-search" style="font-size:17px;color:var(--color-bg)"></i>Search songs, artists, albums…</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;font-size:12px">
+          <span style="padding:3px 8px;background:var(--color-accent-400);color:var(--color-accent-900)">All</span><span style="padding:3px 8px;border:1px solid color-mix(in srgb,var(--color-bg) 25%,transparent)">Title</span><span style="padding:3px 8px;border:1px solid color-mix(in srgb,var(--color-bg) 25%,transparent)">Artist</span><span style="padding:3px 8px;border:1px solid color-mix(in srgb,var(--color-bg) 25%,transparent)">Album</span><span style="padding:3px 8px;border:1px solid color-mix(in srgb,var(--color-bg) 25%,transparent)">Genre ▾</span><span style="padding:3px 8px;border:1px solid color-mix(in srgb,var(--color-bg) 25%,transparent)">Decade ▾</span>
+        </div>
+      </div>
+      <div style="flex:1;padding:4px 14px;overflow:hidden">
+        <div style="font:600 11px var(--font-heading);letter-spacing:.14em;color:var(--color-accent-300);padding:10px 0 4px">ARTISTS · 412</div>
+        <sc-for list="{{ artistsLong }}" as="a" hint-placeholder-count="8">
+          <div style="display:flex;align-items:center;gap:8px;min-height:42px;border-bottom:1px solid color-mix(in srgb,var(--color-bg) 12%,transparent)"><i class="ti ti-chevron-right" style="font-size:14px;color:var(--color-accent-300)"></i><span style="flex:1;font-weight:600">{{ a }}</span></div>
+        </sc-for>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;min-height:0">
+      <div class="blueprint" style="margin:18px;padding:16px;display:grid;grid-template-columns:132px minmax(0,1fr);gap:18px;align-items:end;border-color:color-mix(in srgb,var(--color-bg) 22%,transparent)"><i class="corner tl" style="color:var(--color-accent-300)"></i><i class="corner tr" style="color:var(--color-accent-300)"></i><i class="corner bl" style="color:var(--color-accent-300)"></i><i class="corner br" style="color:var(--color-accent-300)"></i>
+        <div style="width:132px;height:132px;border:1px solid color-mix(in srgb,var(--color-bg) 22%,transparent);background:var(--color-accent-800);display:flex;align-items:center;justify-content:center;color:var(--color-accent-400)"><i class="ti ti-disc" style="font-size:44px"></i></div>
+        <div style="display:flex;flex-direction:column;gap:4px;min-width:0">
+          <div style="font:600 11px var(--font-heading);letter-spacing:.14em;color:var(--color-accent-300)">NOW PLAYING · ADDED BY SAM</div>
+          <div style="font:600 38px/1 var(--font-heading)">Pink Moon</div>
+          <div style="font-size:14px;color:var(--color-accent-200)">Nick Drake · Pink Moon</div>
+          <div style="display:flex;align-items:center;gap:10px;margin-top:8px;font-size:11px;color:var(--color-accent-300)"><span>1:12</span><div style="flex:1;height:3px;background:color-mix(in srgb,var(--color-bg) 18%,transparent);position:relative"><div style="position:absolute;inset:0 42% 0 0;background:var(--color-accent-400)"></div></div><span>2:04</span></div>
+          <div style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;color:var(--color-accent-200)"><i class="ti ti-lock" style="font-size:14px"></i>Playback controls need an Advanced account. <a href="#3a" style="color:var(--color-bg);font-weight:600">Sign in</a></div>
+        </div>
+      </div>
+      <div style="padding:0 18px;display:flex;justify-content:space-between;align-items:center"><span style="font:600 13px var(--font-heading);letter-spacing:.14em">UP NEXT · 5 · 24 MIN</span><span style="font-size:12px;color:var(--color-accent-300)">You can add 3 more songs this hour</span></div>
+      <div style="flex:1;padding:4px 18px;overflow:hidden">
+        <sc-for list="{{ queue }}" as="q" hint-placeholder-count="5">
+          <div style="display:grid;grid-template-columns:32px minmax(0,1fr) auto 48px;gap:10px;align-items:center;min-height:50px;border-bottom:1px solid color-mix(in srgb,var(--color-bg) 12%,transparent)">
+            <span style="font:600 18px var(--font-heading);color:var(--color-accent-400)">{{ q.num }}</span>
+            <div style="min-width:0"><div style="font-weight:600;font-size:14px">{{ q.t }}</div><div style="font-size:12px;color:var(--color-accent-200)">{{ q.a }}</div></div>
+            <span style="font-size:12px;color:var(--color-accent-200);display:flex;gap:4px;align-items:center"><i class="ti ti-user" style="font-size:13px"></i>{{ q.by }}</span>
+            <span style="font-size:12px;color:var(--color-accent-300);text-align:right">{{ q.d }}</span>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<div class="dv-opt" id="3b">
+<div class="dv-olabel"><a class="dv-oid" href="#3b">3b</a>2b · mobile · Library + Search</div>
+<p class="dv-note">The tabs 2b didn't show. On Library and Search, Now Playing shrinks to a slim bar above the tab bar; tapping it goes back to Queue. Adding a song shows a confirmation with its queue position ("#6 · about 24 min").</p>
+<div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap">
+<div class="dv-card" style="width:320px;height:640px;display:flex;flex-direction:column;background:var(--color-bg);font-size:14px;position:relative">
+  <div style="display:flex;align-items:center;padding:10px 12px;border-bottom:1px solid var(--color-divider)"><span style="font:600 18px var(--font-heading);letter-spacing:.08em">LIBRARY</span><span style="flex:1"></span><button class="btn btn-secondary btn-icon" aria-label="Account" style="width:36px;height:36px"><i class="ti ti-user" style="font-size:16px"></i></button></div>
+  <div style="display:flex;min-height:0;flex:1">
+    <div style="flex:1;padding:0 12px;overflow:hidden">
+      <div style="display:flex;align-items:center;gap:6px;min-height:48px;font-weight:600;border-bottom:1px solid var(--color-divider)"><i class="ti ti-chevron-down" style="font-size:14px;color:var(--color-neutral-600)"></i>Nick Drake</div>
+      <div style="display:flex;align-items:center;gap:8px;min-height:44px;padding-left:18px"><span style="width:22px;height:22px;border:1px solid var(--color-divider);background:var(--color-accent-100)"></span><span style="flex:1">Pink Moon</span><span style="font-size:12px;color:var(--color-neutral-600)">1972</span></div>
+      <sc-for list="{{ tracks }}" as="t" hint-placeholder-count="4">
+        <div style="display:flex;align-items:center;gap:8px;min-height:50px;padding-left:22px;border-bottom:1px solid var(--color-divider)"><span style="width:16px;font-size:12px;color:var(--color-neutral-600)">{{ t.n }}</span><span style="flex:1">{{ t.title }}</span><button class="btn btn-secondary btn-icon" aria-label="Add to queue" style="width:44px;height:44px"><i class="ti ti-plus" style="font-size:16px"></i></button></div>
+      </sc-for>
+      <sc-for list="{{ artists }}" as="a" hint-placeholder-count="3">
+        <div style="display:flex;align-items:center;gap:6px;min-height:48px;font-weight:600;border-bottom:1px solid var(--color-divider)"><i class="ti ti-chevron-right" style="font-size:14px;color:var(--color-neutral-600)"></i>{{ a }}</div>
+      </sc-for>
+    </div>
+    <div style="width:22px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:8px 0;font:600 11px var(--font-heading);color:var(--color-neutral-700)"><sc-for list="{{ letters }}" as="l" hint-placeholder-count="14"><span>{{ l }}</span></sc-for></div>
+  </div>
+  <div style="position:absolute;left:12px;right:12px;bottom:128px;background:var(--color-text);color:var(--color-bg);padding:10px 12px;display:flex;align-items:center;gap:10px;font-size:13px;box-shadow:var(--shadow-md)"><i class="ti ti-check" style="font-size:16px;color:var(--color-accent-300)"></i><span style="flex:1"><b style="font-weight:600">Road</b> added · #6, about 24 min</span><span style="color:var(--color-accent-300);font-weight:600">Undo</span></div>
+  <div style="display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--color-text);background:var(--color-surface)">
+    <div style="width:36px;height:36px;border:1px solid var(--color-divider);background:var(--color-accent-100);display:flex;align-items:center;justify-content:center;color:var(--color-accent)"><i class="ti ti-disc" style="font-size:17px"></i></div>
+    <div style="flex:1;min-width:0"><div style="font:600 15px/1.05 var(--font-heading)">Pink Moon</div><div style="font-size:11.5px;color:var(--color-neutral-700)">Nick Drake · on Living Room TV</div></div>
+    <i class="ti ti-chevron-up" style="font-size:18px;color:var(--color-neutral-700)"></i>
+  </div>
+  <div style="height:2px;background:var(--color-divider);position:relative"><div style="position:absolute;inset:0 42% 0 0;background:var(--color-accent)"></div></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;border-top:1px solid var(--color-divider)">
+    <div style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px;font-size:11px;color:var(--color-neutral-700)"><i class="ti ti-list-numbers" style="font-size:20px"></i>Queue · 5</div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px;font-size:11px;color:var(--color-neutral-700)"><i class="ti ti-search" style="font-size:20px"></i>Search</div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px;font-size:11px;color:var(--color-accent-800);border-top:2px solid var(--color-accent);margin-top:-1px"><i class="ti ti-books" style="font-size:20px"></i>Library</div>
+  </div>
+</div>
+
+<div class="dv-card" style="width:320px;height:640px;display:flex;flex-direction:column;background:var(--color-bg);font-size:14px">
+  <div style="padding:10px 12px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--color-divider)">
+    <div style="display:flex;align-items:center;gap:8px;border:1px solid var(--color-text);padding:0 10px;height:44px"><i class="ti ti-search" style="font-size:17px"></i><span style="flex:1">moon</span><i class="ti ti-x" style="font-size:16px;color:var(--color-neutral-600)"></i></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="tag tag-accent">All</span><span class="tag tag-outline">Title</span><span class="tag tag-outline">Artist</span><span class="tag tag-outline">Album</span><span class="tag tag-outline">Filters</span></div>
+  </div>
+  <div style="flex:1;padding:0 12px;overflow:hidden">
+    <div style="font:600 11px var(--font-heading);letter-spacing:.14em;color:var(--color-neutral-600);padding:12px 0 4px">ALBUMS · 2</div>
+    <div style="display:flex;align-items:center;gap:10px;min-height:50px;border-bottom:1px solid var(--color-divider)"><span style="width:32px;height:32px;border:1px solid var(--color-divider);background:var(--color-accent-100)"></span><div style="flex:1"><div style="font-weight:600">Pink Moon</div><div style="font-size:12px;color:var(--color-neutral-700)">Nick Drake</div></div><i class="ti ti-chevron-right" style="font-size:16px;color:var(--color-neutral-600)"></i></div>
+    <div style="display:flex;align-items:center;gap:10px;min-height:50px;border-bottom:1px solid var(--color-divider)"><span style="width:32px;height:32px;border:1px solid var(--color-divider);background:var(--color-accent-100)"></span><div style="flex:1"><div style="font-weight:600">Harvest Moon</div><div style="font-size:12px;color:var(--color-neutral-700)">Neil Young</div></div><i class="ti ti-chevron-right" style="font-size:16px;color:var(--color-neutral-600)"></i></div>
+    <div style="font:600 11px var(--font-heading);letter-spacing:.14em;color:var(--color-neutral-600);padding:14px 0 4px">TRACKS · 3</div>
+    <div style="display:flex;align-items:center;gap:10px;min-height:52px;border-bottom:1px solid var(--color-divider);background:var(--color-accent-100);margin:0 -12px;padding:0 12px"><i class="ti ti-volume" style="font-size:16px;color:var(--color-accent-700)"></i><div style="flex:1"><div style="font-weight:600;color:var(--color-accent-800)">Pink Moon</div><div style="font-size:12px;color:var(--color-accent-700)">Nick Drake · Now playing</div></div></div>
+    <div style="display:flex;align-items:center;gap:10px;min-height:52px;border-bottom:1px solid var(--color-divider)"><i class="ti ti-music" style="font-size:16px;color:var(--color-neutral-600)"></i><div style="flex:1"><div style="font-weight:600">Harvest Moon</div><div style="font-size:12px;color:var(--color-neutral-700)">Neil Young · In queue #1</div></div><span class="tag tag-neutral" style="font-size:11px">Queued</span></div>
+    <div style="display:flex;align-items:center;gap:10px;min-height:52px;border-bottom:1px solid var(--color-divider)"><i class="ti ti-music" style="font-size:16px;color:var(--color-neutral-600)"></i><div style="flex:1"><div style="font-weight:600">Moonlight Mile</div><div style="font-size:12px;color:var(--color-neutral-700)">The Rolling Stones · 5:56</div></div><button class="btn btn-secondary btn-icon" aria-label="Add to queue" style="width:44px;height:44px"><i class="ti ti-plus" style="font-size:16px"></i></button></div>
+    <div style="font:600 11px var(--font-heading);letter-spacing:.14em;color:var(--color-neutral-600);padding:14px 0 4px">VIDEOS · 1</div>
+    <div style="display:flex;align-items:center;gap:10px;min-height:52px;border-bottom:1px solid var(--color-divider)"><i class="ti ti-video" style="font-size:16px;color:var(--color-neutral-600)"></i><div style="flex:1"><div style="font-weight:600">Man on the Moon</div><div style="font-size:12px;color:var(--color-neutral-700)">R.E.M. · 5:13</div></div><button class="btn btn-secondary btn-icon" aria-label="Add to queue" style="width:44px;height:44px"><i class="ti ti-plus" style="font-size:16px"></i></button></div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;border-top:1px solid var(--color-divider)">
+    <div style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px;font-size:11px;color:var(--color-neutral-700)"><i class="ti ti-list-numbers" style="font-size:20px"></i>Queue · 5</div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px;font-size:11px;color:var(--color-accent-800);border-top:2px solid var(--color-accent);margin-top:-1px"><i class="ti ti-search" style="font-size:20px"></i>Search</div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px;font-size:11px;color:var(--color-neutral-700)"><i class="ti ti-books" style="font-size:20px"></i>Library</div>
+  </div>
+</div>
+</div>
+</div>
+
+<div class="dv-opt" id="3c">
+<div class="dv-olabel"><a class="dv-oid" href="#3c">3c</a>Player · audio in 2e's grammar</div>
+<p class="dv-note">Audio uses the same lower-third as video, so the TV feels like one system. The cover plate stays up at the top right. The title card holds for the whole track, since there's no video to see, and the Up Next card slides in for the last 15 s, as in <a class="dv-oid" href="#2e">2e</a>.</p>
+<div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap">
+<div class="dv-card" style="width:800px;height:450px;background:var(--color-accent-900);color:var(--color-bg);position:relative">
+  <div style="position:absolute;top:44px;right:48px;width:250px;height:250px;border:1px solid color-mix(in srgb,var(--color-bg) 25%,transparent);background:var(--color-accent-800);display:flex;align-items:center;justify-content:center;color:var(--color-accent-400)"><i class="ti ti-disc" style="font-size:90px"></i></div>
+  <div style="position:absolute;left:48px;bottom:56px;display:flex;flex-direction:column;gap:6px;border-left:3px solid var(--color-accent-400);padding-left:18px;max-width:420px">
+    <div style="font:600 13px var(--font-heading);letter-spacing:.2em;color:var(--color-accent-200)">ADDED BY SAM</div>
+    <div style="font:600 72px/0.92 var(--font-heading)">Pink Moon</div>
+    <div style="font-size:24px;color:var(--color-accent-100)">Nick Drake · Pink Moon</div>
+  </div>
+  <div style="position:absolute;left:0;bottom:0;height:3px;width:58%;background:var(--color-accent-400)"></div>
+  <div style="position:absolute;left:0;right:0;bottom:0;height:3px;background:color-mix(in srgb,var(--color-bg) 12%,transparent)"></div>
+</div>
+<div class="dv-card" style="width:800px;height:450px;background:var(--color-accent-900);color:var(--color-bg);position:relative">
+  <div style="position:absolute;top:44px;right:48px;width:250px;height:250px;border:1px solid color-mix(in srgb,var(--color-bg) 25%,transparent);background:var(--color-accent-800);display:flex;align-items:center;justify-content:center;color:var(--color-accent-400)"><i class="ti ti-disc" style="font-size:90px"></i></div>
+  <div style="position:absolute;left:48px;bottom:56px;display:flex;flex-direction:column;gap:6px;border-left:3px solid var(--color-accent-400);padding-left:18px;max-width:420px">
+    <div style="font:600 13px var(--font-heading);letter-spacing:.2em;color:var(--color-accent-200)">ADDED BY SAM</div>
+    <div style="font:600 72px/0.92 var(--font-heading)">Pink Moon</div>
+    <div style="font-size:24px;color:var(--color-accent-100)">Nick Drake · Pink Moon</div>
+  </div>
+  <div style="position:absolute;right:48px;bottom:56px;width:250px;padding:12px 16px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.25);font-size:17px;line-height:1.35"><div style="font:600 12px var(--font-heading);letter-spacing:.2em;color:var(--color-accent-300)">UP NEXT · ADDED BY SAM</div>Harvest Moon<div style="font-size:14px;color:var(--color-accent-200)">Neil Young</div></div>
+  <div style="position:absolute;left:0;bottom:0;height:3px;width:94%;background:var(--color-accent-400)"></div>
+  <div style="position:absolute;left:0;right:0;bottom:0;height:3px;background:color-mix(in srgb,var(--color-bg) 12%,transparent)"></div>
+</div>
+</div>
+</div>
+</div>
+<p class="dv-next">Try next: "build <a class="dv-oid" href="#3a">3a</a>/<a class="dv-oid" href="#3b">3b</a> as a clickable prototype" · "show 2b on the kiosk at 24 in." · "animate the <a class="dv-oid" href="#3c">3c</a> track change"</p>
+</section>
+
+<section class="dv-turn" id="t2">
+<div class="dv-thd"><a class="dv-tid" href="#t2">2</a><span class="dv-tname">Directions</span></div>
+<p class="dv-sub">Three Jukebox directions built on <a class="dv-oid" href="#1a">1a</a>, plus the Player, a menu reorganized by role, and ways to show "this device is a remote". All in the Industry grammar: hairline frames, steel accent, condensed type. Icons are still Tabler, so they stay compatible with the codebase.</p>
+
+<div class="dv-group">Jukebox · desktop + mobile</div>
+<div class="dv-opts">
+
+<div class="dv-opt" id="2a">
+<div class="dv-olabel"><a class="dv-oid" href="#2a">2a</a>Control desk: on-air strip up top</div>
+<p class="dv-note">Keeps today's Library | Queue split. Now Playing moves from the bottom bar into a strip under the header, as a "monitor" of what the room hears. A destination chip in the header ("Remote → Living Room TV") is always visible. The strip says it runs ~2 s ahead of the speakers.</p>
+<div style="display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap">
+<div class="dv-card" style="width:900px;height:580px;display:flex;flex-direction:column;background:var(--color-bg);font-size:14px">
+  <div style="display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--color-divider)">
+    <span style="font:600 20px var(--font-heading);letter-spacing:.08em;text-transform:uppercase">Jukebox</span>
+    <span style="display:flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--color-divider);font-size:12.5px;color:var(--color-neutral-800)"><i class="ti ti-device-mobile" style="font-size:15px"></i>Remote<i class="ti ti-arrow-right" style="font-size:13px;color:var(--color-accent)"></i><i class="ti ti-device-tv" style="font-size:15px;color:var(--color-accent-700)"></i><b style="font-weight:600;color:var(--color-accent-800)">Living Room TV</b></span>
+    <span style="flex:1"></span>
+    <button class="btn btn-secondary btn-icon" aria-label="Account" style="width:36px;height:36px"><i class="ti ti-user" style="font-size:17px"></i></button>
+  </div>
+  <div style="display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:16px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--color-divider);background:var(--color-surface)">
+    <div style="width:72px;height:72px;border:1px solid var(--color-divider);display:flex;align-items:center;justify-content:center;color:var(--color-accent);background:var(--color-accent-100)"><i class="ti ti-disc" style="font-size:28px"></i></div>
+    <div style="min-width:0;display:flex;flex-direction:column;gap:3px">
+      <div style="display:flex;gap:8px;align-items:center;font:600 11px var(--font-heading);letter-spacing:.14em;color:var(--color-accent-700)"><span style="width:7px;height:7px;background:var(--color-accent)"></span>ON AIR · ADDED BY SAM</div>
+      <div style="font:600 24px/1.05 var(--font-heading)">Pink Moon</div>
+      <div style="font-size:13px;color:var(--color-neutral-700)">Nick Drake · Pink Moon</div>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:4px;font-size:11px;color:var(--color-neutral-600)"><span>1:12</span><div style="flex:1;height:3px;background:var(--color-divider);position:relative"><div style="position:absolute;inset:0 42% 0 0;background:var(--color-accent)"></div></div><span>2:04</span><span style="color:var(--color-neutral-600)">· speakers ~2 s behind</span></div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <button class="btn btn-primary blueprint btn-icon" aria-label="Pause" style="width:44px;height:44px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="ti ti-player-pause" style="font-size:20px"></i></button>
+      <button class="btn btn-secondary btn-icon" aria-label="Skip" style="width:44px;height:44px"><i class="ti ti-player-skip-forward" style="font-size:19px"></i></button>
+      <button class="btn btn-secondary" aria-label="Speaker volume" style="height:44px;gap:6px;font-size:12px"><i class="ti ti-device-tv" style="font-size:16px"></i>62%</button>
+    </div>
+  </div>
+  <div style="flex:1;display:grid;grid-template-columns:1fr 1fr;min-height:0">
+    <div style="display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--color-divider)">
+      <div style="padding:12px 14px 10px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--color-divider)">
+        <div style="display:flex;justify-content:space-between;align-items:center"><span style="font:600 13px var(--font-heading);letter-spacing:.14em">LIBRARY</span><button class="btn btn-ghost" style="font-size:12px;gap:4px;padding:2px 6px"><i class="ti ti-download" style="font-size:14px"></i>YouTube</button></div>
+        <div style="display:flex;gap:6px">
+          <div style="flex:1;display:flex;align-items:center;gap:6px;border:1px solid var(--color-divider);padding:6px 8px;color:var(--color-neutral-600);font-size:13px"><i class="ti ti-search" style="font-size:14px"></i>Search</div>
+          <div class="seg" style="font-size:12px"><span class="seg-opt" style="padding:5px 9px;background:var(--color-accent);color:var(--color-bg)">All</span><span class="seg-opt" style="padding:5px 9px">Audio</span><span class="seg-opt" style="padding:5px 9px">Video</span></div>
+          <button class="btn btn-secondary btn-icon" aria-label="Filters" style="width:32px;height:32px"><i class="ti ti-adjustments" style="font-size:15px"></i></button>
+        </div>
+      </div>
+      <div style="flex:1;display:flex;min-height:0">
+        <div style="flex:1;padding:4px 10px;overflow:hidden">
+          <div style="display:flex;align-items:center;gap:6px;min-height:40px;font-weight:600"><i class="ti ti-chevron-down" style="font-size:14px;color:var(--color-neutral-600)"></i>Nick Drake</div>
+          <div style="display:flex;align-items:center;gap:6px;min-height:36px;padding-left:18px"><i class="ti ti-chevron-down" style="font-size:14px;color:var(--color-neutral-600)"></i><span style="width:18px;height:18px;border:1px solid var(--color-divider);background:var(--color-accent-100)"></span>Pink Moon</div>
+          <sc-for list="{{ tracks }}" as="t" hint-placeholder-count="4">
+            <div style="display:flex;align-items:center;gap:8px;min-height:38px;padding-left:40px;border-bottom:1px solid var(--color-divider)">
+              <span style="width:16px;font-size:12px;color:var(--color-neutral-600)">{{ t.n }}</span><span style="flex:1;font-size:13.5px">{{ t.title }}</span><span style="font-size:12px;color:var(--color-neutral-600)">{{ t.d }}</span>
+              <button class="btn btn-secondary btn-icon" aria-label="Add to queue" style="width:28px;height:28px"><i class="ti ti-plus" style="font-size:13px"></i></button>
+            </div>
+          </sc-for>
+          <sc-for list="{{ artists }}" as="a" hint-placeholder-count="5">
+            <div style="display:flex;align-items:center;gap:6px;min-height:40px;font-weight:600;border-bottom:1px solid var(--color-divider)"><i class="ti ti-chevron-right" style="font-size:14px;color:var(--color-neutral-600)"></i>{{ a }}</div>
+          </sc-for>
+        </div>
+        <div style="width:18px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:6px 0;font-size:9.5px;color:var(--color-neutral-600)"><sc-for list="{{ letters }}" as="l" hint-placeholder-count="14"><span>{{ l }}</span></sc-for></div>
+      </div>
+    </div>
+    <div style="padding:12px 14px;display:flex;flex-direction:column;gap:4px;min-height:0;overflow:hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="font:600 13px var(--font-heading);letter-spacing:.14em">UP NEXT · 5</span><div style="display:flex;gap:4px"><button class="btn btn-ghost" style="font-size:12px;gap:4px;padding:2px 6px"><i class="ti ti-playlist" style="font-size:14px"></i>Playlists</button><button class="btn btn-ghost btn-icon" aria-label="Clear queue" style="width:28px;height:28px"><i class="ti ti-trash" style="font-size:14px"></i></button></div></div>
+      <sc-for list="{{ queue }}" as="q" hint-placeholder-count="5">
+        <div style="display:flex;align-items:center;gap:10px;min-height:52px;border-bottom:1px solid var(--color-divider)">
+          <i class="ti ti-grip-vertical" style="font-size:14px;color:var(--color-neutral-500)"></i>
+          <span style="width:34px;height:34px;border:1px solid var(--color-divider);background:var(--color-accent-100);display:flex;align-items:center;justify-content:center;color:var(--color-accent)"><i class="{{ q.icon }}" style="font-size:15px"></i></span>
+          <div style="flex:1;min-width:0"><div style="font-weight:600;font-size:13.5px">{{ q.t }}</div><div style="font-size:12px;color:var(--color-neutral-700)">{{ q.a }} · {{ q.d }}</div></div>
+          <span class="tag tag-outline" style="font-size:11px">{{ q.by }}</span>
+          <button class="btn btn-ghost btn-icon" aria-label="Remove" style="width:28px;height:28px;color:var(--color-neutral-700)"><i class="ti ti-x" style="font-size:14px"></i></button>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+</div>
+
+<div class="dv-card" style="width:320px;height:640px;display:flex;flex-direction:column;background:var(--color-bg);font-size:14px">
+  <div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--color-divider)">
+    <span style="font:600 18px var(--font-heading);letter-spacing:.08em">JUKEBOX</span><span style="flex:1"></span>
+    <span style="display:flex;align-items:center;gap:4px;padding:3px 8px;border:1px solid var(--color-divider);font-size:11.5px"><i class="ti ti-device-tv" style="font-size:14px;color:var(--color-accent-700)"></i>Living Room</span>
+    <button class="btn btn-secondary btn-icon" aria-label="Account" style="width:36px;height:36px"><i class="ti ti-user" style="font-size:16px"></i></button>
+  </div>
+  <div style="display:grid;grid-template-columns:52px minmax(0,1fr) 44px;gap:10px;align-items:center;padding:10px 12px;background:var(--color-surface);border-bottom:1px solid var(--color-divider)">
+    <div style="width:52px;height:52px;border:1px solid var(--color-divider);background:var(--color-accent-100);display:flex;align-items:center;justify-content:center;color:var(--color-accent)"><i class="ti ti-disc" style="font-size:22px"></i></div>
+    <div style="min-width:0"><div style="font:600 10px var(--font-heading);letter-spacing:.14em;color:var(--color-accent-700)">ON AIR</div><div style="font:600 19px/1.05 var(--font-heading)">Pink Moon</div><div style="font-size:12px;color:var(--color-neutral-700)">Nick Drake</div></div>
+    <button class="btn btn-primary blueprint btn-icon" aria-label="Pause" style="width:44px;height:44px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="ti ti-player-pause" style="font-size:19px"></i></button>
+    <div style="grid-column:1 / -1;height:3px;background:var(--color-divider);position:relative"><div style="position:absolute;inset:0 42% 0 0;background:var(--color-accent)"></div></div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--color-divider)">
+    <div style="text-align:center;padding:12px;font:600 14px var(--font-heading);letter-spacing:.1em;color:var(--color-neutral-600)">LIBRARY</div>
+    <div style="text-align:center;padding:12px;font:600 14px var(--font-heading);letter-spacing:.1em;border-bottom:2px solid var(--color-accent)">QUEUE · 5</div>
+  </div>
+  <div style="flex:1;padding:4px 12px;overflow:hidden">
+    <sc-for list="{{ queue }}" as="q" hint-placeholder-count="5">
+      <div style="display:flex;align-items:center;gap:10px;min-height:58px;border-bottom:1px solid var(--color-divider)">
+        <i class="ti ti-grip-vertical" style="font-size:15px;color:var(--color-neutral-500)"></i>
+        <div style="flex:1;min-width:0"><div style="font-weight:600;font-size:14px">{{ q.t }}</div><div style="font-size:12px;color:var(--color-neutral-700)">{{ q.a }} · by {{ q.by }}</div></div>
+        <button class="btn btn-ghost btn-icon" aria-label="Remove" style="width:44px;height:44px;color:var(--color-neutral-700)"><i class="ti ti-x" style="font-size:16px"></i></button>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</div>
+</div>
+
+<div class="dv-opt" id="2b">
+<div class="dv-olabel"><a class="dv-oid" href="#2b">2b</a>Queue as the stage</div>
+<p class="dv-note">The shared queue is what this app is really about, so it gets the bigger column. Now Playing is the head of that list, with numbered tickets below it. The library becomes a search-first tool: search, then scope and filters as chips, with the tree below. On mobile, Now Playing opens the Queue tab. On the Library tab it collapses into a slim bar.</p>
+<div style="display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap">
+<div class="dv-card" style="width:900px;height:580px;display:flex;flex-direction:column;background:var(--color-bg);font-size:14px">
+  <div style="display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--color-divider)">
+    <span style="font:600 20px var(--font-heading);letter-spacing:.08em">JUKEBOX</span>
+    <span style="flex:1"></span>
+    <span style="font-size:12.5px;color:var(--color-neutral-700);display:flex;align-items:center;gap:6px"><i class="ti ti-volume-off" style="font-size:15px"></i>This screen is silent. Sound plays on the <b style="font-weight:600;color:var(--color-accent-800)">Living Room TV</b></span>
+    <button class="btn btn-secondary btn-icon" aria-label="Account" style="width:36px;height:36px"><i class="ti ti-user" style="font-size:17px"></i></button>
+  </div>
+  <div style="flex:1;display:grid;grid-template-columns:5fr 7fr;min-height:0">
+    <div style="display:flex;flex-direction:column;border-right:1px solid var(--color-divider);min-height:0">
+      <div style="padding:14px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid var(--color-divider)">
+        <div style="display:flex;align-items:center;gap:8px;border:1px solid var(--color-text);padding:10px 12px;font-size:15px;color:var(--color-neutral-600)"><i class="ti ti-search" style="font-size:17px;color:var(--color-text)"></i>Search songs, artists, albums…</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <span class="tag tag-accent">All</span><span class="tag tag-outline">Title</span><span class="tag tag-outline">Artist</span><span class="tag tag-outline">Album</span><span style="width:1px;background:var(--color-divider)"></span><span class="tag tag-outline">Genre ▾</span><span class="tag tag-outline">Decade ▾</span><span class="tag tag-outline">A→Z</span>
+        </div>
+      </div>
+      <div style="flex:1;padding:4px 14px;overflow:hidden">
+        <div style="font:600 11px var(--font-heading);letter-spacing:.14em;color:var(--color-neutral-600);padding:10px 0 4px">ARTISTS · 412</div>
+        <sc-for list="{{ artistsLong }}" as="a" hint-placeholder-count="8">
+          <div style="display:flex;align-items:center;gap:8px;min-height:42px;border-bottom:1px solid var(--color-divider)"><i class="ti ti-chevron-right" style="font-size:14px;color:var(--color-neutral-600)"></i><span style="flex:1;font-weight:600">{{ a }}</span></div>
+        </sc-for>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;min-height:0">
+      <div class="blueprint" style="margin:18px;padding:16px;display:grid;grid-template-columns:132px minmax(0,1fr);gap:18px;align-items:end"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+        <div style="width:132px;height:132px;border:1px solid var(--color-divider);background:var(--color-accent-100);display:flex;align-items:center;justify-content:center;color:var(--color-accent)"><i class="ti ti-disc" style="font-size:44px"></i></div>
+        <div style="display:flex;flex-direction:column;gap:4px;min-width:0">
+          <div style="font:600 11px var(--font-heading);letter-spacing:.14em;color:var(--color-accent-700)">NOW PLAYING · ADDED BY SAM</div>
+          <div style="font:600 38px/1 var(--font-heading)">Pink Moon</div>
+          <div style="font-size:14px;color:var(--color-neutral-700)">Nick Drake · Pink Moon</div>
+          <div style="display:flex;align-items:center;gap:10px;margin-top:8px;font-size:11px;color:var(--color-neutral-600)"><span>1:12</span><div style="flex:1;height:3px;background:var(--color-divider);position:relative"><div style="position:absolute;inset:0 42% 0 0;background:var(--color-accent)"></div></div><span>2:04</span></div>
+          <div style="display:flex;gap:8px;margin-top:8px"><button class="btn btn-primary blueprint" style="height:40px;gap:6px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="ti ti-player-pause" style="font-size:17px"></i>Pause</button><button class="btn btn-secondary" style="height:40px;gap:6px"><i class="ti ti-player-skip-forward" style="font-size:17px"></i>Skip</button><button class="btn btn-secondary" style="height:40px;gap:6px"><i class="ti ti-device-tv" style="font-size:16px"></i>Speaker 62%</button></div>
+        </div>
+      </div>
+      <div style="padding:0 18px;display:flex;justify-content:space-between;align-items:center"><span style="font:600 13px var(--font-heading);letter-spacing:.14em">UP NEXT · 5 · 24 MIN</span><div style="display:flex;gap:4px"><button class="btn btn-ghost" style="font-size:12px;gap:4px"><i class="ti ti-playlist" style="font-size:14px"></i>Add a playlist</button><button class="btn btn-ghost btn-icon" aria-label="Clear queue" style="width:30px;height:30px"><i class="ti ti-trash" style="font-size:14px"></i></button></div></div>
+      <div style="flex:1;padding:4px 18px;overflow:hidden">
+        <sc-for list="{{ queue }}" as="q" hint-placeholder-count="5">
+          <div style="display:grid;grid-template-columns:18px 32px minmax(0,1fr) auto 48px 28px;gap:10px;align-items:center;min-height:50px;border-bottom:1px solid var(--color-divider)">
+            <i class="ti ti-grip-vertical" style="font-size:14px;color:var(--color-neutral-500)"></i>
+            <span style="font:600 18px var(--font-heading);color:var(--color-accent-700)">{{ q.num }}</span>
+            <div style="min-width:0"><div style="font-weight:600;font-size:14px">{{ q.t }}</div><div style="font-size:12px;color:var(--color-neutral-700)">{{ q.a }}</div></div>
+            <span style="font-size:12px;color:var(--color-neutral-700);display:flex;gap:4px;align-items:center"><i class="ti ti-user" style="font-size:13px"></i>{{ q.by }}</span>
+            <span style="font-size:12px;color:var(--color-neutral-600);text-align:right">{{ q.d }}</span>
+            <button class="btn btn-ghost btn-icon" aria-label="Remove" style="width:28px;height:28px;color:var(--color-neutral-700)"><i class="ti ti-x" style="font-size:14px"></i></button>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="dv-card" style="width:320px;height:640px;display:flex;flex-direction:column;background:var(--color-bg);font-size:14px">
+  <div style="display:flex;align-items:center;padding:10px 12px;border-bottom:1px solid var(--color-divider)"><span style="font:600 18px var(--font-heading);letter-spacing:.08em">JUKEBOX</span><span style="flex:1"></span><button class="btn btn-secondary btn-icon" aria-label="Account" style="width:36px;height:36px"><i class="ti ti-user" style="font-size:16px"></i></button></div>
+  <div style="flex:1;padding:14px 12px 0;overflow:hidden;display:flex;flex-direction:column;gap:10px">
+    <div class="blueprint" style="padding:12px;display:flex;flex-direction:column;gap:8px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <div style="display:flex;gap:12px;align-items:center">
+        <div style="width:76px;height:76px;flex:none;border:1px solid var(--color-divider);background:var(--color-accent-100);display:flex;align-items:center;justify-content:center;color:var(--color-accent)"><i class="ti ti-disc" style="font-size:30px"></i></div>
+        <div style="min-width:0"><div style="font:600 10px var(--font-heading);letter-spacing:.14em;color:var(--color-accent-700)">NOW PLAYING</div><div style="font:600 24px/1 var(--font-heading)">Pink Moon</div><div style="font-size:12.5px;color:var(--color-neutral-700)">Nick Drake · by Sam</div></div>
+      </div>
+      <div style="height:3px;background:var(--color-divider);position:relative"><div style="position:absolute;inset:0 42% 0 0;background:var(--color-accent)"></div></div>
+      <div style="display:flex;gap:6px"><button class="btn btn-primary blueprint" style="flex:1;height:44px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="ti ti-player-pause" style="font-size:18px"></i></button><button class="btn btn-secondary" style="flex:1;height:44px"><i class="ti ti-player-skip-forward" style="font-size:18px"></i></button><button class="btn btn-secondary" style="flex:1;height:44px"><i class="ti ti-device-tv" style="font-size:17px"></i></button></div>
+    </div>
+    <div style="font:600 12px var(--font-heading);letter-spacing:.14em">UP NEXT · 5</div>
+    <div>
+      <sc-for list="{{ queue }}" as="q" hint-placeholder-count="4">
+        <div style="display:grid;grid-template-columns:24px minmax(0,1fr) 44px;gap:8px;align-items:center;min-height:54px;border-bottom:1px solid var(--color-divider)">
+          <span style="font:600 16px var(--font-heading);color:var(--color-accent-700)">{{ q.num }}</span>
+          <div style="min-width:0"><div style="font-weight:600">{{ q.t }}</div><div style="font-size:12px;color:var(--color-neutral-700)">{{ q.a }} · {{ q.by }}</div></div>
+          <i class="ti ti-grip-vertical" style="font-size:16px;color:var(--color-neutral-500);text-align:center"></i>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;border-top:1px solid var(--color-divider)">
+    <div style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px;font-size:11px;color:var(--color-accent-800);border-top:2px solid var(--color-accent)"><i class="ti ti-list-numbers" style="font-size:20px"></i>Queue</div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px;font-size:11px;color:var(--color-neutral-700)"><i class="ti ti-search" style="font-size:20px"></i>Search</div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px;font-size:11px;color:var(--color-neutral-700)"><i class="ti ti-books" style="font-size:20px"></i>Library</div>
+  </div>
+</div>
+</div>
+</div>
+
+<div class="dv-opt" id="2c">
+<div class="dv-olabel"><a class="dv-oid" href="#2c">2c</a>Touch board: three fixed columns</div>
+<p class="dv-note">Designed for the 15–24" kiosk first. A tall Now Playing column with 56 px controls and a "Join from your phone" tile, then the library, then the queue. Rows are 56 px and the A–Z rail is big. On a phone, the same column becomes a bottom sheet over a three-tab bar, so playback controls stay reachable with one thumb.</p>
+<div style="display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap">
+<div class="dv-card" style="width:900px;height:580px;display:grid;grid-template-columns:250px minmax(0,1fr) minmax(0,1fr);background:var(--color-bg);font-size:14px">
+  <div style="display:flex;flex-direction:column;gap:12px;padding:16px;border-right:1px solid var(--color-divider);background:var(--color-surface)">
+    <div style="display:flex;align-items:center;justify-content:space-between"><span style="font:600 20px var(--font-heading);letter-spacing:.08em">JUKEBOX</span><button class="btn btn-secondary btn-icon" aria-label="Fullscreen" style="width:40px;height:40px"><i class="ti ti-maximize" style="font-size:17px"></i></button></div>
+    <div style="aspect-ratio:1;border:1px solid var(--color-divider);background:var(--color-accent-100);display:flex;align-items:center;justify-content:center;color:var(--color-accent)"><i class="ti ti-disc" style="font-size:64px"></i></div>
+    <div><div style="font:600 26px/1 var(--font-heading)">Pink Moon</div><div style="font-size:13px;color:var(--color-neutral-700);margin-top:3px">Nick Drake · added by Sam</div></div>
+    <div style="height:3px;background:var(--color-divider);position:relative"><div style="position:absolute;inset:0 42% 0 0;background:var(--color-accent)"></div></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn btn-primary blueprint" style="height:56px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="ti ti-player-pause" style="font-size:22px"></i></button><button class="btn btn-secondary" style="height:56px"><i class="ti ti-player-skip-forward" style="font-size:22px"></i></button></div>
+    <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--color-neutral-700)"><i class="ti ti-device-tv" style="font-size:16px"></i><div style="flex:1;height:3px;background:var(--color-divider);position:relative"><div style="position:absolute;inset:0 38% 0 0;background:var(--color-text)"></div></div>62</div>
+    <span style="flex:1"></span>
+    <div class="blueprint" style="padding:10px;display:flex;gap:10px;align-items:center"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div style="width:52px;height:52px;border:1px dashed var(--color-neutral-500);display:flex;align-items:center;justify-content:center"><i class="ti ti-qrcode" style="font-size:28px"></i></div><div style="font-size:12.5px;line-height:1.3"><b style="font-weight:600">Join from your phone</b><br><span style="color:var(--color-neutral-700)">Tap to show QR</span></div></div>
+  </div>
+  <div style="display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--color-divider)">
+    <div style="padding:14px;border-bottom:1px solid var(--color-divider);display:flex;gap:8px"><div style="flex:1;display:flex;align-items:center;gap:8px;border:1px solid var(--color-divider);padding:0 10px;height:44px;color:var(--color-neutral-600)"><i class="ti ti-search" style="font-size:17px"></i>Search</div><button class="btn btn-secondary btn-icon" aria-label="Filters" style="width:44px;height:44px"><i class="ti ti-adjustments" style="font-size:18px"></i></button></div>
+    <div style="flex:1;display:flex;min-height:0">
+      <div style="flex:1;padding:0 14px;overflow:hidden">
+        <sc-for list="{{ artistsLong }}" as="a" hint-placeholder-count="8">
+          <div style="display:flex;align-items:center;gap:10px;min-height:56px;border-bottom:1px solid var(--color-divider)"><span style="width:36px;height:36px;border:1px solid var(--color-divider);display:flex;align-items:center;justify-content:center;color:var(--color-neutral-600)"><i class="ti ti-microphone" style="font-size:16px"></i></span><span style="flex:1;font-weight:600;font-size:15px">{{ a }}</span><i class="ti ti-chevron-right" style="font-size:16px;color:var(--color-neutral-600)"></i></div>
+        </sc-for>
+      </div>
+      <div style="width:30px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:8px 0;font:600 12px var(--font-heading);color:var(--color-neutral-700);border-left:1px solid var(--color-divider)"><sc-for list="{{ letters }}" as="l" hint-placeholder-count="14"><span>{{ l }}</span></sc-for></div>
+    </div>
+  </div>
+  <div style="display:flex;flex-direction:column;min-height:0">
+    <div style="padding:14px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--color-divider);height:73px"><span style="font:600 15px var(--font-heading);letter-spacing:.14em">UP NEXT · 5</span><button class="btn btn-secondary" style="height:44px;gap:6px;font-size:13px"><i class="ti ti-playlist" style="font-size:16px"></i>Playlists</button></div>
+    <div style="flex:1;padding:0 14px;overflow:hidden">
+      <sc-for list="{{ queue }}" as="q" hint-placeholder-count="5">
+        <div style="display:flex;align-items:center;gap:10px;min-height:64px;border-bottom:1px solid var(--color-divider)">
+          <i class="ti ti-grip-vertical" style="font-size:18px;color:var(--color-neutral-500)"></i>
+          <div style="flex:1;min-width:0"><div style="font-weight:600;font-size:15px">{{ q.t }}</div><div style="font-size:12.5px;color:var(--color-neutral-700)">{{ q.a }} · {{ q.by }}</div></div>
+          <button class="btn btn-secondary btn-icon" aria-label="Remove" style="width:44px;height:44px"><i class="ti ti-x" style="font-size:17px"></i></button>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+</div>
+
+<div class="dv-card" style="width:320px;height:640px;display:flex;flex-direction:column;background:var(--color-bg);font-size:14px;position:relative">
+  <div style="display:flex;align-items:center;padding:10px 12px;border-bottom:1px solid var(--color-divider)"><span style="font:600 18px var(--font-heading);letter-spacing:.08em">LIBRARY</span><span style="flex:1"></span><button class="btn btn-secondary btn-icon" aria-label="Account" style="width:36px;height:36px"><i class="ti ti-user" style="font-size:16px"></i></button></div>
+  <div style="padding:10px 12px"><div style="display:flex;align-items:center;gap:8px;border:1px solid var(--color-divider);padding:0 10px;height:44px;color:var(--color-neutral-600)"><i class="ti ti-search" style="font-size:17px"></i>Search</div></div>
+  <div style="flex:1;padding:0 12px;overflow:hidden">
+    <sc-for list="{{ artistsLong }}" as="a" hint-placeholder-count="6">
+      <div style="display:flex;align-items:center;gap:10px;min-height:56px;border-bottom:1px solid var(--color-divider)"><span style="flex:1;font-weight:600;font-size:15px">{{ a }}</span><i class="ti ti-chevron-right" style="font-size:16px;color:var(--color-neutral-600)"></i></div>
+    </sc-for>
+  </div>
+  <div style="position:absolute;left:0;right:0;bottom:58px;background:var(--color-bg);border-top:1px solid var(--color-text);box-shadow:var(--shadow-lg);padding:6px 12px 10px">
+    <div style="width:36px;height:3px;background:var(--color-neutral-400);margin:0 auto 8px"></div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <div style="width:44px;height:44px;border:1px solid var(--color-divider);background:var(--color-accent-100);display:flex;align-items:center;justify-content:center;color:var(--color-accent)"><i class="ti ti-disc" style="font-size:20px"></i></div>
+      <div style="flex:1;min-width:0"><div style="font:600 17px/1.05 var(--font-heading)">Pink Moon</div><div style="font-size:12px;color:var(--color-neutral-700)">Nick Drake</div></div>
+      <button class="btn btn-primary blueprint btn-icon" aria-label="Pause" style="width:48px;height:48px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="ti ti-player-pause" style="font-size:20px"></i></button>
+      <button class="btn btn-secondary btn-icon" aria-label="Skip" style="width:48px;height:48px"><i class="ti ti-player-skip-forward" style="font-size:20px"></i></button>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;border-top:1px solid var(--color-divider);height:58px">
+    <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:var(--color-neutral-700)"><i class="ti ti-disc" style="font-size:20px"></i>Now</div>
+    <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:var(--color-accent-800);border-top:2px solid var(--color-accent)"><i class="ti ti-books" style="font-size:20px"></i>Library</div>
+    <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:var(--color-neutral-700)"><i class="ti ti-list-numbers" style="font-size:20px"></i>Queue · 5</div>
+  </div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="dv-group">Player · 10-foot TV view</div>
+<div class="dv-opts">
+<div class="dv-opt" id="2d">
+<div class="dv-olabel"><a class="dv-oid" href="#2d">2d</a>Audio: liner notes + up next</div>
+<p class="dv-note">The cover drops to a 45 %-height plate on the left so the type can be poster-sized on the right. "Added by Sam" gives the room a social cue. A two-item Up Next rail along the bottom helps people decide whether to queue something. The ground is the deep steel, not pure black.</p>
+<div class="dv-card" style="width:800px;height:450px;background:var(--color-accent-900);color:var(--color-bg);position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:44px;align-items:center;padding:0 60px 70px">
+  <div style="width:220px;height:220px;border:1px solid color-mix(in srgb,var(--color-bg) 30%,transparent);background:var(--color-accent-800);display:flex;align-items:center;justify-content:center;color:var(--color-accent-400)"><i class="ti ti-disc" style="font-size:80px"></i></div>
+  <div style="display:flex;flex-direction:column;gap:8px;min-width:0">
+    <div style="font:600 14px var(--font-heading);letter-spacing:.2em;color:var(--color-accent-300)">NOW PLAYING · ADDED BY SAM</div>
+    <div style="font:600 64px/0.95 var(--font-heading)">Pink Moon</div>
+    <div style="font-size:24px;color:var(--color-accent-200)">Nick Drake</div>
+    <div style="font-size:18px;color:var(--color-accent-300)">Pink Moon · 1972</div>
+  </div>
+  <div style="position:absolute;left:0;right:0;bottom:0;height:64px;border-top:1px solid color-mix(in srgb,var(--color-bg) 18%,transparent);display:flex;align-items:center;gap:28px;padding:0 60px;font-size:16px">
+    <span style="font:600 13px var(--font-heading);letter-spacing:.2em;color:var(--color-accent-300)">UP NEXT</span>
+    <span>Harvest Moon <span style="color:var(--color-accent-300)">· Neil Young · Sam</span></span>
+    <span style="color:var(--color-accent-300)">then</span>
+    <span>Dreams <span style="color:var(--color-accent-300)">· Fleetwood Mac</span></span>
+  </div>
+  <div style="position:absolute;left:0;bottom:64px;height:2px;width:58%;background:var(--color-accent-400)"></div>
+</div>
+</div>
+
+<div class="dv-opt" id="2e">
+<div class="dv-olabel"><a class="dv-oid" href="#2e">2e</a>Video: title card in, up-next card out</div>
+<p class="dv-note">Keeps today's 5 s title card on track change, set as a condensed lower-third. A matching card shows "Up next" for the last 15 s of a video. The rest of the time there's nothing on screen but the video.</p>
+<div class="dv-card" style="width:800px;height:450px;background:#000;position:relative;color:var(--color-bg)">
+  <div style="position:absolute;inset:0;background:linear-gradient(135deg,var(--color-accent-800),var(--color-neutral-900));display:flex;align-items:center;justify-content:center;color:var(--color-accent-500);font:600 14px var(--font-heading);letter-spacing:.2em">MUSIC VIDEO · FULL BLEED</div>
+  <div style="position:absolute;left:0;right:0;bottom:0;height:170px;background:linear-gradient(transparent,rgba(0,0,0,.8))"></div>
+  <div style="position:absolute;left:48px;bottom:40px;display:flex;flex-direction:column;gap:4px;border-left:3px solid var(--color-accent-400);padding-left:16px">
+    <div style="font:600 13px var(--font-heading);letter-spacing:.2em;color:var(--color-accent-200)">ADDED BY JUKEBOX</div>
+    <div style="font:600 50px/1 var(--font-heading)">Hey Ya!</div>
+    <div style="font-size:20px;color:var(--color-accent-100)">OutKast · Speakerboxxx</div>
+  </div>
+  <div style="position:absolute;right:40px;bottom:40px;padding:12px 16px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.25);font-size:15px;line-height:1.35"><div style="font:600 12px var(--font-heading);letter-spacing:.2em;color:var(--color-accent-300)">UP NEXT · LAST 15 S</div>Holocene · Bon Iver</div>
+</div>
+</div>
+
+<div class="dv-opt" id="2f">
+<div class="dv-olabel"><a class="dv-oid" href="#2f">2f</a>Empty queue: an invitation</div>
+<p class="dv-note">When nothing is queued, the TV invites people to join: Wi-Fi name, a QR code and the address, readable from the couch. This turns the empty state into onboarding without any interaction on the TV.</p>
+<div class="dv-card" style="width:800px;height:450px;background:var(--color-accent-900);color:var(--color-bg);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:48px;align-items:center;padding:0 64px">
+  <div style="display:flex;flex-direction:column;gap:12px">
+    <div style="font:600 14px var(--font-heading);letter-spacing:.2em;color:var(--color-accent-300)">THE QUEUE IS EMPTY</div>
+    <div style="font:600 58px/0.95 var(--font-heading)">Pick the next song from your phone</div>
+    <div style="display:flex;flex-direction:column;gap:6px;font-size:20px;margin-top:10px">
+      <span><span style="color:var(--color-accent-300)">1 · Wi-Fi</span> HomeNet</span>
+      <span><span style="color:var(--color-accent-300)">2 · Scan</span> or open <b style="font-weight:600">jukebox.local</b></span>
+    </div>
+  </div>
+  <div style="width:210px;height:210px;background:var(--color-bg);display:flex;align-items:center;justify-content:center;color:var(--color-text);flex-direction:column;gap:6px"><i class="ti ti-qrcode" style="font-size:120px"></i><span style="font-size:11px;color:var(--color-neutral-600)">QR placeholder</span></div>
+</div>
+</div>
+
+<div class="dv-opt" id="2g">
+<div class="dv-olabel"><a class="dv-oid" href="#2g">2g</a>Audio locked</div>
+<p class="dv-note">The autoplay prompt needs someone to act, so it's large and in the center, and it names what will happen ("unmute the speakers").</p>
+<div class="dv-card" style="width:420px;height:236px;background:var(--color-accent-900);color:var(--color-bg);display:flex;align-items:center;justify-content:center;position:relative">
+  <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:.25"><i class="ti ti-disc" style="font-size:120px"></i></div>
+  <div class="blueprint" style="position:relative;padding:16px 22px;display:flex;align-items:center;gap:14px;background:rgba(0,0,0,.55);border-color:rgba(255,255,255,.35)"><i class="corner tl" style="color:var(--color-accent-300)"></i><i class="corner tr" style="color:var(--color-accent-300)"></i><i class="corner bl" style="color:var(--color-accent-300)"></i><i class="corner br" style="color:var(--color-accent-300)"></i><i class="ti ti-volume" style="font-size:30px"></i><div><div style="font:600 24px/1 var(--font-heading)">Tap or press any key</div><div style="font-size:13px;color:var(--color-accent-200)">to unmute the speakers</div></div></div>
+</div>
+</div>
+</div>
+
+<div class="dv-group">User menu · IA by role</div>
+<div class="dv-opts">
+<div class="dv-opt" id="2h">
+<div class="dv-olabel"><a class="dv-oid" href="#2h">2h</a>Split: You · This device · House</div>
+<p class="dv-note">One menu, three scoped groups. <b>You</b> covers who you are and goes with your account. <b>This device</b> covers where you are and stays in this browser (theme, scale, kiosk, open Player here). <b>House</b> covers shared config and only admins see it. Settings stops being a catch-all: Appearance moves into This device, and the admin tabs become a full /admin page.</p>
+<div style="display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start">
+  <sc-for list="{{ menus }}" as="m" hint-placeholder-count="3">
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <span style="font:600 13px var(--font-heading);letter-spacing:.14em;color:var(--color-accent-700)">{{ m.role }}</span>
+      <div class="dv-card" style="width:250px;background:var(--color-bg);font-size:13.5px">
+        <div style="padding:10px 12px;border-bottom:1px solid var(--color-divider)"><div style="font-weight:600">{{ m.name }}</div><div style="font-size:12px;color:var(--color-neutral-700)">{{ m.sub }}</div></div>
+        <sc-for list="{{ m.groups }}" as="g" hint-placeholder-count="2">
+          <div style="padding:6px 4px;border-bottom:1px solid var(--color-divider)">
+            <div style="font:600 10.5px var(--font-heading);letter-spacing:.16em;color:var(--color-neutral-600);padding:4px 8px">{{ g.label }}</div>
+            <sc-for list="{{ g.items }}" as="it" hint-placeholder-count="2">
+              <div style="display:flex;align-items:center;gap:10px;padding:8px;min-height:36px"><i class="{{ it.icon }}" style="font-size:16px;color:var(--color-neutral-700)"></i><span style="flex:1">{{ it.label }}</span><span style="font-size:12px;color:var(--color-neutral-600)">{{ it.val }}</span></div>
+            </sc-for>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+  </sc-for>
+</div>
+</div>
+
+<div class="dv-opt" id="2i">
+<div class="dv-olabel"><a class="dv-oid" href="#2i">2i</a>Role matrix</div>
+<p class="dv-note">What each role sees with <a class="dv-oid" href="#2h">2h</a>. Kiosk is a device mode, not a person, so it gets no "You" group. Exiting kiosk mode means signing in.</p>
+<div class="dv-card" style="width:560px;background:var(--color-bg)">
+  <div role="table" style="font-size:13px">
+    <div role="row" style="display:grid;grid-template-columns:minmax(0,2.2fr) 0.9fr repeat(5,0.7fr);gap:6px;padding:9px 12px;border-bottom:1px solid var(--color-text);font:600 12px var(--font-heading);letter-spacing:.1em;text-transform:uppercase"><span>Item</span><span>Group</span><span style="text-align:center">Guest</span><span style="text-align:center">Basic</span><span style="text-align:center">Adv.</span><span style="text-align:center">Admin</span><span style="text-align:center">Kiosk</span></div>
+    <sc-for list="{{ matrix }}" as="r" hint-placeholder-count="9">
+      <div role="row" style="display:grid;grid-template-columns:minmax(0,2.2fr) 0.9fr repeat(5,0.7fr);gap:6px;padding:8px 12px;border-bottom:1px solid var(--color-divider);align-items:center"><span>{{ r.item }}</span><span style="color:var(--color-neutral-700)">{{ r.g }}</span><span style="text-align:center">{{ r.c0 }}</span><span style="text-align:center">{{ r.c1 }}</span><span style="text-align:center">{{ r.c2 }}</span><span style="text-align:center">{{ r.c3 }}</span><span style="text-align:center;font-size:11.5px">{{ r.c4 }}</span></div>
+    </sc-for>
+  </div>
+</div>
+</div>
+
+<div class="dv-opt" id="2j">
+<div class="dv-olabel"><a class="dv-oid" href="#2j">2j</a>Kiosk header: lift the party actions out</div>
+<p class="dv-note">On the kiosk, "Join from your phone" is the main job, so it becomes a visible primary button instead of a menu item. Fullscreen sits beside it. The avatar becomes a small device menu.</p>
+<div class="dv-card" style="width:560px;background:var(--color-bg)">
+  <div style="display:flex;align-items:center;gap:10px;padding:12px 16px">
+    <span style="font:600 22px var(--font-heading);letter-spacing:.08em">JUKEBOX</span><span class="tag tag-neutral">Kiosk</span><span style="flex:1"></span>
+    <button class="btn btn-primary blueprint" style="height:48px;gap:8px;font-size:15px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><i class="ti ti-qrcode" style="font-size:19px"></i>Join from your phone</button>
+    <button class="btn btn-secondary btn-icon" aria-label="Fullscreen" style="width:48px;height:48px"><i class="ti ti-maximize" style="font-size:19px"></i></button>
+    <button class="btn btn-secondary btn-icon" aria-label="Device menu" style="width:48px;height:48px"><i class="ti ti-device-desktop-cog" style="font-size:19px"></i></button>
+  </div>
+</div>
+</div>
+</div>
+
+<div class="dv-group">"This is a remote": cues without nagging</div>
+<div class="dv-opts">
+<sc-for list="{{ cues }}" as="c" hint-placeholder-count="6">
+<div class="dv-opt" id="{{ c.id }}" style="width:330px">
+  <div class="dv-olabel"><a class="dv-oid" href="#{{ c.id }}">{{ c.id }}</a>{{ c.title }}</div>
+  <div class="dv-card" style="background:var(--color-bg);padding:16px;display:flex;align-items:center;gap:10px;min-height:86px;font-size:13.5px">
+    <i class="{{ c.icon }}" style="font-size:24px;color:var(--color-accent-700)"></i>
+    <div style="flex:1;min-width:0"><div style="font-weight:600">{{ c.mockA }}</div><div style="font-size:12.5px;color:var(--color-neutral-700)">{{ c.mockB }}</div></div>
+    <span class="tag tag-outline" style="font-size:11px">{{ c.cta }}</span>
+  </div>
+  <p class="dv-note">{{ c.note }}</p>
+</div>
+</sc-for>
+</div>
+
+<p class="dv-next">Try next: "combine the header chip from <a class="dv-oid" href="#2a">2a</a> with the queue stage from <a class="dv-oid" href="#2b">2b</a>" · "take <a class="dv-oid" href="#2c">2c</a> to hi-fi in dark mode" · "show the sheet from <a class="dv-oid" href="#2n">2n</a> as a full mobile flow"</p>
+</section>
+
+<section class="dv-turn" id="t1">
+<div class="dv-thd"><a class="dv-tid" href="#t1">1</a><span class="dv-tname">Current UI (baseline)</span></div>
+<p class="dv-sub">Rebuilt from source: index.css tokens, AppHeader, LibraryTree, AlphaScrubber, QueuePanel, NowPlayingBar, TabBar and PlayerView. Light theme, Advanced role.</p>
+<div class="dv-opts">
+
+<div class="dv-opt" id="1a">
+<div class="dv-olabel"><a class="dv-oid" href="#1a">1a</a>Jukebox · desktop</div>
+<div class="dv-card" style="width:960px;height:600px;display:flex;flex-direction:column;background:#ffffff;color:#1f1e1d;font:14px -apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,'Helvetica Neue',Arial,sans-serif">
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:0.5px solid rgba(0,0,0,.1)">
+    <span style="font-weight:500;font-size:15px">Jukebox</span>
+    <div style="display:flex;gap:8px"><span style="width:32px;height:32px;border-radius:50%;border:0.5px solid rgba(0,0,0,.1);display:flex;align-items:center;justify-content:center"><i class="ti ti-music" style="font-size:16px"></i></span><span style="width:32px;height:32px;border-radius:50%;border:0.5px solid rgba(0,0,0,.1);display:flex;align-items:center;justify-content:center"><i class="ti ti-user" style="font-size:16px"></i></span></div>
+  </div>
+  <div style="flex:1;display:grid;grid-template-columns:1fr 1fr;min-height:0">
+    <div style="display:flex;min-height:0;overflow:hidden">
+      <div style="flex:1;display:flex;flex-direction:column;min-width:0">
+        <div style="padding:12px 12px 8px;border-bottom:0.5px solid rgba(0,0,0,.1)">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:500;color:rgba(31,30,29,.62);letter-spacing:.5px;margin-bottom:8px;padding:0 4px"><span>LIBRARY</span><i class="ti ti-download" style="font-size:14px"></i></div>
+          <div style="display:flex;align-items:center;gap:6px;background:#f4f3ee;border-radius:8px;padding:5px 8px;margin-bottom:8px;border:0.5px solid rgba(0,0,0,.1);font-size:12px;color:rgba(31,30,29,.42)"><i class="ti ti-search" style="font-size:13px"></i>Search...</div>
+          <div style="display:flex;gap:6px;margin-bottom:2px">
+            <span style="flex:1;text-align:center;font-size:12px;font-weight:500;padding:5px 0;border-radius:20px;background:#1f1e1d;color:#fff">All</span>
+            <span style="flex:1;text-align:center;font-size:12px;font-weight:500;padding:5px 0;border-radius:20px;border:0.5px solid rgba(0,0,0,.2);background:#f4f3ee;color:rgba(31,30,29,.62)">Audio</span>
+            <span style="flex:1;text-align:center;font-size:12px;font-weight:500;padding:5px 0;border-radius:20px;border:0.5px solid rgba(0,0,0,.2);background:#f4f3ee;color:rgba(31,30,29,.62)">Video</span>
+            <span style="padding:5px 10px;border-radius:20px;border:0.5px solid rgba(0,0,0,.2);background:#f4f3ee;color:rgba(31,30,29,.62);display:flex;align-items:center"><i class="ti ti-adjustments" style="font-size:14px"></i></span>
+          </div>
+        </div>
+        <div style="flex:1;padding:8px 12px 12px;overflow:hidden">
+          <div style="display:flex;align-items:center;gap:4px;padding:10px 6px;min-height:44px;font-weight:500"><i class="ti ti-chevron-down" style="font-size:14px;color:rgba(31,30,29,.62)"></i>Nick Drake</div>
+          <div style="padding-left:18px">
+            <div style="display:flex;align-items:center;gap:4px;padding:10px 6px;min-height:44px"><i class="ti ti-chevron-down" style="font-size:14px;color:rgba(31,30,29,.62)"></i><span style="width:20px;height:20px;border-radius:3px;background:#ebe9e0"></span>Pink Moon</div>
+            <sc-for list="{{ tracks }}" as="t" hint-placeholder-count="4">
+              <div style="display:flex;align-items:center;gap:6px;padding:10px 6px 10px 22px;min-height:44px;border-radius:4px;background:{{ t.bg }};color:{{ t.fg }}">
+                <span style="color:rgba(31,30,29,.42);font-size:12px;min-width:14px">{{ t.n }}</span><span style="flex:1">{{ t.title }}</span><span style="font-size:12px;color:rgba(31,30,29,.42)">{{ t.d }}</span>
+                <span style="width:28px;height:28px;border-radius:5px;border:0.5px solid rgba(0,0,0,.2);background:#f4f3ee;color:rgba(31,30,29,.62);display:flex;align-items:center;justify-content:center"><i class="ti ti-plus" style="font-size:12px"></i></span>
+              </div>
+            </sc-for>
+          </div>
+          <sc-for list="{{ artists }}" as="a" hint-placeholder-count="3">
+            <div style="display:flex;align-items:center;gap:4px;padding:10px 6px;min-height:44px;font-weight:500"><i class="ti ti-chevron-right" style="font-size:14px;color:rgba(31,30,29,.62)"></i>{{ a }}</div>
+          </sc-for>
+        </div>
+      </div>
+      <div style="width:16px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:4px 0;font-size:10px;color:rgba(31,30,29,.62)"><sc-for list="{{ lettersFull }}" as="l" hint-placeholder-count="27"><span>{{ l }}</span></sc-for></div>
+    </div>
+    <div style="padding:12px;border-left:0.5px solid rgba(0,0,0,.1);font-size:13px;overflow:hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:500;color:rgba(31,30,29,.62);letter-spacing:.5px;margin-bottom:8px;padding:0 4px"><span>UP NEXT · 5</span><span style="display:flex;gap:8px"><i class="ti ti-playlist" style="font-size:14px"></i><i class="ti ti-trash" style="font-size:14px"></i></span></div>
+      <sc-for list="{{ queue }}" as="q" hint-placeholder-count="5">
+        <div style="display:flex;align-items:center;gap:10px;padding:6px;border-radius:6px">
+          <i class="ti ti-grip-vertical" style="font-size:14px;color:rgba(31,30,29,.42)"></i>
+          <span style="width:32px;height:32px;border-radius:4px;background:#ebe9e0;display:flex;align-items:center;justify-content:center;color:rgba(31,30,29,.42)"><i class="{{ q.icon }}" style="font-size:14px"></i></span>
+          <div style="flex:1;min-width:0"><div style="font-weight:500">{{ q.t }}</div><div style="font-size:11px;color:rgba(31,30,29,.62)">{{ q.a }} · {{ q.d }}</div><div style="font-size:10px;color:rgba(31,30,29,.42)">Added by {{ q.by }}</div></div>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+  <div style="border-top:0.5px solid rgba(0,0,0,.1);padding:10px 16px">
+    <div style="display:flex;align-items:center;gap:12px">
+      <span style="width:72px;height:72px;border-radius:8px;background:#000;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.4)"><i class="ti ti-music" style="font-size:26px"></i></span>
+      <div style="flex:1;min-width:0"><div style="font-size:16px;font-weight:600">Pink Moon</div><div style="font-size:13px;color:rgba(31,30,29,.62)">Nick Drake</div><div style="font-size:12px;color:rgba(31,30,29,.42);font-style:italic">Pink Moon</div></div>
+      <div style="display:flex;align-items:center;gap:2px"><span style="width:36px;height:36px;border-radius:50%;background:#1f1e1d;color:#fff;display:flex;align-items:center;justify-content:center"><i class="ti ti-player-pause" style="font-size:18px"></i></span><span style="padding:6px;display:flex"><i class="ti ti-player-skip-forward" style="font-size:18px"></i></span></div>
+      <span style="padding:6px;display:flex"><i class="ti ti-volume" style="font-size:18px"></i></span>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:8px"><span style="font-size:11px;color:rgba(31,30,29,.42);min-width:32px">1:12</span><div style="flex:1;height:4px;background:#f4f3ee;border-radius:2px;position:relative"><div style="position:absolute;inset:0 42% 0 0;background:#1f1e1d;border-radius:2px"></div></div><span style="font-size:11px;color:rgba(31,30,29,.42);min-width:32px">2:04</span><i class="ti ti-alert-triangle" style="font-size:14px;color:rgba(31,30,29,.42)"></i></div>
+  </div>
+</div>
+</div>
+
+<div class="dv-opt" id="1b">
+<div class="dv-olabel"><a class="dv-oid" href="#1b">1b</a>Jukebox · mobile</div>
+<div class="dv-card" style="width:360px;height:700px;display:flex;flex-direction:column;background:#ffffff;color:#1f1e1d;font:14px -apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif">
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:0.5px solid rgba(0,0,0,.1)"><span style="font-weight:500;font-size:15px">Jukebox</span><div style="display:flex;gap:8px"><span style="width:32px;height:32px;border-radius:50%;border:0.5px solid rgba(0,0,0,.1);display:flex;align-items:center;justify-content:center"><i class="ti ti-music" style="font-size:16px"></i></span><span style="width:32px;height:32px;border-radius:50%;border:0.5px solid rgba(0,0,0,.1);display:flex;align-items:center;justify-content:center"><i class="ti ti-user" style="font-size:16px"></i></span></div></div>
+  <div style="display:flex;border-bottom:0.5px solid rgba(0,0,0,.1)"><span style="flex:1;text-align:center;padding:12px 8px;font-size:13px;font-weight:500;border-bottom:2px solid #1f1e1d">Library</span><span style="flex:1;text-align:center;padding:12px 8px;font-size:13px;font-weight:500;color:rgba(31,30,29,.62);border-bottom:2px solid transparent">Queue · 5</span></div>
+  <div style="flex:1;display:flex;overflow:hidden">
+    <div style="flex:1;min-width:0">
+      <div style="padding:12px 12px 8px;border-bottom:0.5px solid rgba(0,0,0,.1)">
+        <div style="font-size:11px;font-weight:500;color:rgba(31,30,29,.62);letter-spacing:.5px;margin-bottom:8px;padding:0 4px">LIBRARY</div>
+        <div style="display:flex;align-items:center;gap:6px;background:#f4f3ee;border-radius:8px;padding:5px 8px;margin-bottom:8px;border:0.5px solid rgba(0,0,0,.1);font-size:12px;color:rgba(31,30,29,.42)"><i class="ti ti-search" style="font-size:13px"></i>Search...</div>
+        <div style="display:flex;gap:6px"><span style="flex:1;text-align:center;font-size:12px;font-weight:500;padding:5px 0;border-radius:20px;background:#1f1e1d;color:#fff">All</span><span style="flex:1;text-align:center;font-size:12px;font-weight:500;padding:5px 0;border-radius:20px;border:0.5px solid rgba(0,0,0,.2);background:#f4f3ee;color:rgba(31,30,29,.62)">Audio</span><span style="flex:1;text-align:center;font-size:12px;font-weight:500;padding:5px 0;border-radius:20px;border:0.5px solid rgba(0,0,0,.2);background:#f4f3ee;color:rgba(31,30,29,.62)">Video</span><span style="padding:5px 10px;border-radius:20px;border:0.5px solid rgba(0,0,0,.2);background:#f4f3ee;display:flex"><i class="ti ti-adjustments" style="font-size:14px;color:rgba(31,30,29,.62)"></i></span></div>
+      </div>
+      <div style="padding:8px 12px">
+        <sc-for list="{{ artistsLong }}" as="a" hint-placeholder-count="8">
+          <div style="display:flex;align-items:center;gap:4px;padding:10px 6px;min-height:44px;font-weight:500"><i class="ti ti-chevron-right" style="font-size:14px;color:rgba(31,30,29,.62)"></i>{{ a }}</div>
+        </sc-for>
+      </div>
+    </div>
+    <div style="width:16px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:4px 0;font-size:10px;color:rgba(31,30,29,.62)"><sc-for list="{{ lettersFull }}" as="l" hint-placeholder-count="27"><span>{{ l }}</span></sc-for></div>
+  </div>
+  <div style="border-top:0.5px solid rgba(0,0,0,.1);padding:10px 16px">
+    <div style="display:flex;align-items:center;gap:12px"><span style="width:72px;height:72px;border-radius:8px;background:#000;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.4)"><i class="ti ti-music" style="font-size:26px"></i></span><div style="flex:1;min-width:0"><div style="font-size:16px;font-weight:600">Pink Moon</div><div style="font-size:13px;color:rgba(31,30,29,.62)">Nick Drake</div><div style="font-size:12px;color:rgba(31,30,29,.42);font-style:italic">Pink Moon</div></div><span style="width:36px;height:36px;border-radius:50%;background:#1f1e1d;color:#fff;display:flex;align-items:center;justify-content:center"><i class="ti ti-player-pause" style="font-size:18px"></i></span><i class="ti ti-player-skip-forward" style="font-size:18px"></i><i class="ti ti-volume" style="font-size:18px"></i></div>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:8px"><span style="font-size:11px;color:rgba(31,30,29,.42)">1:12</span><div style="flex:1;height:4px;background:#f4f3ee;border-radius:2px;position:relative"><div style="position:absolute;inset:0 42% 0 0;background:#1f1e1d;border-radius:2px"></div></div><span style="font-size:11px;color:rgba(31,30,29,.42)">2:04</span><i class="ti ti-alert-triangle" style="font-size:14px;color:rgba(31,30,29,.42)"></i></div>
+  </div>
+</div>
+</div>
+
+<div class="dv-opt" id="1c">
+<div class="dv-olabel"><a class="dv-oid" href="#1c">1c</a>Player · audio</div>
+<div class="dv-card" style="width:800px;height:450px;background:#0a0a0a;position:relative;display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif">
+  <div style="display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center">
+    <div style="width:180px;height:180px;border-radius:16px;background:#2b2a28;box-shadow:0 8px 48px rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.3)"><i class="ti ti-music" style="font-size:60px"></i></div>
+    <div style="font-size:32px;font-weight:700;color:#fff;line-height:1.2">Pink Moon</div>
+    <div style="font-size:20px;color:rgba(255,255,255,.55)">Nick Drake</div>
+    <div style="font-size:16px;color:rgba(255,255,255,.35);font-style:italic">Pink Moon</div>
+  </div>
+  <div style="position:absolute;top:12px;right:12px;display:flex;gap:10px"><span style="width:40px;height:40px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.1)"><i class="ti ti-arrows-maximize" style="font-size:20px"></i></span><span style="width:40px;height:40px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.1)"><i class="ti ti-refresh" style="font-size:20px"></i></span></div>
+</div>
+</div>
+</div>
+</section>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const queue = [
+      { t: 'Harvest Moon', a: 'Neil Young', d: '5:03', by: 'Sam', icon: 'ti ti-music' },
+      { t: 'Dreams', a: 'Fleetwood Mac', d: '4:14', by: 'Guest', icon: 'ti ti-music' },
+      { t: 'Teardrop', a: 'Massive Attack', d: '5:29', by: 'Rare Gems', icon: 'ti ti-music' },
+      { t: 'Hey Ya!', a: 'OutKast', d: '3:55', by: 'Jukebox', icon: 'ti ti-video' },
+      { t: 'Holocene', a: 'Bon Iver', d: '5:36', by: 'Priya', icon: 'ti ti-music' },
+    ].map((q, i) => ({ ...q, num: String(i + 1).padStart(2, '0') }));
+    const tracks = [
+      { n: '1', title: 'Pink Moon', d: '2:04', bg: '#e6f1fb', fg: '#185fa5' },
+      { n: '2', title: 'Place to Be', d: '2:43', bg: 'transparent', fg: 'inherit' },
+      { n: '3', title: 'Road', d: '2:01', bg: 'transparent', fg: 'inherit' },
+      { n: '4', title: 'Which Will', d: '2:58', bg: 'transparent', fg: 'inherit' },
+    ];
+    const I = (icon, label, val) => ({ icon: 'ti ti-' + icon, label, val: val || '' });
+    const menus = [
+      { role: 'GUEST', name: 'Guest', sub: 'Not signed in', groups: [
+        { label: 'YOU', items: [I('login', 'Sign in or register')] },
+        { label: 'THIS DEVICE', items: [I('sun-moon', 'Theme', 'Auto'), I('zoom-in', 'Text size', '100%'), I('device-tv', 'Use as the Player')] },
+      ]},
+      { role: 'ADVANCED', name: 'Sam', sub: 'Advanced', groups: [
+        { label: 'YOU', items: [I('user', 'Profile & history'), I('logout', 'Sign out')] },
+        { label: 'THIS DEVICE', items: [I('sun-moon', 'Theme', 'Auto'), I('zoom-in', 'Text size', '110%'), I('device-tv', 'Use as the Player'), I('device-desktop', 'Switch to kiosk mode')] },
+      ]},
+      { role: 'ADMIN', name: 'Alex', sub: 'Admin', groups: [
+        { label: 'YOU', items: [I('user', 'Profile & history'), I('logout', 'Sign out')] },
+        { label: 'THIS DEVICE', items: [I('sun-moon', 'Theme', 'Dark'), I('device-tv', 'Use as the Player'), I('device-desktop', 'Switch to kiosk mode')] },
+        { label: 'HOUSE', items: [I('qrcode', 'Join from your phone'), I('playlist', 'Playlist builder'), I('settings', 'Admin', '/admin'), I('alert-triangle', 'Issues', '3')] },
+      ]},
+      { role: 'KIOSK', name: 'Kiosk', sub: 'Shared device · Advanced', groups: [
+        { label: 'THIS DEVICE', items: [I('sun-moon', 'Theme', 'Auto'), I('zoom-in', 'Text size', '130%'), I('maximize', 'Fullscreen')] },
+        { label: 'EXIT', items: [I('login', 'Sign in as someone')] },
+      ]},
+    ];
+    const Y = '●', N = '–';
+    const matrix = [
+      ['Sign in / register', 'You', Y, N, N, N, Y],
+      ['Profile & history', 'You', N, Y, Y, Y, N],
+      ['Theme · Text size', 'Device', Y, Y, Y, Y, Y],
+      ['Use as the Player', 'Device', Y, Y, Y, Y, N],
+      ['Switch to kiosk', 'Device', N, N, Y, Y, N],
+      ['Fullscreen', 'Device', N, N, N, N, 'Header'],
+      ['Join from your phone', 'House', N, N, N, Y, 'Header'],
+      ['Playlist builder', 'House', N, N, N, Y, N],
+      ['Admin (/admin)', 'House', N, N, N, Y, N],
+    ].map(([item, g, c0, c1, c2, c3, c4]) => ({ item, g, c0, c1, c2, c3, c4 }));
+    const cues = [
+      { id: '2k', title: 'Destination chip', icon: 'ti ti-device-tv', mockA: 'Remote → Living Room TV', mockB: 'Always in the header', cta: 'Persistent',
+        note: 'A quiet, permanent fact rather than a warning. It names the Player (a nameable device) instead of saying "server". Tapping it explains how it works.' },
+      { id: '2l', title: 'Speaker volume, not volume', icon: 'ti ti-device-tv', mockA: 'Speaker volume · 62%', mockB: 'Living Room TV', cta: 'Adv/Admin',
+        note: 'Name the control after where the sound actually goes: a TV glyph, not a speaker glyph. Every touch quietly teaches the model.' },
+      { id: '2m', title: 'One-time line in the empty queue', icon: 'ti ti-info-circle', mockA: 'Songs you add play on the Living Room TV', mockB: 'Your phone stays silent', cta: 'Dismiss',
+        note: 'Shown once per device, inline in the empty queue (no modal). Dismissing it stores the choice locally.' },
+      { id: '2n', title: 'Tap the cover → explainer sheet', icon: 'ti ti-volume-off', mockA: 'Why is my phone silent?', mockB: 'Sound comes from the Player', cta: 'Open Player here',
+        note: 'On-demand help for the confused moment. Everyone sees "Open Player here"; it warns that two Players will echo.' },
+      { id: '2o', title: 'No Player online', icon: 'ti ti-alert-triangle', mockA: 'No Player is connected', mockB: 'Nobody can hear this right now', cta: 'Needs backend',
+        note: 'The one case that deserves a warning. It needs the server to count /player sockets (an assumption, not built yet).' },
+      { id: '2p', title: 'Honest latency', icon: 'ti ti-clock', mockA: 'Pink Moon · 1:12', mockB: 'Speakers ~2 s behind', cta: 'Microcopy',
+        note: 'Explains why a skip takes a moment to reach the room. Avoids anything that implies instant sync.' },
+    ];
+    return {
+      queue, tracks, menus, matrix, cues,
+      artists: ['Neil Young', 'OutKast', 'Radiohead', 'Sigur Rós', 'The Smiths'],
+      artistsLong: ['Bon Iver', 'Fleetwood Mac', 'Massive Attack', 'Neil Young', 'Nick Drake', 'OutKast', 'Radiohead', 'Sigur Rós', 'The Smiths'],
+      letters: ['#', 'A', 'C', 'E', 'G', 'I', 'K', 'M', 'O', 'Q', 'S', 'U', 'W', 'Z'],
+      lettersFull: '#ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''),
+    };
+  }
+}
+
+</script>
+</body>
+</html>

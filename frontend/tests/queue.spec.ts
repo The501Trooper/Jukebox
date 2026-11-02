@@ -63,7 +63,7 @@ test.describe('Queue management', () => {
     expect(twoIdx).toBeGreaterThan(oneIdx)
 
     const twoItem = items.nth(twoIdx)
-    const grip = twoItem.getByRole('button', { name: 'Drag to reorder' })
+    const grip = twoItem.getByRole('button', { name: /^Reorder E2E Track Two/ })
     const box = await grip.boundingBox()
     if (!box) throw new Error('Could not locate drag handle')
 
@@ -90,9 +90,7 @@ test.describe('Queue management', () => {
     const items = queue.locator('[data-testid="queue-item"]')
     await expect(items).toHaveCount(before + 1)
 
-    const added = items.last()
-    await added.hover()
-    await added.getByRole('button', { name: 'Remove from queue' }).click()
+    await items.last().getByRole('button', { name: 'Remove E2E Track One from queue' }).click()
 
     await expect(items).toHaveCount(before)
   })
@@ -108,5 +106,22 @@ test.describe('Queue management', () => {
     await clearPendingQueue(page)
 
     await expect(queue.locator('[data-testid="queue-item"][data-status="pending"]')).toHaveCount(0)
+  })
+})
+
+test.describe('Duplicate songs', () => {
+  test('adding a song that is already queued says so instead of "Added"', async ({ page }) => {
+    await page.route('**/api/queue', (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({ status: 409, json: { detail: 'Song is already in the queue' } })
+        : route.continue())
+    await page.goto('/')
+    const tree = page.locator('[data-testid="library-tree"]')
+    await tree.getByText('E2E Test Artist').click()
+    await tree.getByText('E2E Test Album').click()
+    await addTrackToQueue(page, 'E2E Track One')
+
+    await expect(page.getByText('"E2E Track One" is already in the queue')).toBeVisible()
+    await expect(page.getByText('Added "E2E Track One" to queue')).toHaveCount(0)
   })
 })

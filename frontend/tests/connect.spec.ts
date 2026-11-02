@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { loginAsAdmin, openUserMenu } from './helpers'
+import { loginAsAdmin, openUserMenu, saveAdminSettings } from './helpers'
 
 const MENU_ITEM = 'Join from your phone'
 
@@ -38,9 +38,13 @@ test.describe('Join from your phone', () => {
     await setConnectConfig(page, 'HomeNet-5G', 'http://192.168.1.50/')
 
     await openUserMenu(page)
-    await page.getByRole('menuitem', { name: 'Switch to Kiosk' }).click()
+    await page.getByRole('menuitem', { name: 'Switch to kiosk mode' }).click()
 
-    const dialog = await openConnect(page)
+    // The kiosk has it as a primary header button rather than a menu item
+    await page.getByRole('banner').getByRole('button', { name: MENU_ITEM }).click()
+    const dialog = page.getByRole('dialog', { name: MENU_ITEM })
+    await expect(dialog).toBeVisible()
+    await expect(dialog).toContainText('Guests can add songs right away. No account needed.')
     await expect(dialog.getByTestId('connect-wifi')).toHaveText('HomeNet-5G')
     await expect(dialog.getByTestId('connect-url')).toHaveText('http://192.168.1.50')
     await expect(dialog.getByTestId('connect-qr').locator('svg')).toBeVisible()
@@ -57,25 +61,25 @@ test.describe('Join from your phone', () => {
     const dialog = await openConnect(page)
     await expect(dialog.getByTestId('connect-qr')).toHaveCount(0)
     await expect(dialog.getByTestId('connect-wifi')).toHaveCount(0)
-    await dialog.getByRole('button', { name: 'Set it in Settings → App' }).click()
+    await dialog.getByRole('button', { name: 'Set it in Admin → App' }).click()
 
-    const settings = page.getByRole('dialog', { name: 'Settings' })
-    await expect(settings.getByLabel('Guest address')).toBeVisible()
+    await expect(page).toHaveURL(/\/admin\?tab=app$/)
+    await expect(page.getByTestId('admin-view').getByLabel('Guest address')).toBeVisible()
   })
 
-  test('admin can save onboarding settings from Settings → App', async ({ page }) => {
+  test('admin can save onboarding settings from Admin → App', async ({ page }) => {
     await loginAsAdmin(page)
     await openUserMenu(page)
-    await page.getByRole('menuitem', { name: 'Settings' }).click()
-    const settings = page.getByRole('dialog', { name: 'Settings' })
+    await page.getByRole('menuitem', { name: 'Admin settings' }).click()
+    const settings = page.getByTestId('admin-view')
     await settings.getByRole('button', { name: 'App', exact: true }).click()
 
     await settings.getByLabel('Wi-Fi network name').fill('Guests')
     await settings.getByLabel('Guest address').fill('https://10.0.0.5/player')
-    await settings.getByLabel('Guest address').locator('..').getByRole('button', { name: 'Save' }).click()
+    await saveAdminSettings(page)
     // Backend strips the pasted scheme + path; the field shows what was stored
     await expect(settings.getByLabel('Guest address')).toHaveValue('10.0.0.5')
-    await page.keyboard.press('Escape')
+    await settings.getByRole('link', { name: 'Jukebox' }).click()
 
     const dialog = await openConnect(page)
     await expect(dialog.getByTestId('connect-wifi')).toHaveText('Guests')

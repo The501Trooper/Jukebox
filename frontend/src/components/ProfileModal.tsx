@@ -1,9 +1,14 @@
-import { useEffect, useState, useCallback } from 'react'
-import { IconX, IconPlus, IconEdit, IconCheck } from '@tabler/icons-react'
+import { useState, useCallback } from 'react'
+import { PlusIcon, SquarePenIcon, CheckIcon, XIcon } from 'lucide-react'
 import { useUiStore } from '../store/uiStore'
 import { useAuthStore } from '../store/authStore'
 import { apiRecentHistory, apiTopHistory, type HistoryEntry } from '../api/history'
-import { enqueue } from '../api/client'
+import { enqueueWithFeedback } from '../api/enqueueWithFeedback'
+import { Dialog } from './ui/Dialog'
+import { IconButton } from './ui/Button'
+import { Kicker } from './ui/Kicker'
+import { SegmentedControl } from './ui/SegmentedControl'
+import CoverArt from './CoverArt'
 
 type ProfileTab = 'profile' | 'recent' | 'top'
 
@@ -14,7 +19,7 @@ const ROLE_LABELS: Record<string, string> = {
 }
 
 // ---------------------------------------------------------------------------
-// History list (shared by Recent and Top tabs)
+// History list (shared by Recent and Top)
 // ---------------------------------------------------------------------------
 function HistoryList({ entries, loading, showCount }: {
   entries: HistoryEntry[]
@@ -23,40 +28,35 @@ function HistoryList({ entries, loading, showCount }: {
 }) {
   const [enqueueing, setEnqueueing] = useState<Record<number, boolean>>({})
 
-  async function handleEnqueue(mediaId: number) {
-    setEnqueueing(e => ({ ...e, [mediaId]: true }))
-    try { await enqueue(mediaId) } catch { /* silent */ }
-    setTimeout(() => setEnqueueing(e => ({ ...e, [mediaId]: false })), 1200)
+  async function handleEnqueue(entry: HistoryEntry) {
+    setEnqueueing(e => ({ ...e, [entry.media_id]: true }))
+    // Same toast as the library: where it landed, or "already in the queue"
+    await enqueueWithFeedback({ id: entry.media_id, title: entry.title })
+    setEnqueueing(e => ({ ...e, [entry.media_id]: false }))
   }
 
   if (loading) return <div style={st.dim}>Loading…</div>
-  if (!entries.length) return <div style={st.dim}>Nothing here yet — play some music!</div>
+  if (!entries.length) return <div style={st.dim}>Nothing here yet. Play some music!</div>
 
   return (
-    <div style={st.list}>
-      {entries.map(e => (
-        <div key={e.media_id} style={st.row}>
-          <img
-            src={e.cover_url}
-            alt=""
-            style={st.thumb}
-            onError={(ev) => { (ev.target as HTMLImageElement).style.display = 'none' }}
-          />
+    <div role="list">
+      {entries.map((e, i) => (
+        <div key={e.media_id} role="listitem" style={st.row}>
+          {showCount && <span style={st.rank}>{String(i + 1).padStart(2, '0')}</span>}
+          <CoverArt url={e.cover_url} type="audio" size={40} radius={4} style={st.thumb} />
           <div style={st.rowInfo}>
             <div style={st.rowTitle}>{e.title}</div>
-            {e.artist_name && <div style={st.rowArtist}>{e.artist_name}</div>}
+            {e.artist_name && <div style={st.rowSub}>{e.artist_name}</div>}
           </div>
-          {showCount && (
-            <div style={st.badge}>{e.play_count}×</div>
-          )}
-          <button
-            style={{ ...st.addBtn, opacity: enqueueing[e.media_id] ? 0.4 : 1 }}
+          {showCount && <span style={st.count}>{e.play_count} {e.play_count === 1 ? 'play' : 'plays'}</span>}
+          <IconButton
             aria-label={`Add ${e.title} to queue`}
-            onClick={() => handleEnqueue(e.media_id)}
+            onClick={() => handleEnqueue(e)}
             disabled={!!enqueueing[e.media_id]}
+            style={{ width: 40, minHeight: 40 }}
           >
-            <IconPlus size={14} />
-          </button>
+            <PlusIcon size={18} aria-hidden="true" />
+          </IconButton>
         </div>
       ))}
     </div>
@@ -64,7 +64,7 @@ function HistoryList({ entries, loading, showCount }: {
 }
 
 // ---------------------------------------------------------------------------
-// Main modal
+// Dialog
 // ---------------------------------------------------------------------------
 export default function ProfileModal() {
   const { setProfileOpen } = useUiStore()
@@ -81,14 +81,6 @@ export default function ProfileModal() {
   const [savingName, setSavingName] = useState(false)
   const [nameError, setNameError] = useState('')
 
-  useEffect(() => {
-    function handleEsc(e: KeyboardEvent) {
-      if (e.key === 'Escape') setProfileOpen(false)
-    }
-    document.addEventListener('keydown', handleEsc)
-    return () => document.removeEventListener('keydown', handleEsc)
-  }, [setProfileOpen])
-
   const loadRecent = useCallback(async () => {
     if (!user) return
     setLoadingRecent(true)
@@ -103,10 +95,11 @@ export default function ProfileModal() {
     finally { setLoadingTop(false) }
   }, [user])
 
-  useEffect(() => {
-    if (tab === 'recent') loadRecent()
-    else if (tab === 'top') loadTop()
-  }, [tab, loadRecent, loadTop])
+  function selectTab(next: ProfileTab) {
+    setTab(next)
+    if (next === 'recent') loadRecent()
+    else if (next === 'top') loadTop()
+  }
 
   async function saveFirstName() {
     if (!nameInput.trim()) { setNameError('Name cannot be empty'); return }
@@ -124,193 +117,145 @@ export default function ProfileModal() {
 
   const displayFirstName = user ? (user.first_name ?? user.username) : 'Guest'
   const initials = displayFirstName.charAt(0).toUpperCase()
-  const displaySub = user ? (ROLE_LABELS[user.role] ?? user.role) : 'Not signed in'
+  const roleLabel = user ? (ROLE_LABELS[user.role] ?? user.role) : 'Not signed in'
 
-  const TABS: { id: ProfileTab; label: string }[] = user
-    ? [{ id: 'profile', label: 'Profile' }, { id: 'recent', label: 'Recent' }, { id: 'top', label: 'Top' }]
-    : [{ id: 'profile', label: 'Profile' }]
+  const tabs: { value: ProfileTab; label: string }[] = user
+    ? [{ value: 'profile', label: 'Profile' }, { value: 'recent', label: 'Recent' }, { value: 'top', label: 'Top' }]
+    : []
 
   return (
-    <div
-      style={st.overlay}
-      onMouseDown={(e) => { if (e.target === e.currentTarget) setProfileOpen(false) }}
-    >
-      <div style={st.card} role="dialog" aria-modal="true" aria-label="Profile">
-        {/* Header */}
-        <div style={st.header}>
-          <span style={st.title}>Profile</span>
-          <button style={st.close} aria-label="Close profile" onClick={() => setProfileOpen(false)}>
-            <IconX size={18} />
-          </button>
+    <Dialog title="Profile & history" ariaLabel="Profile" onClose={() => setProfileOpen(false)} maxWidth={480}>
+      {tabs.length > 0 && (
+        <div style={st.tabs}>
+          <SegmentedControl options={tabs} value={tab} onChange={selectTab} aria-label="Profile sections" />
         </div>
+      )}
 
-        {/* Tab bar — only shown when logged in */}
-        {TABS.length > 1 && (
-          <div style={st.tabBar}>
-            {TABS.map(t => (
-              <button
-                key={t.id}
-                style={{ ...st.tabBtn, ...(tab === t.id ? st.tabBtnActive : {}) }}
-                onClick={() => setTab(t.id)}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* Body */}
-        <div style={st.body}>
-          {tab === 'profile' && (
-            <>
-              <div style={st.avatarRow}>
-                <div style={st.avatar}>{initials}</div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  {editingName ? (
-                    <div style={st.nameEditRow}>
-                      <input
-                        style={st.nameInput}
-                        autoFocus
-                        value={nameInput}
-                        onChange={e => setNameInput(e.target.value)}
-                        onKeyDown={e => { if (e.key === 'Enter') saveFirstName(); if (e.key === 'Escape') setEditingName(false) }}
-                        disabled={savingName}
-                        maxLength={64}
-                      />
-                      <button style={st.iconBtn} aria-label="Save name" onClick={saveFirstName} disabled={savingName}>
-                        <IconCheck size={14} />
-                      </button>
-                      <button style={st.iconBtn} aria-label="Cancel" onClick={() => setEditingName(false)} disabled={savingName}>
-                        <IconX size={14} />
-                      </button>
-                    </div>
-                  ) : (
-                    <div style={st.nameRow}>
-                      <div style={st.name}>{displayFirstName}</div>
-                      {user && (
-                        <button
-                          style={st.iconBtn}
-                          aria-label="Edit first name"
-                          onClick={() => { setNameInput(user.first_name ?? user.username); setNameError(''); setEditingName(true) }}
-                        >
-                          <IconEdit size={14} />
-                        </button>
-                      )}
-                    </div>
-                  )}
-                  {nameError && <div style={{ fontSize: 11, color: 'var(--text-danger)', marginTop: 2 }}>{nameError}</div>}
-                  <div style={st.sub}>{user ? user.username : ''} · {displaySub}</div>
+      {tab === 'profile' && (
+        <>
+          <div style={st.identity}>
+            <div style={st.avatar} aria-hidden="true">{initials}</div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              {editingName ? (
+                <div style={st.nameRow}>
+                  <input
+                    style={st.nameInput}
+                    autoFocus
+                    aria-label="First name"
+                    value={nameInput}
+                    onChange={e => setNameInput(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') saveFirstName()
+                      // Escape cancels the edit, not the dialog
+                      if (e.key === 'Escape') { e.stopPropagation(); setEditingName(false) }
+                    }}
+                    disabled={savingName}
+                    maxLength={64}
+                  />
+                  <IconButton aria-label="Save name" onClick={saveFirstName} disabled={savingName} style={st.smallIcon}>
+                    <CheckIcon size={16} aria-hidden="true" />
+                  </IconButton>
+                  <IconButton aria-label="Cancel" onClick={() => setEditingName(false)} disabled={savingName} style={st.smallIcon}>
+                    <XIcon size={16} aria-hidden="true" />
+                  </IconButton>
                 </div>
-              </div>
-              {!user && (
-                <div style={st.note}>User accounts and sign-in are available — click the user icon to get started.</div>
+              ) : (
+                <div style={st.nameRow}>
+                  <div style={st.name}>{displayFirstName}</div>
+                  {user && (
+                    <IconButton
+                      variant="ghost"
+                      aria-label="Edit first name"
+                      onClick={() => { setNameInput(user.first_name ?? user.username); setNameError(''); setEditingName(true) }}
+                      style={st.smallIcon}
+                    >
+                      <SquarePenIcon size={16} aria-hidden="true" />
+                    </IconButton>
+                  )}
+                </div>
               )}
-            </>
+              {nameError && <div role="alert" style={st.error}>{nameError}</div>}
+            </div>
+          </div>
+
+          <div style={st.facts}>
+            {user && (
+              <div style={st.fact}>
+                <Kicker tone="muted">Username</Kicker>
+                <div style={st.factValue}>{user.username}</div>
+              </div>
+            )}
+            <div style={st.fact}>
+              <Kicker tone="muted">Account</Kicker>
+              <div style={st.factValue}>{roleLabel}</div>
+            </div>
+          </div>
+
+          {!user && (
+            <div style={st.note}>Sign in or register from the user menu to keep a play history.</div>
           )}
-          {tab === 'recent' && <HistoryList entries={recent} loading={loadingRecent} showCount={false} />}
-          {tab === 'top' && <HistoryList entries={top} loading={loadingTop} showCount={true} />}
-        </div>
-      </div>
-    </div>
+        </>
+      )}
+      {tab === 'recent' && <HistoryList entries={recent} loading={loadingRecent} showCount={false} />}
+      {tab === 'top' && <HistoryList entries={top} loading={loadingTop} showCount={true} />}
+    </Dialog>
   )
 }
 
 const st: Record<string, React.CSSProperties> = {
-  overlay: {
-    position: 'fixed',
-    inset: 0,
-    background: 'rgba(0,0,0,0.4)',
-    zIndex: 100,
+  tabs: { marginBottom: 16 },
+  identity: { display: 'flex', alignItems: 'center', gap: 14, marginBottom: 16 },
+  avatar: {
+    width: 56,
+    height: 56,
+    borderRadius: '50%',
+    background: 'var(--color-accent)',
+    color: 'var(--color-bg)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  card: {
-    background: 'var(--bg-primary)',
-    border: '0.5px solid var(--border-tertiary)',
-    borderRadius: 'var(--radius-lg)',
-    width: '100%',
-    maxWidth: 400,
-    margin: 16,
-    boxShadow: '0 8px 32px rgba(0,0,0,0.18)',
-    display: 'flex',
-    flexDirection: 'column',
-    maxHeight: '80vh',
-  },
-  header: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: '14px 16px',
-    borderBottom: '0.5px solid var(--border-tertiary)',
+    font: '600 26px var(--font-heading)',
     flexShrink: 0,
-  },
-  title: { fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' },
-  close: {
-    background: 'transparent', border: 'none', cursor: 'pointer',
-    color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', padding: 4, borderRadius: 6,
-  },
-  tabBar: {
-    display: 'flex',
-    borderBottom: '0.5px solid var(--border-tertiary)',
-    padding: '0 8px',
-    flexShrink: 0,
-  },
-  tabBtn: {
-    padding: '9px 12px', fontSize: 13, fontWeight: 500, cursor: 'pointer',
-    background: 'transparent', border: 'none',
-    borderBottom: '2px solid transparent',
-    color: 'var(--text-secondary)', fontFamily: 'inherit', marginBottom: -1,
-  },
-  tabBtnActive: {
-    color: 'var(--text-primary)',
-    borderBottom: '2px solid var(--text-primary)',
-  },
-  body: { padding: 16, overflowY: 'auto', flex: 1 },
-  avatarRow: { display: 'flex', alignItems: 'center', gap: 14, marginBottom: 12 },
-  avatar: {
-    width: 48, height: 48, borderRadius: '50%',
-    background: 'var(--bg-tertiary)', border: '0.5px solid var(--border-secondary)',
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    fontSize: 20, fontWeight: 600, color: 'var(--text-secondary)', flexShrink: 0,
   },
   nameRow: { display: 'flex', alignItems: 'center', gap: 6 },
-  nameEditRow: { display: 'flex', alignItems: 'center', gap: 4, marginBottom: 2 },
-  name: { fontSize: 15, fontWeight: 600, color: 'var(--text-primary)' },
-  sub: { fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 },
+  name: { font: '600 28px/1.1 var(--font-heading)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   nameInput: {
-    flex: 1, minWidth: 0, padding: '3px 7px', fontSize: 14, fontWeight: 600,
-    borderRadius: 5, border: '0.5px solid var(--border-secondary)',
-    background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontFamily: 'inherit', outline: 'none',
+    flex: 1,
+    minWidth: 0,
+    height: 40,
+    padding: '0 10px',
+    font: 'inherit',
+    fontSize: 18,
+    border: '1px solid var(--color-divider)',
+    borderRadius: 'var(--radius-sm)',
+    background: 'var(--color-surface)',
+    color: 'var(--color-text)',
   },
-  iconBtn: {
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    width: 24, height: 24, borderRadius: 5, border: '0.5px solid var(--border-secondary)',
-    background: 'var(--bg-secondary)', color: 'var(--text-secondary)', cursor: 'pointer', flexShrink: 0,
-  },
+  smallIcon: { width: 36, minHeight: 36 },
+  error: { fontSize: 14, color: 'var(--color-danger)', marginTop: 4 },
+  facts: { display: 'flex', gap: 24, flexWrap: 'wrap', padding: '12px 0', borderTop: '1px solid var(--color-divider)' },
+  fact: { display: 'flex', flexDirection: 'column', gap: 2 },
+  factValue: { fontSize: 17 },
   note: {
-    fontSize: 12, color: 'var(--text-tertiary)', lineHeight: 1.5,
-    padding: '10px 12px', background: 'var(--bg-secondary)', borderRadius: 6,
+    marginTop: 12,
+    padding: '10px 12px',
+    fontSize: 15,
+    color: 'var(--color-neutral-700)',
+    border: '1px solid var(--color-divider)',
+    borderRadius: 'var(--radius-md)',
   },
-  list: { display: 'flex', flexDirection: 'column', gap: 2 },
   row: {
-    display: 'flex', alignItems: 'center', gap: 10,
-    padding: '6px 4px', borderRadius: 6,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 56,
+    borderBottom: '1px solid var(--color-divider)',
   },
-  thumb: { width: 36, height: 36, borderRadius: 4, objectFit: 'cover', flexShrink: 0, background: 'var(--bg-tertiary)' },
+  rank: { width: 26, font: '600 18px var(--font-heading)', color: 'var(--color-accent-700)', flexShrink: 0 },
+  thumb: { border: '1px solid var(--color-divider)', flexShrink: 0 },
   rowInfo: { flex: 1, minWidth: 0 },
-  rowTitle: { fontSize: 13, fontWeight: 500, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  rowArtist: { fontSize: 11, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  badge: {
-    fontSize: 11, fontWeight: 600, color: 'var(--text-info)',
-    background: 'var(--bg-info)', padding: '2px 6px', borderRadius: 4, flexShrink: 0,
-  },
-  addBtn: {
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    width: 26, height: 26, borderRadius: 5,
-    border: '0.5px solid var(--border-secondary)',
-    background: 'var(--bg-secondary)', color: 'var(--text-secondary)',
-    cursor: 'pointer', flexShrink: 0,
-  },
-  dim: { fontSize: 13, color: 'var(--text-tertiary)', padding: '8px 0' },
+  rowTitle: { fontSize: 17, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  rowSub: { fontSize: 15, color: 'var(--color-neutral-700)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  count: { fontSize: 14, color: 'var(--color-neutral-700)', flexShrink: 0, fontVariantNumeric: 'tabular-nums' },
+  dim: { fontSize: 15, color: 'var(--color-neutral-700)', padding: '12px 0' },
 }

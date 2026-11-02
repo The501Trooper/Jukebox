@@ -19,15 +19,17 @@ Returns the currently playing media item and position.
 {
   "media_id": 104,
   "title": "Dark Side of the Moon",
-  "artist": "Pink Floyd",
-  "album": "The Dark Side of the Moon",
+  "artist_name": "Pink Floyd",
+  "album_title": "The Dark Side of the Moon",
   "type": "audio",
   "duration_seconds": 210,
-  "position_seconds": 47.3,
-  "cover_url": "/api/library/media/104/cover"
+  "cover_url": "/api/library/media/104/cover",
+  "is_bumper": false,
+  "paused": false,
+  "position": 47.3
 }
 ```
-Returns `null` if nothing is playing.
+Returns `null` if nothing is playing. `is_bumper` (added 2026-10) is also in the `now_playing_changed` WebSocket payload. `/player` hides its title card and Up Next card while a bumper plays.
 
 ---
 
@@ -99,6 +101,8 @@ Add a media item to the end of the queue.
 
 **Response:** `201 Created` with the new queue item object.
 
+**Errors:** `404` media not found · `409` `{"detail": "Song is already in the queue"}` when that media is already pending or playing (one copy at a time; checked before the guest limit, so a refused duplicate doesn't count against a guest's hourly adds; bulk playlist enqueue is unaffected) · `429` guest queue limit reached.
+
 ---
 
 ### PATCH /api/queue/{id} _(implemented — Phase 7)_
@@ -126,7 +130,21 @@ Remove **all** pending queue items (clear queue). Does not affect the currently-
 
 **Response:** `204 No Content`
 
-_Triggered by the "clear queue" button in QueuePanel. Add a confirmation dialog before calling._
+_Triggered by the queue header's two-tap "Clear" → "Clear all?" button._
+
+Reorder, remove and clear require the Advanced role or higher. The Jukebox UI only shows those controls to Advanced/Admin/Kiosk.
+
+---
+
+### GET /api/queue/guest-allowance _(added 2026-10)_
+How many more songs a Guest can add this hour. Reading it doesn't use up a slot.
+
+**Response (Guest)**
+```json
+{ "limit": 3, "remaining": 2 }
+```
+
+Signed-in users aren't rate-limited and get `{ "limit": null, "remaining": null }`. The queue column shows "You can add N more songs this hour as a guest". At 0 it shows "Guest limit reached for this hour. Sign in for more" and every library "+" is disabled.
 
 ---
 
@@ -224,12 +242,14 @@ Full-text search across artists, albums, and media titles.
   "artists": [{ "id": 1, "name": "Pink Floyd" }],
   "albums": [{ "id": 5, "title": "The Dark Side of the Moon", "cover_url": "/api/library/albums/5/cover" }],
   "media": [
-    { "id": 101, "title": "Money", "type": "audio", "artist_name": "Pink Floyd", "duration_seconds": 382, "track_number": 7, "album_id": 5, "artist_id": 1, "genre": "Progressive Rock", "genre_category": "Rock", "year": 1973 },
-    { "id": 200, "title": "Concert Clip", "type": "video", "artist_name": null, "duration_seconds": 240, "track_number": null, "album_id": null, "artist_id": null, "genre": null, "genre_category": null, "year": null }
+    { "id": 101, "title": "Money", "type": "audio", "artist_name": "Pink Floyd", "album_title": "The Dark Side of the Moon", "duration_seconds": 382, "track_number": 7, "album_id": 5, "artist_id": 1, "genre": "Progressive Rock", "genre_category": "Rock", "year": 1973 },
+    { "id": 200, "title": "Concert Clip", "type": "video", "artist_name": null, "album_title": null, "duration_seconds": 240, "track_number": null, "album_id": null, "artist_id": null, "genre": null, "genre_category": null, "year": null }
   ]
 }
 ```
 Media items are returned in a single `media` array (not split into `tracks`/`videos`) — the frontend filters by `type` field for grouping.
+
+`album_title` (added 2026-10) is the media's album title, or `null` when it has no album. The library search results show it in each track's "Artist · Album · m:ss" line.
 
 ---
 
@@ -308,7 +328,7 @@ Remove a media root. Does not delete scanned media records immediately; they wil
 
 ### GET /api/admin/browse-directories _(implemented — post-v1)_
 List subdirectories under `JUKEBOX_MEDIA_BROWSE_ROOT` (default `/media`), for the
-"Add Root" folder picker in Settings → Library. Admin only.
+"Add media folder" picker in Admin → Library. Admin only.
 
 **Query params:** `?path=/media/library1` (optional — defaults to the browse root)
 
@@ -474,7 +494,7 @@ An audio album where some tracks fail still reports `success` as long as at leas
 
 Audio mode only accepts YouTube hosts (`youtube.com`, `www.`, `m.`, `music.`, `youtu.be`; input without a scheme is treated as `https://`). Anything else → `422` (`"Only YouTube and YouTube Music links are supported."`). Both modes pass `--` before the URL so it can never be read as a yt-dlp option.
 
-**Related config** (`GET`/`PATCH /api/admin/config`, Admin): `ytdlp_preferred_format` (`mkv`/`mp4`/`webm`/`mov`), `ytdlp_path_template` (video only), `ytdlp_audio_format` (`m4a`/`mp3`).
+**Related config** (`GET`/`PATCH /api/admin/config`, Admin): `ytdlp_preferred_format` (`mkv`/`mp4`/`webm`/`mov`), `ytdlp_path_template` (video only), `ytdlp_audio_format` (`m4a`/`mp3`), `ytdlp_cookies_browser` (`""` = off / `firefox`; Chrome and Edge are rejected until their Windows-encrypted cookies can be read). With a browser set, each download first runs with `--cookies-from-browser` (profile from `JUKEBOX_YTDLP_BROWSER_PROFILE`) and, if that fails, retries with `cookies.txt`.
 
 ---
 
@@ -500,6 +520,27 @@ Video is remuxed losslessly when possible (`-c copy`), otherwise re-encoded at l
 { "event": "ytdlp_convert_progress", "done": 3, "total": 14, "current": "Song.webm" }
 { "event": "ytdlp_convert_complete", "converted": 12, "remuxed": 7, "reencoded": 1, "audio": 4, "skipped": 1, "failed": 1, "errors": ["Song.webm: currently playing", "Clip.mkv: duration mismatch (210.0s → 12.3s)"] }
 ```
+
+---
+
+## Public Config
+
+### GET /api/config _(no auth)_
+Settings every client needs, including a `/player` that isn't signed in.
+
+**Response**
+```json
+{ "jukebox_name": "Jukebox", "player_up_next_seconds": 10, "player_name": "Living Room TV", "kiosk_video_preview": true }
+```
+
+`player_name` (added 2026-10, ≤40 chars, trimmed, default `""`) is what the Jukebox's "This screen is silent. Sound plays on the …" cue calls the Player. When it's blank the frontend uses `jukebox_name`. It's set in Admin → App → Player.
+
+`player_up_next_seconds` (added 2026-10) is how many seconds before a track ends `/player` shows the Up Next card. `0` turns the card off. Admins set it via `PATCH /api/admin/config` (integer 0–30, otherwise `422`) or in Admin → App → Player. A Player reads it when the page loads.
+
+`kiosk_video_preview` (added 2026-11, default `true`) controls whether the kiosk shows the playing video, muted, in its Now Playing card instead of the cover. It's public because the kiosk can't read `/api/admin/config`. Admins set it via `PATCH /api/admin/config` (boolean) or in Admin → App → Kiosk. Other users choose for themselves in Display settings (saved in the browser, not on the server).
+
+### GET /api/config/default-cover _(no auth)_
+The admin-uploaded fallback cover image. If none is set, or the file is missing, it returns a bundled neutral vinyl placeholder (`image/svg+xml`, `200`) instead of a `404` (changed 2026-10). The empty `/player` and the kiosk idle screen always have an image to show.
 
 ---
 

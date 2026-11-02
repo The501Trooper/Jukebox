@@ -7,8 +7,12 @@ export interface AppConfig {
   ytdlp_preferred_format: string
   ytdlp_path_template: string
   ytdlp_audio_format: string
+  ytdlp_cookies_browser: string
   wifi_network_name: string
   guest_address: string
+  player_up_next_seconds: number
+  player_name: string
+  kiosk_video_preview: boolean
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
@@ -23,7 +27,11 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   if (!res.ok) {
     const text = await res.text()
     let detail = text
-    try { detail = JSON.parse(text).detail ?? text } catch { /* raw text */ }
+    try {
+      const d = JSON.parse(text).detail ?? text
+      // 422 validation errors are a list of {msg}
+      detail = Array.isArray(d) ? d.map((e) => String(e?.msg ?? e).replace(/^Value error, /, '')).join('; ') : d
+    } catch { /* raw text */ }
     throw new Error(detail)
   }
   return res.json()
@@ -40,6 +48,9 @@ export const apiUpdateConfig = (updates: Partial<AppConfig>) =>
 
 export interface PublicConfig {
   jukebox_name: string
+  player_up_next_seconds: number
+  player_name: string
+  kiosk_video_preview: boolean
 }
 
 export const apiGetPublicConfig = () =>

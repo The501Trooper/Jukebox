@@ -4,7 +4,7 @@ const E2E_ADMIN_USERNAME = 'e2eadmin'
 const E2E_ADMIN_PIN = '123456'
 
 async function openUserMenu(page: import('@playwright/test').Page) {
-  await page.getByRole('button', { name: 'User menu' }).click()
+  await page.getByRole('button', { name: /^(User|Device) menu$/ }).click()
 }
 
 test.describe('Authentication', () => {
@@ -30,7 +30,7 @@ test.describe('Authentication', () => {
 
     await openUserMenu(page)
     await expect(page.getByText('E2E', { exact: true })).toBeVisible()
-    await expect(page.getByText('Basic')).toBeVisible()
+    await expect(page.getByTestId('menu-role')).toHaveText('Basic')
   })
 
   test('log in as an existing user and log out', async ({ page }) => {
@@ -39,12 +39,12 @@ test.describe('Authentication', () => {
 
     await page.locator('#login-username').fill(E2E_ADMIN_USERNAME)
     await page.locator('#login-pin').fill(E2E_ADMIN_PIN)
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await page.getByRole('dialog', { name: 'Sign in' }).getByRole('button', { name: 'Sign in', exact: true }).click()
 
     await expect(page.getByRole('dialog')).not.toBeVisible()
 
     await openUserMenu(page)
-    await expect(page.getByText('Admin', { exact: true })).toBeVisible()
+    await expect(page.getByTestId('menu-role')).toHaveText('Admin')
 
     await page.getByRole('menuitem', { name: 'Sign out' }).click()
 
@@ -55,7 +55,7 @@ test.describe('Authentication', () => {
 
   test('guest mode hides playback controls', async ({ page }) => {
     await openUserMenu(page)
-    await expect(page.getByText('Guest')).toBeVisible()
+    await expect(page.getByRole('menu').getByText('Guest', { exact: true })).toBeVisible()
     await expect(page.getByText('Not signed in')).toBeVisible()
     await page.keyboard.press('Escape')
 
@@ -65,10 +65,11 @@ test.describe('Authentication', () => {
 
   test('switch to kiosk mode from the user menu', async ({ page }) => {
     await openUserMenu(page)
-    await page.getByRole('menuitem', { name: 'Switch to Kiosk' }).click()
+    await page.getByRole('menuitem', { name: 'Switch to kiosk mode' }).click()
 
+    await expect(page.getByRole('button', { name: 'Device menu' })).toBeVisible()
     await openUserMenu(page)
-    await expect(page.getByText('Advanced')).toBeVisible()
-    await expect(page.getByRole('menuitem', { name: 'Switch to Kiosk' })).not.toBeVisible()
+    await expect(page.getByTestId('menu-role')).toHaveText('Shared device · Advanced')
+    await expect(page.getByRole('menuitem', { name: 'Switch to kiosk mode' })).not.toBeVisible()
   })
 })

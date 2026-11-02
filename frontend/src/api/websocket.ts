@@ -72,6 +72,7 @@ function connect() {
           type: 'audio' | 'video'
           duration_seconds: number | null
           cover_url: string
+          is_bumper?: boolean
         } | null
         // Backend sends null media when playback stops (queue empty).
         if (!m) {
@@ -87,6 +88,7 @@ function connect() {
           type: m.type,
           duration_seconds: m.duration_seconds,
           cover_url: m.cover_url,
+          is_bumper: m.is_bumper ?? false,
         })
         // Immediately pause the video when the track changes so the old track's
         // audio stops synchronously — before Chrome's background-tab throttling

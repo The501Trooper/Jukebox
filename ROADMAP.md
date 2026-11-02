@@ -4,6 +4,19 @@ This is a living checklist. Check off items as they are completed. Add notes, bl
 
 ---
 
+## v2.0 Release — 2026-11-01
+
+The UI redesign ("Hybrid Industry" look) across every screen: the 10-foot
+`/player`, the Library | Queue shell with a Now Playing card, search-first
+library with mobile tabs, the role-grouped user menu and kiosk header, and a
+full-page `/admin` with one Save and an unsaved-changes guard. Also: Blue/Black
+themes and text-size buttons, a muted video in the Now Playing card, one copy
+of a song in the queue (#89), yt-dlp cookies from Firefox (#79), and the 4:2:0
+encode fix for silent audio tracks on TVs and phones (#83). See
+`docs/phases/ui-redesign-todo.md`.
+
+---
+
 ## v1.0 Release — 2026-06-11
 
 All 11 build phases and the post-v1 backlog (except the deferred "Bumper
@@ -390,6 +403,29 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
 
 ### Active backlog
 
+#### UI Redesign
+- [ ] **Jukebox / Player / Kiosk / Admin redesign.** This implements the Claude
+  Design handoff in `docs/design/ui-redesign-handoff/`:
+  - The queue becomes the main stage and the library becomes search-first.
+  - A "this device is silent" remote cue.
+  - A lower-third 10-foot Player with an Up Next card.
+  - A grouped-by-role user menu.
+  - A kiosk idle screen.
+  - Admin settings move to a `/admin` page.
+
+  It uses Hybrid Industry styling (Barlow type and a steel accent, no corner
+  marks, modest rounding) and swaps Tabler for Lucide icons. Work runs in six
+  phases (0 Foundation → 1 Player → 2 Queue → 3 Library → 4 Menu/Kiosk →
+  5 Admin), each on its own branch. Planned 2026-10-27; see
+  `docs/phases/ui-redesign-todo.md`. *🔄 In progress: Phase 0 (Foundation)
+  done 2026-10-27 on `feature/ui-redesign-foundation/base`; Phase 1 (Player)
+  done 2026-10-27 on `feature/ui-redesign-player/base`; Phase 2 (Jukebox
+  shell + Queue) done 2026-10-27 on `feature/ui-redesign-queue/base`; Phase 3
+  (Library + mobile tabs) done 2026-10-28 on `feature/ui-redesign-library/base`;
+  Phase 4 (User menu + Kiosk) done 2026-10-28 on `feature/ui-redesign-kiosk/base`;
+  Phase 5 (`/admin` + cleanup) done 2026-10-28 on `feature/ui-redesign-admin/base`.
+  All phases implemented; manual device checks still pending.*
+
 #### User & Profile
 - [x] **User First Name** — add `first_name` field to `users` table; required on signup (falls back to username); editable in Profile modal; displayed throughout the app in place of bare username
 - [x] **Kiosk Mode** — special built-in `kiosk` user (`first_name = "Jukebox"`, `pin = "0000"`, role = Advanced); bootstrapped at startup; one-click entry from UserMenu (no PIN prompt); plays count toward global stats only, not personal history; intended for the shared jukebox device
@@ -488,10 +524,12 @@ Ordered by planned implementation sequence. Items marked ~~struck~~ are intentio
   downloading a single, or have the album download adopt/rename an existing
   un-numbered file with the same title. Confirmed with real data 2026-10-04
   (Daft Punk — The Game of Love). See `ytdlp_audio.py` `_finalize_downloads`.
-- [ ] **`/api/config/default-cover` returns 404** — no fallback image is served
+- [x] **`/api/config/default-cover` returns 404** — no fallback image is served
   when a track has no cover art; the frontend should get a real placeholder
   image or a documented 204/blank response instead of a bare 404. Found
-  2026-06-28 during HLS playback testing.
+  2026-06-28 during HLS playback testing. *Fixed 2026-10-27 in UI redesign
+  Phase 1: the endpoint now serves a bundled SVG placeholder when no image is
+  set.*
 
 ### Explicitly out of scope
 - ~~Media Session API~~ — no need for lock-screen controls or headphone buttons

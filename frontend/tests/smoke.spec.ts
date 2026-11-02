@@ -26,13 +26,13 @@ test.describe('Smoke tests', () => {
     await expect(panel).toBeAttached()
   })
 
-  test('now-playing bar is at bottom of viewport', async ({ page }) => {
-    const bar = page.locator('[data-testid="now-playing-bar"]')
-    await expect(bar).toBeVisible()
-    const box = await bar.boundingBox()
-    const viewportSize = page.viewportSize()!
-    // Bar should be in the lower portion of the screen
-    expect(box!.y + box!.height).toBeGreaterThan(viewportSize.height * 0.7)
+  test('now-playing card heads the queue column', async ({ page }) => {
+    const queue = page.locator('[data-testid="queue-panel"]')
+    const card = queue.locator('[data-testid="now-playing-bar"]')
+    await expect(card).toBeVisible()
+    const cardBox = (await card.boundingBox())!
+    const queueBox = (await queue.boundingBox())!
+    expect(cardBox.y - queueBox.y).toBeLessThan(40)
   })
 
   test('library tree is rendered', async ({ page }) => {

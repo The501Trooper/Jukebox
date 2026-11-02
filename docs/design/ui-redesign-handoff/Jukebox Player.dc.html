@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="_ds/industry-5676b75e-0352-4123-8f6f-480dd1ed313b/styles.css">
+<script src="_ds/industry-5676b75e-0352-4123-8f6f-480dd1ed313b/_ds_bundle.js"></script>
+<script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js"></script>
+<script src="./lu-icon.js"></script>
+<script src="./image-slot.js"></script>
+<style>
+html,body{margin:0;height:100%;background:#0a0a0a;overflow:hidden}
+a{color:rgba(255,255,255,.55)}a:hover{color:rgba(255,255,255,.7)}
+</style>
+</helmet>
+<div onMouseMove="{{ wake }}" onTouchStart="{{ wake }}" onClick="{{ unlock }}" onKeyDown="{{ unlock }}" tabindex="-1" style="position:fixed;inset:0;background:#0a0a0a;color:#ffffff;font-family:var(--font-body);overflow:hidden;cursor:{{ cursor }};outline:none">
+
+  <div aria-hidden="true" style="position:absolute;inset:0;opacity:{{ videoOpacity }};transition:opacity .8s ease;background:linear-gradient(135deg,#2b2b2d,#0a0a0a);display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.35);font:600 1.6vh var(--font-heading);letter-spacing:.3em">MUSIC VIDEO · FULL BLEED</div>
+  <div aria-hidden="true" style="position:absolute;left:0;right:0;bottom:0;height:42vh;opacity:{{ videoOpacity }};transition:opacity .8s ease;background:linear-gradient(transparent,rgba(0,0,0,.8))"></div>
+
+  <div aria-hidden="true" style="position:absolute;top:9vh;right:6vw;width:45vh;height:45vh;border:1px solid rgba(255,255,255,.2);background:#1c1c1e;display:flex;align-items:center;justify-content:center;color:#ffffff;opacity:{{ coverOpacity }};transform:{{ coverTransform }};transition:opacity .7s ease,transform .7s ease">
+    <lu-icon name="{{ coverIcon }}" size="160"></lu-icon>
+  </div>
+
+  <sc-if value="{{ hasTrack }}" hint-placeholder-val="{{ true }}">
+    <div role="status" aria-live="polite" style="position:absolute;left:6vw;bottom:11vh;max-width:52vw;display:flex;flex-direction:column;gap:1.2vh;border-left:.45vh solid #ffffff;padding-left:2.4vh;opacity:{{ titleOpacity }};transform:{{ titleTransform }};transition:opacity .7s ease,transform .7s ease">
+      <div style="font:600 2.2vh var(--font-heading);letter-spacing:.22em;color:rgba(255,255,255,.7)">{{ kicker }}</div>
+      <div style="font:600 11vh/0.92 var(--font-heading);text-wrap:balance">{{ title }}</div>
+      <div style="font-size:3.6vh;color:rgba(255,255,255,.85)">{{ sub }}</div>
+    </div>
+
+    <div style="position:absolute;right:6vw;bottom:11vh;width:min(45vh,34vw);padding:2vh 2.4vh;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.25);display:flex;flex-direction:column;gap:.6vh;opacity:{{ nextOpacity }};transform:{{ nextTransform }};transition:opacity .7s ease,transform .7s ease">
+      <div style="font:600 1.9vh var(--font-heading);letter-spacing:.22em;color:rgba(255,255,255,.55)">{{ nextKicker }}</div>
+      <div style="font:600 3.6vh/1.05 var(--font-heading)">{{ nextTitle }}</div>
+      <div style="font-size:2.4vh;color:rgba(255,255,255,.7)">{{ nextSub }}</div>
+    </div>
+
+    <div aria-hidden="true" style="position:absolute;left:0;right:0;bottom:0;height:.45vh;background:rgba(255,255,255,.14);opacity:{{ barOpacity }};transition:opacity .8s ease"><div style="height:100%;width:{{ progressWidth }};background:#ffffff;transition:width 1s linear"></div></div>
+  </sc-if>
+
+  <sc-if value="{{ isEmpty }}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3.5vh;padding:0 6vw;text-align:center">
+      <div style="width:45vh;height:45vh;border:1px solid rgba(255,255,255,.2);background:#1c1c1e">
+        <image-slot id="default-cover" shape="rect" fit="cover" placeholder="Fallback image (default_cover_art) · Settings → App"></image-slot>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:1vh;align-items:center">
+        <div style="font:600 6vh/1 var(--font-heading)">{{ idleTitle }}</div>
+        <div style="font-size:2.6vh;color:rgba(255,255,255,.7)">{{ idleSub }}</div>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ isLocked }}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35)">
+      <div class="blueprint" style="padding:3vh 4vh;display:flex;align-items:center;gap:3vh;background:rgba(0,0,0,.55);border-color:rgba(255,255,255,.35)"><i class="corner tl" style="color:rgba(255,255,255,.55)"></i><i class="corner tr" style="color:rgba(255,255,255,.55)"></i><i class="corner bl" style="color:rgba(255,255,255,.55)"></i><i class="corner br" style="color:rgba(255,255,255,.55)"></i>
+        <lu-icon name="volume-2" size="64"></lu-icon>
+        <div><div style="font:600 5vh/1 var(--font-heading)">Tap or press any key</div><div style="font-size:2.4vh;color:rgba(255,255,255,.7);margin-top:.6vh">to unmute the speakers</div></div>
+      </div>
+    </div>
+  </sc-if>
+
+  <div style="position:absolute;top:2.4vh;right:2.4vw;display:flex;gap:10px;opacity:{{ chromeOpacity }};pointer-events:{{ chromePointer }};transition:opacity .8s ease">
+    <button class="btn btn-icon" onClick="{{ toggleFs }}" aria-label="Toggle fullscreen" style="width:44px;height:44px;background:rgba(0,0,0,.45);color:#fff;border:1px solid rgba(255,255,255,.2)"><lu-icon name="maximize" size="20"></lu-icon></button>
+    <button class="btn btn-icon" onClick="{{ refresh }}" aria-label="Refresh page" style="width:44px;height:44px;background:rgba(0,0,0,.45);color:#fff;border:1px solid rgba(255,255,255,.2)"><lu-icon name="refresh-cw" size="20"></lu-icon></button>
+  </div>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;mode&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;live&quot;,&quot;empty&quot;,&quot;locked&quot;],&quot;default&quot;:&quot;live&quot;,&quot;tsType&quot;:&quot;'live'|'empty'|'locked'&quot;,&quot;section&quot;:&quot;Preview&quot;},&quot;trackLength&quot;:{&quot;editor&quot;:&quot;range&quot;,&quot;min&quot;:20,&quot;max&quot;:90,&quot;step&quot;:5,&quot;unit&quot;:&quot;s&quot;,&quot;default&quot;:30,&quot;tsType&quot;:&quot;number&quot;,&quot;section&quot;:&quot;Preview&quot;},&quot;upNextSeconds&quot;:{&quot;editor&quot;:&quot;range&quot;,&quot;min&quot;:0,&quot;max&quot;:30,&quot;step&quot;:5,&quot;unit&quot;:&quot;s&quot;,&quot;default&quot;:10,&quot;tsType&quot;:&quot;number&quot;,&quot;section&quot;:&quot;Admin → App&quot;},&quot;idleTitle&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;Nothing queued&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Admin → App&quot;},&quot;idleSub&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;Add tracks from the library to begin&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Admin → App&quot;}}">
+const SET = [
+  { title: 'Pink Moon', artist: 'Nick Drake', album: 'Pink Moon', type: 'audio', by: 'Sam' },
+  { title: 'Hey Ya!', artist: 'OutKast', album: 'Speakerboxxx/The Love Below', type: 'video', by: 'Jukebox' },
+  { title: 'Harvest Moon', artist: 'Neil Young', album: 'Harvest Moon', type: 'audio', by: 'Priya' },
+  { title: 'Teardrop', artist: 'Massive Attack', album: 'Mezzanine', type: 'video', by: 'Rare Gems' },
+];
+const KEY = 'jb-player-demo';
+const FADE = 700;
+
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (_) {}
+    this.state = { idx: saved.idx || 0, pos: saved.pos || 0, leaving: false, chrome: true, unlocked: false };
+  }
+  len() { return Math.max(20, this.props.trackLength || 30); }
+  componentDidMount() {
+    this.tick = setInterval(() => {
+      if (this.state.leaving || (this.props.mode || 'live') !== 'live') return;
+      const pos = this.state.pos + 1;
+      if (pos >= this.len()) this.change(); else this.setState({ pos });
+      try { localStorage.setItem(KEY, JSON.stringify({ idx: this.state.idx, pos: this.state.pos })); } catch (_) {}
+    }, 1000);
+    this.wake();
+    this.readCfg();
+    this.onStorage = (e) => { if (e.key === 'jb-admin-cfg') this.readCfg(); };
+    window.addEventListener('storage', this.onStorage);
+  }
+  readCfg() {
+    try { const c = JSON.parse(localStorage.getItem('jb-admin-cfg') || 'null'); this.setState({ adminUpNext: c && c.upNext !== undefined && c.upNext !== '' ? Number(c.upNext) : null }); } catch (_) {}
+  }
+  componentWillUnmount() { window.removeEventListener('storage', this.onStorage); clearInterval(this.tick); clearTimeout(this.hideT); clearTimeout(this.swapT); }
+  change() {
+    this.setState({ leaving: true });
+    this.swapT = setTimeout(() => this.setState((s) => ({ idx: (s.idx + 1) % SET.length, pos: 0, leaving: false })), FADE);
+  }
+  wake = () => {
+    if (!this.state.chrome) this.setState({ chrome: true });
+    clearTimeout(this.hideT);
+    this.hideT = setTimeout(() => this.setState({ chrome: false }), 5000);
+  };
+  renderVals() {
+    const s = this.state; const mode = this.props.mode || 'live';
+    const live = mode !== 'empty';
+    const t = SET[s.idx]; const n = SET[(s.idx + 1) % SET.length];
+    const L = this.len(); const isVideo = live && t.type === 'video';
+    const inTitle = isVideo ? s.pos < 5 : true;
+    const showTitle = live && !s.leaving && inTitle;
+    const upNext = s.adminUpNext ?? this.props.upNextSeconds ?? 10;
+    const showNext = live && !s.leaving && upNext > 0 && s.pos >= L - upNext;
+    const showCover = live && !isVideo && !s.leaving;
+    const vis = (on, dy) => ({ o: on ? 1 : 0, tr: on ? 'translateY(0)' : 'translateY(' + dy + ')' });
+    const ti = vis(showTitle, '2vh'), nx = vis(showNext, '2vh'), cv = vis(showCover, '1vh');
+    return {
+      hasTrack: live, isEmpty: !live, isLocked: mode === 'locked' && !s.unlocked,
+      videoOpacity: isVideo ? 1 : 0,
+      coverOpacity: cv.o, coverTransform: showCover ? 'scale(1)' : 'scale(0.97)', coverIcon: 'disc-3',
+      titleOpacity: ti.o, titleTransform: ti.tr,
+      kicker: (isVideo ? 'VIDEO · ' : '') + 'ADDED BY ' + t.by.toUpperCase(),
+      title: t.title, sub: t.artist + ' · ' + t.album,
+      nextOpacity: nx.o, nextTransform: nx.tr,
+      nextKicker: 'UP NEXT · ADDED BY ' + n.by.toUpperCase(), nextTitle: n.title, nextSub: n.artist,
+      barOpacity: isVideo && !showTitle && !showNext ? 0 : 1,
+      progressWidth: (s.leaving ? 100 : (s.pos / L) * 100) + '%',
+      idleTitle: this.props.idleTitle ?? 'Nothing queued', idleSub: this.props.idleSub ?? 'Add tracks from the library to begin',
+      chromeOpacity: s.chrome ? 1 : 0, chromePointer: s.chrome ? 'auto' : 'none', cursor: s.chrome ? 'default' : 'none',
+      wake: this.wake,
+      unlock: () => { if (mode === 'locked' && !s.unlocked) this.setState({ unlocked: true }); },
+      toggleFs: (e) => { e.stopPropagation(); try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); } catch (_) {} },
+      refresh: (e) => { e.stopPropagation(); location.reload(); },
+    };
+  }
+}
+
+</script>
+</body>
+</html>

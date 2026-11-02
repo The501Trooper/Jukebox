@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { IconDisc, IconVideo } from '@tabler/icons-react'
+import { DiscIcon, ClapperboardIcon } from 'lucide-react'
 
 interface CoverArtProps {
   url: string | null | undefined
@@ -25,13 +25,13 @@ export default function CoverArt({ url, size, type, radius = 4, style }: CoverAr
     width: size,
     height: size,
     borderRadius: radius,
-    background: 'var(--bg-secondary)',
+    background: 'var(--color-surface)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
     overflow: 'hidden',
-    color: 'var(--text-tertiary)',
+    color: 'var(--color-neutral-600)',
     ...style,
   }
 
@@ -40,8 +40,8 @@ export default function CoverArt({ url, size, type, radius = 4, style }: CoverAr
     return (
       <div style={containerStyle} aria-hidden="true">
         {type === 'video'
-          ? <IconVideo size={iconSize} />
-          : <IconDisc size={iconSize} />
+          ? <ClapperboardIcon size={iconSize} />
+          : <DiscIcon size={iconSize} />
         }
       </div>
     )

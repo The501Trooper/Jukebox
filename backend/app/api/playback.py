@@ -38,6 +38,7 @@ async def now_playing(db: AsyncSession = Depends(get_db)):
         "duration_seconds": media.duration_seconds,
         "cover_url": f"/api/library/media/{media.id}/cover",
         "album_title": album.title if album else None,
+        "is_bumper": media.is_bumper,
         "paused": ffmpeg_player.paused,
         "position": round(position, 1),
     }

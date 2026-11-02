@@ -33,6 +33,7 @@ from app.services import format_converter
 from app.services import queue_manager
 from app.services import scanner as scanner_service
 from app.services import ytdlp_audio, ytdlp_service
+from app.services.ytdlp_service import COOKIE_BROWSERS
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -394,8 +395,12 @@ class AppConfigResponse(BaseModel):
     ytdlp_preferred_format: str
     ytdlp_path_template: str
     ytdlp_audio_format: str
+    ytdlp_cookies_browser: str
     wifi_network_name: str
     guest_address: str
+    player_up_next_seconds: int
+    kiosk_video_preview: bool
+    player_name: str
 
 
 _ALLOWED_YTDLP_FORMATS = {"mkv", "mp4", "webm", "mov"}
@@ -412,8 +417,20 @@ class AppConfigUpdate(BaseModel):
     ytdlp_preferred_format: str | None = None
     ytdlp_path_template: str | None = None
     ytdlp_audio_format: str | None = None
+    ytdlp_cookies_browser: str | None = None
     wifi_network_name: str | None = Field(None, max_length=64)
     guest_address: str | None = Field(None, max_length=255)
+    # Seconds before a track ends that /player shows the Up Next card; 0 = off
+    player_up_next_seconds: int | None = Field(None, ge=0, le=30)
+    kiosk_video_preview: bool | None = None
+    # What the Jukebox's "this screen is silent" cue calls the Player, e.g.
+    # "Living Room TV". Blank → the frontend uses jukebox_name.
+    player_name: str | None = Field(None, max_length=40)
+
+    @field_validator("player_name")
+    @classmethod
+    def strip_player_name(cls, v: str | None) -> str | None:
+        return v.strip() if v is not None else v
 
     @field_validator("wifi_network_name")
     @classmethod
@@ -456,6 +473,14 @@ class AppConfigUpdate(BaseModel):
             raise ValueError(f"Must be one of: {', '.join(sorted(_ALLOWED_YTDLP_AUDIO_FORMATS))}")
         return v
 
+    @field_validator("ytdlp_cookies_browser")
+    @classmethod
+    def validate_ytdlp_cookies_browser(cls, v: str | None) -> str | None:
+        # "" = off (cookies.txt only)
+        if v is not None and v not in ("", *COOKIE_BROWSERS):
+            raise ValueError(f"Must be one of: (off), {', '.join(COOKIE_BROWSERS)}")
+        return v
+
     @field_validator("ytdlp_path_template")
     @classmethod
     def validate_ytdlp_path_template(cls, v: str | None) -> str | None:
@@ -491,8 +516,12 @@ async def get_config(
         ytdlp_preferred_format=await _get_config_value(db, "ytdlp_preferred_format"),
         ytdlp_path_template=await _get_config_value(db, "ytdlp_path_template"),
         ytdlp_audio_format=await _get_config_value(db, "ytdlp_audio_format"),
+        ytdlp_cookies_browser=await _get_config_value(db, "ytdlp_cookies_browser"),
         wifi_network_name=await _get_config_value(db, "wifi_network_name"),
         guest_address=await _get_config_value(db, "guest_address"),
+        player_up_next_seconds=int(await _get_config_value(db, "player_up_next_seconds")),
+        kiosk_video_preview=(await _get_config_value(db, "kiosk_video_preview")) == "true",
+        player_name=await _get_config_value(db, "player_name"),
     )
 
 

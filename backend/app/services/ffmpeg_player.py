@@ -474,6 +474,9 @@ class FFmpegPlayer:
                 *seek_flags,
                 "-re", "-i", file_path,
                 "-c:v", "libx264", "-preset", "fast", "-crf", "23",
+                # 4:2:0 always: cover JPEGs are often yuvj444p and libx264 would keep
+                # that ("High 4:4:4"), which TVs/phones can't decode -> silent track.
+                "-pix_fmt", "yuv420p",
                 "-r", "25",                          # force CFR output — VFR sources drift without this
                 "-c:a", "aac", "-b:a", "128k",
                 # Hold the last frame + 4s of trailing silence. The player
@@ -495,6 +498,7 @@ class FFmpegPlayer:
                 *seek_flags,
                 "-re", "-i", file_path,
                 "-c:v", "libx264", "-preset", "fast", "-tune", "stillimage", "-crf", "28",
+                "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-b:a", "128k",
                 # Pad 4s of trailing silence so -shortest's cutoff lands inside
                 # the padding rather than mid-GOP-segment in the real audio,
@@ -517,6 +521,7 @@ class FFmpegPlayer:
                 *seek_flags,
                 "-re", "-i", file_path,
                 "-c:v", "libx264", "-preset", "fast", "-crf", "28",
+                "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-b:a", "128k",
                 "-af", "apad=pad_dur=4",
                 "-shortest",

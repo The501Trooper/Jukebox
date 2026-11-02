@@ -43,6 +43,34 @@ def _render_path_template(template: str, artist: str, title: str) -> str:
     )
 
 
+# Chrome and Edge on Windows encrypt cookies with OS keys this Linux container
+# can't read, so only Firefox (plain SQLite) is offered for now.
+COOKIE_BROWSERS = ("firefox",)
+
+
+def _cookies_txt_args() -> list[str]:
+    if not settings.ytdlp_cookies_path:
+        return []
+    return ["--cookies", os.path.join(settings.ytdlp_cookies_path, "cookies.txt")]
+
+
+def _cookie_attempts(browser: str) -> list[list[str]]:
+    """Cookie options to try, in order: the admin's chosen browser, then cookies.txt.
+
+    YouTube now often rejects exported cookies.txt files, so a live browser
+    profile goes first. Always at least one (possibly empty) attempt.
+    """
+    attempts = []
+    if browser in COOKIE_BROWSERS:
+        spec = browser
+        if settings.ytdlp_browser_profile:
+            spec += f":{settings.ytdlp_browser_profile}"
+        attempts.append(["--cookies-from-browser", spec])
+    if settings.ytdlp_cookies_path:
+        attempts.append(_cookies_txt_args())
+    return attempts or [[]]
+
+
 def _build_ytdlp_cmd(
     url: str,
     artist: str,
@@ -50,6 +78,7 @@ def _build_ytdlp_cmd(
     download_path: str,
     path_template: str = _DEFAULT_PATH_TEMPLATE,
     preferred_format: str = "mkv",
+    cookie_args: list[str] | None = None,
 ) -> list[str]:
     fallbacks = [preferred_format] + [f for f in _FALLBACK_FORMATS if f != preferred_format]
     merge_format = "/".join(fallbacks)
@@ -67,8 +96,7 @@ def _build_ytdlp_cmd(
         "--js-runtimes", "deno",
         "--remote-components", "ejs:github",
     ]
-    if settings.ytdlp_cookies_path:
-        cmd += ["--cookies", os.path.join(settings.ytdlp_cookies_path, "cookies.txt")]
+    cmd += _cookies_txt_args() if cookie_args is None else cookie_args
     if settings.ytdlp_archive_path:
         cmd += ["--download-archive", os.path.join(settings.ytdlp_archive_path, "archive.txt")]
     subpath = _render_path_template(path_template, artist, title)
@@ -145,9 +173,15 @@ async def run_download(url: str, artist: str, title: str) -> None:
             path_template = await get_config_value(session, "ytdlp_path_template")
             preferred_format = await get_config_value(session, "ytdlp_preferred_format")
 
-            cmd = _build_ytdlp_cmd(url, artist, title, download_path, path_template, preferred_format)
-            log.info("Starting yt-dlp: %s", " ".join(cmd))
-            returncode, stderr = await _run_subprocess(cmd)
+            browser = await get_config_value(session, "ytdlp_cookies_browser")
+
+            for cookie_args in _cookie_attempts(browser):
+                cmd = _build_ytdlp_cmd(url, artist, title, download_path, path_template, preferred_format, cookie_args)
+                log.info("Starting yt-dlp: %s", " ".join(cmd))
+                returncode, stderr = await _run_subprocess(cmd)
+                if returncode == 0 or "has already been recorded in the archive" in stderr:
+                    break
+                log.warning("yt-dlp failed with %s; trying the next cookie source", cookie_args or "no cookies")
 
             if returncode != 0:
                 # Check if it was skipped by the archive (exit 0 not guaranteed on all versions)

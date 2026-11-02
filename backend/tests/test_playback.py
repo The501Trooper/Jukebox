@@ -49,7 +49,21 @@ async def test_now_playing_with_playing_item(client, db_session):
     assert body["title"] == audio.title
     assert body["type"] == "audio"
     assert body["paused"] is False
+    assert body["is_bumper"] is False
     assert "position" in body
+
+
+@pytest.mark.asyncio
+async def test_now_playing_flags_bumper(client, db_session):
+    """/player hides the title card while a bumper plays, so it needs the flag."""
+    data = await seed_library(db_session)
+    bumper = data["audio"][0]
+    bumper.is_bumper = True
+    db_session.add(QueueItem(media_id=bumper.id, sort_order=1.0, status=QueueStatus.PLAYING))
+    await db_session.commit()
+
+    r = await client.get("/api/now-playing")
+    assert r.json()["is_bumper"] is True
 
 
 # ---------------------------------------------------------------------------

@@ -74,6 +74,7 @@ class SearchMediaResponse(BaseModel):
     album_id: int | None
     artist_id: int | None
     artist_name: str | None
+    album_title: str | None = None
     title: str
     type: str  # 'audio' or 'video' (lowercased for frontend consistency)
     duration_seconds: float | None
@@ -292,8 +293,9 @@ async def search(
 
         if media_ids:
             unsorted_rows = (await db.execute(
-                select(Media, Artist)
+                select(Media, Artist, Album.title)
                 .outerjoin(Artist, Media.artist_id == Artist.id)
+                .outerjoin(Album, Media.album_id == Album.id)
                 .where(
                     Media.id.in_(media_ids),
                     Media.is_missing == False,  # noqa: E712
@@ -308,8 +310,9 @@ async def search(
     elif genre or decade is not None or type != "all":
         # No text query — browse the library filtered by genre/decade/type only
         rows = (await db.execute(
-            select(Media, Artist)
+            select(Media, Artist, Album.title)
             .outerjoin(Artist, Media.artist_id == Artist.id)
+            .outerjoin(Album, Media.album_id == Album.id)
             .where(Media.is_missing == False, Media.is_bumper == False, *extra_filters)  # noqa: E712
             .order_by(Media.title.collate("NOCASE"), Media.title)
             .limit(200)
@@ -321,6 +324,7 @@ async def search(
             album_id=m.album_id,
             artist_id=m.artist_id,
             artist_name=a.name if a else None,
+            album_title=album_title,
             title=m.title,
             type=m.type.value.lower(),
             duration_seconds=m.duration_seconds,
@@ -329,7 +333,7 @@ async def search(
             genre_category=m.genre_category,
             year=m.year,
         )
-        for m, a in rows
+        for m, a, album_title in rows
     ]
 
     return SearchResult(artists=artists, albums=albums, media=media)

@@ -7,7 +7,7 @@ import {
   SortableContext, arrayMove, useSortable, verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { IconGripVertical, IconX, IconArrowLeft, IconTrash } from '@tabler/icons-react'
+import { GripVerticalIcon, XIcon, ArrowLeftIcon, Trash2Icon } from 'lucide-react'
 import { navigate } from '../router'
 import { useUiStore } from '../store/uiStore'
 import { usePlaylistBuilderStore } from '../store/playlistBuilderStore'
@@ -35,7 +35,7 @@ function SortableItem({ item, onRemove }: { item: PlaylistItemDetail; onRemove: 
     gap: 10,
     padding: '6px',
     borderRadius: 6,
-    background: hovered ? 'var(--bg-secondary)' : 'transparent',
+    background: hovered ? 'var(--color-surface)' : 'transparent',
   }
 
   return (
@@ -46,7 +46,7 @@ function SortableItem({ item, onRemove }: { item: PlaylistItemDetail; onRemove: 
       onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHovered(false) }}
     >
       <button {...attributes} {...listeners} style={styles.grip} aria-label="Drag to reorder">
-        <IconGripVertical size={14} aria-hidden="true" />
+        <GripVerticalIcon size={14} aria-hidden="true" />
       </button>
       <CoverArt url={item.cover_url} type={item.type} size={32} radius={4} />
       <div style={styles.meta}>
@@ -57,16 +57,16 @@ function SortableItem({ item, onRemove }: { item: PlaylistItemDetail; onRemove: 
           {fmtDur(item.duration_seconds)}
         </div>
       </div>
-      {hovered && (
-        <button
-          style={styles.removeBtn}
-          aria-label="Remove from playlist"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => { e.stopPropagation(); onRemove() }}
-        >
-          <IconX size={14} aria-hidden="true" />
-        </button>
-      )}
+      {/* Always shown: touch screens have no hover to reveal it */}
+      <button
+        style={styles.removeBtn}
+        aria-label={`Remove ${item.title} from playlist`}
+        title="Remove from playlist"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => { e.stopPropagation(); onRemove() }}
+      >
+        <XIcon size={18} aria-hidden="true" />
+      </button>
     </div>
   )
 }
@@ -139,7 +139,7 @@ export default function PlaylistBuilderView({ playlistId }: { playlistId: number
     <div style={styles.app}>
       <div style={styles.toolbar}>
         <button style={styles.backBtn} onClick={() => navigate('/')} aria-label="Back">
-          <IconArrowLeft size={16} aria-hidden="true" />
+          <ArrowLeftIcon size={16} aria-hidden="true" />
         </button>
         <input
           style={styles.nameInput}
@@ -156,7 +156,7 @@ export default function PlaylistBuilderView({ playlistId }: { playlistId: number
             onBlur={() => setConfirmDelete(false)}
             aria-label={confirmDelete ? 'Confirm delete playlist' : 'Delete playlist'}
           >
-            <IconTrash size={14} aria-hidden="true" />
+            <Trash2Icon size={14} aria-hidden="true" />
             {confirmDelete && <span style={{ fontSize: 11, marginLeft: 4 }}>Sure?</span>}
           </button>
         )}
@@ -185,7 +185,7 @@ export default function PlaylistBuilderView({ playlistId }: { playlistId: number
           <LibraryTree onAddTrack={handleAddTrack} />
         </section>
         <section
-          style={{ ...styles.panel, borderLeft: '0.5px solid var(--border-tertiary)' }}
+          style={{ ...styles.panel, borderLeft: '1px solid var(--color-divider)' }}
           className={mobileTab === 'library' ? 'panel-queue-mobile-hidden' : ''}
         >
           <div style={styles.itemsPanel}>
@@ -211,52 +211,53 @@ export default function PlaylistBuilderView({ playlistId }: { playlistId: number
 }
 
 const styles: Record<string, React.CSSProperties> = {
-  app: { display: 'flex', flexDirection: 'column', height: '100dvh', background: 'var(--bg-primary)' },
+  app: { display: 'flex', flexDirection: 'column', height: '100dvh', background: 'var(--color-bg)' },
   toolbar: {
     display: 'flex', alignItems: 'center', gap: 8,
-    padding: '10px 16px', borderBottom: '0.5px solid var(--border-tertiary)', flexShrink: 0,
+    padding: '10px 16px', borderBottom: '1px solid var(--color-divider)', flexShrink: 0,
   },
   backBtn: {
-    background: 'transparent', border: '0.5px solid var(--border-tertiary)', borderRadius: '50%',
+    background: 'transparent', border: '1px solid var(--color-divider)', borderRadius: '50%',
     width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center',
-    cursor: 'pointer', color: 'var(--text-primary)', flexShrink: 0,
+    cursor: 'pointer', color: 'var(--color-text)', flexShrink: 0,
   },
   nameInput: {
     flex: 1, fontSize: 15, fontWeight: 500, padding: '8px 10px', borderRadius: 6,
-    border: '0.5px solid var(--border-tertiary)', background: 'var(--bg-secondary)',
-    color: 'var(--text-primary)', fontFamily: 'inherit', outline: 'none',
+    border: '1px solid var(--color-divider)', background: 'var(--color-surface)',
+    color: 'var(--color-text)', fontFamily: 'inherit', outline: 'none',
   },
   saveBtn: {
     padding: '8px 16px', borderRadius: 6, border: 'none',
-    background: 'var(--text-primary)', color: 'var(--bg-primary)',
+    background: 'var(--color-accent)', color: 'var(--color-bg)',
     fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0,
   },
   deleteBtn: {
     display: 'flex', alignItems: 'center', padding: '8px 10px', borderRadius: 6,
-    border: '0.5px solid var(--border-tertiary)', background: 'transparent',
-    color: 'var(--text-secondary)', cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0,
+    border: '1px solid var(--color-divider)', background: 'transparent',
+    color: 'var(--color-neutral-700)', cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0,
   },
   main: { flex: 1, display: 'grid', gridTemplateColumns: '1fr 1fr', minHeight: 0, overflow: 'hidden' },
   panel: { overflow: 'hidden' },
-  itemsPanel: { padding: 12, overflowY: 'auto', height: '100%', background: 'var(--bg-primary)', fontSize: 13 },
+  itemsPanel: { padding: 12, overflowY: 'auto', height: '100%', background: 'var(--color-bg)', fontSize: 13 },
   itemsHeader: {
-    fontSize: 11, fontWeight: 500, color: 'var(--text-secondary)', letterSpacing: '0.5px',
+    fontSize: 11, fontWeight: 500, color: 'var(--color-neutral-700)', letterSpacing: '0.5px',
     marginBottom: 8, padding: '0 4px',
   },
   grip: {
-    background: 'transparent', border: 'none', cursor: 'grab', color: 'var(--text-tertiary)',
+    background: 'transparent', border: 'none', cursor: 'grab', color: 'var(--color-neutral-600)',
     padding: 2, display: 'flex', alignItems: 'center', touchAction: 'none',
   },
   meta: { flex: 1, minWidth: 0 },
   metaTitle: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 },
-  metaSub: { fontSize: 11, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  metaSub: { fontSize: 11, color: 'var(--color-neutral-700)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   removeBtn: {
-    background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)',
-    display: 'flex', alignItems: 'center', padding: 4, borderRadius: 4, flexShrink: 0,
+    background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--color-neutral-700)',
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    width: 40, height: 40, borderRadius: 4, flexShrink: 0,
   },
   emptyState: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '40px 16px', textAlign: 'center' },
-  emptyTitle: { fontSize: 14, fontWeight: 500, color: 'var(--text-secondary)' },
-  emptySub: { fontSize: 12, color: 'var(--text-tertiary)' },
+  emptyTitle: { fontSize: 14, fontWeight: 500, color: 'var(--color-neutral-700)' },
+  emptySub: { fontSize: 12, color: 'var(--color-neutral-600)' },
   tab: {
     flex: 1,
     background: 'transparent',
@@ -266,11 +267,11 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 13,
     fontFamily: 'inherit',
     fontWeight: 500,
-    color: 'var(--text-secondary)',
+    color: 'var(--color-neutral-700)',
     cursor: 'pointer',
   },
   tabActive: {
-    color: 'var(--text-primary)',
-    borderBottomColor: 'var(--text-primary)',
+    color: 'var(--color-text)',
+    borderBottomColor: 'var(--color-text)',
   },
 }
