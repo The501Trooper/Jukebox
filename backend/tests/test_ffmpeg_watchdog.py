@@ -190,6 +190,90 @@ async def test_run_track_restarts_with_seek_offset_on_resume(player, monkeypatch
         await asyncio.wait_for(run_task, timeout=5.0)
 
 
+def _write_playlist(tmp_path, media_sequence: int, count: int, seg: float = 0.52) -> None:
+    lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:1", f"#EXT-X-MEDIA-SEQUENCE:{media_sequence}"]
+    for n in range(media_sequence, media_sequence + count):
+        lines += [f"#EXTINF:{seg:.6f},", f"stream{n:05d}.ts"]
+    (tmp_path / "stream.m3u8").write_text("\n".join(lines) + "\n")
+
+
+def test_published_end_counts_listed_and_slid_out_segments(player, tmp_path):
+    # This process started at segment 100, seeked to 10 s; 20 segments slid out
+    # of the window and 120 are listed (120–239): 10 + 140 × 0.52.
+    _write_playlist(tmp_path, media_sequence=120, count=120)
+    position, last_sn = player._published_end(100, 10.0)
+    assert position == pytest.approx(10.0 + 140 * 0.52)
+    assert last_sn == 239
+
+
+def test_published_end_ignores_another_process_playlist(player, tmp_path):
+    _write_playlist(tmp_path, media_sequence=50, count=10)
+    assert player._published_end(100, 0.0) is None
+    (tmp_path / "stream.m3u8").unlink()
+    assert player._published_end(100, 0.0) is None
+
+
+async def test_fresh_player_numbers_on_from_segments_on_disk(player, tmp_path, monkeypatch):
+    """A backend restart (container still up) leaves segments on disk; the new
+    player must continue past them, not start again at 0."""
+    (tmp_path / "stream00500.ts").write_bytes(b"x")
+    starts = []
+    monkeypatch.setattr(
+        player, "_build_cmd",
+        lambda *a, **k: starts.append(player._segment_counter) or [sys.executable, "-c", "pass"],
+    )
+
+    await player.run_track(1, 1, "fake.flac", "AUDIO", None, 10.0)
+
+    assert starts == [501]
+
+
+def test_restart_numbers_on_from_the_last_published_segment(player, tmp_path):
+    """hls.js lines up a playlist with nothing in common with the last one only
+    if it starts at the old last + 1; past a gap it misplaces the segments.
+    The segment being written at the pause is on disk but never published."""
+    for n in range(40, 47):
+        (tmp_path / f"stream{n:05d}.ts").write_bytes(b"x")  # 46: unpublished partial
+    player._update_segment_counter()
+    assert player._segment_counter == 47
+
+    player._continue_after_segment(45)
+
+    assert player._segment_counter == 46
+    assert not (tmp_path / "stream00046.ts").exists()
+    assert (tmp_path / "stream00045.ts").exists()
+
+
+async def test_resume_restarts_where_the_last_segment_ends(player, tmp_path, monkeypatch):
+    """The segment in progress at the pause is never published, so the clock
+    position is ~1 s past every player's buffer. Seeking there skipped ~1 s."""
+    monkeypatch.setattr(ffmpeg_player_module, "STALL_CHECK_INTERVAL", 60.0)
+    calls = []
+
+    def fake_build_cmd(file_path, media_type, cover_art_path, seek_offset=0.0):
+        calls.append(seek_offset)
+        return [sys.executable, "-c", "import time; time.sleep(10)"]
+
+    monkeypatch.setattr(player, "_build_cmd", fake_build_cmd)
+
+    run_task = asyncio.create_task(player.run_track(1, 1, "fake.flac", "AUDIO", None, 60.0))
+    try:
+        await asyncio.sleep(0.2)
+        player._current.started_at -= 30.0  # pretend ~30.2 s have played...
+        _write_playlist(tmp_path, media_sequence=0, count=56)  # ...and 56 × 0.52 = 29.12 s published
+        player.paused = True
+        player.paused = False
+        await asyncio.sleep(0.3)
+
+        assert calls[1] == pytest.approx(29.12)
+        assert player.get_position() == pytest.approx(29.12, abs=0.3)
+    finally:
+        player._skip_event.set()
+        if player._process is not None and player._process.returncode is None:
+            player._process.kill()
+        await asyncio.wait_for(run_task, timeout=5.0)
+
+
 def test_latest_segment_mtime_empty(player):
     assert player._latest_segment_mtime() is None
 

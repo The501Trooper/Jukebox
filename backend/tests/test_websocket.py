@@ -160,10 +160,12 @@ async def test_now_playing_empty(client):
 
 
 @pytest.mark.asyncio
-async def test_now_playing_returns_playing_item(admin_client, db_session):
-    """now-playing returns the item that the playback loop has marked PLAYING."""
+async def test_now_playing_returns_playing_item(admin_client, db_session, monkeypatch):
+    """now-playing returns the item the playback loop is playing."""
+    import time
+
     from app.db.models import QueueItem
-    from sqlalchemy import select
+    from app.services.ffmpeg_player import TrackInfo, ffmpeg_player
 
     data = await seed_library(db_session)
     audio_id = data["audio"][0].id
@@ -172,10 +174,11 @@ async def test_now_playing_returns_playing_item(admin_client, db_session):
     r = await admin_client.post("/api/queue", json={"media_id": audio_id})
     item_id = r.json()["id"]
 
-    # Manually promote to PLAYING (simulates what the playback loop does)
+    # Manually promote to PLAYING and start it (simulates what the playback loop does)
     item = await db_session.get(QueueItem, item_id)
     item.status = QueueStatus.PLAYING
     await db_session.commit()
+    monkeypatch.setattr(ffmpeg_player, "_current", TrackInfo(item_id, audio_id, 200.0, time.monotonic()))
 
     r = await admin_client.get("/api/now-playing")
     assert r.status_code == 200

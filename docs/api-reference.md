@@ -31,6 +31,8 @@ Returns the currently playing media item and position.
 ```
 Returns `null` if nothing is playing. `is_bumper` (added 2026-10) is also in the `now_playing_changed` WebSocket payload. `/player` hides its title card and Up Next card while a bumper plays.
 
+Since 2026-11 the track comes from the player (`ffmpeg_player.now_playing`), not from whichever queue row says `playing`, so a leftover row never reports a ghost track and the answer survives the playing row being deleted. `paused` is `ffmpeg_player.holding_pause`: false once a resume is in flight.
+
 ---
 
 ### POST /api/playback/skip _(implemented — Phase 4)_
@@ -119,7 +121,7 @@ Set `sort_order` to a value between the two neighboring items (e.g., between 1.0
 ---
 
 ### DELETE /api/queue/{id} _(implemented — Phase 7)_
-Remove a single queue item.
+Remove a single queue item. Removing the item that is playing also skips it (2026-11).
 
 **Response:** `204 No Content`
 

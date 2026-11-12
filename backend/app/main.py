@@ -28,8 +28,41 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(messag
 logger = logging.getLogger(__name__)
 
 
+# _finish_track retries: a long library scan can hold SQLite's write lock past
+# busy_timeout, and a lost write used to leave the row stuck as PLAYING.
+FINISH_TRACK_ATTEMPTS = 6
+FINISH_TRACK_RETRY_DELAY = 10.0
+
+
+async def _retire_stale_playing(session, keep_id: int | None = None) -> int:
+    """Mark PLAYING rows other than `keep_id` as PLAYED; return how many.
+
+    Only one track plays at a time, so any other PLAYING row is left over from
+    a lost write or a restart mid-track. The duplicate check in POST /api/queue
+    counts PLAYING rows, so a stale one would also block re-adding that song.
+    """
+    stale = (await session.execute(
+        select(QueueItem).where(QueueItem.status == QueueStatus.PLAYING)
+    )).scalars().all()
+    count = 0
+    for row in stale:
+        if row.id != keep_id:
+            row.status = QueueStatus.PLAYED
+            count += 1
+    return count
+
+
 async def _playback_loop() -> None:
     """Drive FFmpeg for each queued track in order."""
+    try:
+        async with AsyncSessionLocal() as session:
+            if await _retire_stale_playing(session):
+                logger.warning("Retired a PLAYING queue row left over from before startup")
+                await session.commit()
+    except Exception:
+        # The first track start retires it too.
+        logger.exception("Could not retire stale PLAYING rows at startup")
+
     while True:
         # Fetch next pending item (with media + album for cover art)
         async with AsyncSessionLocal() as session:
@@ -84,6 +117,8 @@ async def _playback_loop() -> None:
             if item is None:
                 continue  # deleted while we were querying
             item.status = QueueStatus.PLAYING
+            if await _retire_stale_playing(session, keep_id=item.id):
+                logger.warning("Retired a stale PLAYING queue row")
             await session.commit()
 
         await ws_manager.broadcast({
@@ -111,9 +146,10 @@ async def _playback_loop() -> None:
             duration=media.duration_seconds or 0.0,
         )
 
-        play_duration = ffmpeg_player.get_position()
+        play_duration = ffmpeg_player.last_position
 
-        # Fire-and-forget: mark PLAYED + record history without blocking next track start.
+        # Fire-and-forget: mark PLAYED + record history without blocking next
+        # track start. Retried, because a lost write would leave the row PLAYING.
         async def _finish_track(
             _item_id: int,
             _media_id: int,
@@ -121,17 +157,29 @@ async def _playback_loop() -> None:
             _completed: bool,
             _play_duration,
         ) -> None:
-            async with AsyncSessionLocal() as s:
-                it = await s.get(QueueItem, _item_id)
-                if it is not None:
-                    it.status = QueueStatus.PLAYED
-                s.add(PlayHistory(
-                    media_id=_media_id,
-                    user_id=_user_id,
-                    completed=_completed,
-                    play_duration_seconds=round(_play_duration, 1) if _play_duration else None,
-                ))
-                await s.commit()
+            for attempt in range(1, FINISH_TRACK_ATTEMPTS + 1):
+                try:
+                    async with AsyncSessionLocal() as s:
+                        it = await s.get(QueueItem, _item_id)
+                        if it is not None and it.status == QueueStatus.PLAYING:
+                            it.status = QueueStatus.PLAYED
+                        s.add(PlayHistory(
+                            media_id=_media_id,
+                            user_id=_user_id,
+                            completed=_completed,
+                            play_duration_seconds=round(_play_duration, 1) if _play_duration else None,
+                        ))
+                        await s.commit()
+                    return
+                except Exception:
+                    if attempt == FINISH_TRACK_ATTEMPTS:
+                        logger.exception("Could not record the end of queue item %d", _item_id)
+                        return
+                    logger.warning(
+                        "Recording the end of queue item %d failed (attempt %d), retrying",
+                        _item_id, attempt, exc_info=True,
+                    )
+                    await asyncio.sleep(FINISH_TRACK_RETRY_DELAY)
 
         # Kiosk plays go to global stats only (user_id=None in history)
         history_user_id = queue_item.enqueued_by_user_id
@@ -156,6 +204,17 @@ async def _playback_loop() -> None:
             await ws_manager.broadcast({"event": "queue_updated"})
 
         asyncio.create_task(_post_track_broadcast())
+
+
+async def _supervise_playback_loop() -> None:
+    """Restart the playback loop if it raises (e.g. `database is locked`),
+    instead of losing playback until the container restarts."""
+    while True:
+        try:
+            await _playback_loop()
+        except Exception:
+            logger.exception("Playback loop crashed; restarting in 2 s")
+            await asyncio.sleep(2)
 
 
 async def _playback_tick_loop() -> None:
@@ -289,7 +348,7 @@ async def lifespan(app: FastAPI):
     await _bootstrap_admin()
     asyncio.create_task(_deduplicate_artists_on_startup())
     asyncio.create_task(_auto_configure_media())
-    playback = asyncio.create_task(_playback_loop())
+    playback = asyncio.create_task(_supervise_playback_loop())
     ticker = asyncio.create_task(_playback_tick_loop())
     yield
     logger.info("Jukebox backend shutting down")
