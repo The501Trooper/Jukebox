@@ -17,6 +17,9 @@ import type { NowPlaying } from '../api/types'
  */
 const HLS_DISPLAY_DELAY_MS = 1_500
 
+/** How close to its duration a track's last tick must be to count as a natural end. */
+const END_TOLERANCE_S = 1.5
+
 interface PlayerState {
   /** Immediate: updates as soon as `now_playing_changed` fires. Used by NowPlayingCard. */
   nowPlaying: NowPlaying | null
@@ -26,6 +29,14 @@ interface PlayerState {
   position: number
   duration: number
   volume: number
+  /**
+   * The track before the current change ran to its end (its last tick was
+   * within END_TOLERANCE_S of its duration) rather than being skipped. Players
+   * then let their buffer play out: it ends in the track's trailing silence,
+   * and pausing at once clipped the end of the song for any player more than
+   * ~3.5 s behind the live edge.
+   */
+  previousEndedNaturally: boolean
 
   setNowPlaying: (media: NowPlaying | null) => void
   setTick: (mediaId: number, position: number, duration: number) => void
@@ -50,9 +61,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   position: 0,
   duration: 0,
   volume: 100,
+  previousEndedNaturally: false,
 
   setNowPlaying: (media) => {
-    const prevNowPlaying = get().nowPlaying
+    const prev = get()
+    const prevNowPlaying = prev.nowPlaying
 
     // Cancel any pending delayed display update.
     if (_displayTimer !== null) {
@@ -62,11 +75,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
     // Always update the immediate nowPlaying + reset tick position.
     // If media includes a paused flag, respect it; otherwise assume playing.
-    const status = !media ? 'idle' : (media as any).paused ? 'paused' : 'playing'
+    const status = !media ? 'idle' : media.paused ? 'paused' : 'playing'
+    const changed = prevNowPlaying?.media_id !== media?.media_id
     set({
       nowPlaying: media,
       status,
-      position: 0,
+      position: media?.position ?? 0,
+      previousEndedNaturally: changed && prevNowPlaying !== null
+        && prev.duration > 0 && prev.position >= prev.duration - END_TOLERANCE_S,
     })
 
     // If clearing (null) or this is the very first track, update displayedTrack

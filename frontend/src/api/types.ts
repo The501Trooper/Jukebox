@@ -75,4 +75,7 @@ export interface NowPlaying {
   cover_url: string
   /** Interstitial clip — /player hides its title card and Up Next while it plays */
   is_bumper?: boolean
+  /** From GET /api/now-playing only (not the now_playing_changed event) */
+  paused?: boolean
+  position?: number
 }

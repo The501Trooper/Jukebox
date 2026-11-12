@@ -8,6 +8,7 @@ from app.auth.rate_limit import check_guest_queue_limit, guest_queue_allowance
 from app.db.models import Artist, Media, QueueItem, QueueStatus, User
 from app.db.session import get_db
 from app.services import queue_manager
+from app.services.ffmpeg_player import ffmpeg_player
 from app.ws.state import manager as ws_manager
 
 _KIOSK_USERNAME = "kiosk"
@@ -183,8 +184,15 @@ async def remove_item(
         raise HTTPException(status_code=404, detail="Queue item not found")
     if item.enqueue_source == queue_manager.BUMPER_SOURCE:
         raise HTTPException(status_code=403, detail="Cannot modify a bumper queue item")
+    # Removing the playing item (e.g. from a page whose queue was stale) means
+    # "don't play this". Without the skip, FFmpeg played on while the queue
+    # showed nothing playing.
+    current = ffmpeg_player.now_playing
+    was_playing = current is not None and current.queue_item_id == item.id
     await db.delete(item)
     await db.commit()
+    if was_playing:
+        await queue_manager.skip()
     await queue_manager.rebalance_bumpers(session=db)
     await ws_manager.broadcast({"event": "queue_updated"})
 

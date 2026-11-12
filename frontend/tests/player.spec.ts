@@ -40,12 +40,18 @@ async function openPlayer(page: Page, { nowPlaying = TRACK_A, queue, upNextSecon
   await page.route('**/api/queue', (r) => r.fulfill({ json: items }))
   await page.route('**/api/config', (r) =>
     r.fulfill({ json: { jukebox_name: 'Jukebox', player_up_next_seconds: upNextSeconds } }))
+  // No backend here: unstubbed, the image fails and CoverArt shows its icon instead.
+  await page.route('**/api/config/default-cover', (r) =>
+    r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>' }))
 
   let socket: WebSocketRoute | undefined
   await page.routeWebSocket('**/ws/state', (ws) => { socket = ws })
 
   await page.goto('/player')
   await expect.poll(() => socket !== undefined).toBe(true)
+  // The app ignores a playback_tick for a track it hasn't loaded yet, so wait
+  // for the now-playing sync before a test sends any.
+  if (nowPlaying) await expect(page.getByTestId('player-empty')).toHaveCount(0)
   return {
     send: (msg: object) => socket!.send(JSON.stringify(msg)),
   }

@@ -149,6 +149,68 @@ async def test_recompute_missing_only_when_all_files_missing(db_session):
 
 
 @pytest.mark.asyncio
+async def test_scan_root_skips_sync_and_system_folders(db_session, tmp_path, monkeypatch):
+    """A sync app's version history (_SYNCAPP/Versioning) added 98 duplicates.
+    Folders that merely start with dots are real albums and still scanned."""
+    artist = Artist(name="Skip Artist")
+    db_session.add(artist)
+    await db_session.flush()
+
+    root_dir = tmp_path / "root"
+    for folder in ("_SYNCAPP/Versioning/2023-07-25 10-14/Band", "@eaDir", "#recycle", "..And There Was Guitar!"):
+        (root_dir / folder).mkdir(parents=True)
+        (root_dir / folder / "song.mp3").write_bytes(b"")
+    root = MediaRoot(path=str(root_dir), label="Root", enabled=True)
+    db_session.add(root)
+    await db_session.flush()
+
+    async def fake_process_audio(session, file_path, covers_dir):
+        return MediaMetadata(title=file_path, type=MediaType.AUDIO, artist_id=artist.id, album_id=None)
+
+    import app.services.scanner as scanner_module
+    monkeypatch.setattr(scanner_module, "_process_audio", fake_process_audio)
+
+    await scan_root(db_session, root, str(tmp_path / "covers"))
+
+    paths = [mf.file_path for mf in (await db_session.execute(select(MediaFile))).scalars()]
+    assert paths == [str(root_dir / "..And There Was Guitar!" / "song.mp3")]
+
+
+@pytest.mark.asyncio
+async def test_scan_root_leaves_nested_roots_to_themselves(db_session, tmp_path, monkeypatch):
+    """/media/library2/Bumpers is its own root inside /media/library2. Walking
+    into it failed every scan with a UNIQUE error on each of its files."""
+    artist = Artist(name="Nested Artist")
+    db_session.add(artist)
+    await db_session.flush()
+
+    outer_dir = tmp_path / "library2"
+    (outer_dir / "Band").mkdir(parents=True)
+    (outer_dir / "Bumpers").mkdir()
+    (outer_dir / "Band" / "song.mp3").write_bytes(b"")
+    (outer_dir / "Bumpers" / "ident.mp3").write_bytes(b"")
+    outer = MediaRoot(path=str(outer_dir), label="Library", enabled=True)
+    inner = MediaRoot(path=str(outer_dir / "Bumpers"), label="Bumpers", enabled=True)
+    db_session.add_all([outer, inner])
+    await db_session.flush()
+
+    async def fake_process_audio(session, file_path, covers_dir):
+        return MediaMetadata(title=file_path, type=MediaType.AUDIO, artist_id=artist.id, album_id=None)
+
+    import app.services.scanner as scanner_module
+    monkeypatch.setattr(scanner_module, "_process_audio", fake_process_audio)
+
+    await scan_root(db_session, inner, str(tmp_path / "covers"))
+    await scan_root(db_session, outer, str(tmp_path / "covers"))
+
+    rows = {(mf.file_path, mf.media_root_id) for mf in (await db_session.execute(select(MediaFile))).scalars()}
+    assert rows == {
+        (str(outer_dir / "Band" / "song.mp3"), outer.id),
+        (str(outer_dir / "Bumpers" / "ident.mp3"), inner.id),
+    }
+
+
+@pytest.mark.asyncio
 async def test_scan_root_dedups_across_roots(db_session, tmp_path, monkeypatch):
     artist = Artist(name="Dup Artist")
     db_session.add(artist)

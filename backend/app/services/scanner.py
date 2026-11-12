@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from mutagen import File as MutagenFile
+from mutagen.mp3 import BitrateMode, MPEGInfo
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -38,6 +39,15 @@ VIDEO_EXTENSIONS = {
     ".mpeg", ".mpg", ".mpe", ".ts", ".mts", ".m2ts",
     ".vob", ".wmv", ".flv", ".3gp", ".3g2", ".ogv",
     ".divx", ".rm", ".rmvb", ".f4v", ".asf",
+}
+
+# Folder names (lowercase) the scanner never enters: a sync app's version
+# history (_SYNCAPP/Versioning added 98 duplicates), recycle bins and NAS
+# system folders. Not "anything starting with a dot": real album folders do
+# ("..And There Was Guitar!").
+SKIPPED_DIRS = {
+    "_syncapp", "#recycle", "@eadir", "$recycle.bin", "system volume information",
+    ".sync", ".stfolder", ".stversions", ".trash", ".trashes",
 }
 
 
@@ -64,6 +74,50 @@ def _ffprobe(path: str) -> dict:
     except Exception as exc:
         logger.warning("ffprobe failed for %s: %s", path, exc)
         return {}
+
+
+def _file_mtimes(paths: list[str]) -> dict[str, float]:
+    """mtime of each path that can be stat'ed (blocking: call in a thread)."""
+    out: dict[str, float] = {}
+    for path in paths:
+        try:
+            out[path] = os.path.getmtime(path)
+        except OSError:
+            pass
+    return out
+
+
+def _mp3_without_length_header(tags) -> bool:
+    """An MP3 with no Xing/Info/VBRI header. Mutagen (and ffprobe) then
+    estimate its length from the first frame's bitrate, which is wrong for a
+    VBR file: one such album listed its 4–7 minute songs at up to 46 minutes."""
+    info = getattr(tags, "info", None)
+    return isinstance(info, MPEGInfo) and info.bitrate_mode == BitrateMode.UNKNOWN
+
+
+def _count_mp3_duration(path: str) -> float | None:
+    """Exact MP3 length from its frame count (demux only, no decoding)."""
+    try:
+        import json
+        result = subprocess.run(
+            [
+                "ffprobe", "-v", "error", "-select_streams", "a:0", "-count_packets",
+                "-show_entries", "stream=nb_read_packets,sample_rate", "-of", "json",
+                path,
+            ],
+            capture_output=True,
+            timeout=120,
+        )
+        stream = json.loads(result.stdout)["streams"][0]
+        sample_rate = int(stream["sample_rate"])
+        frames = int(stream["nb_read_packets"])
+    except Exception as exc:
+        logger.warning("Counting MP3 frames failed for %s: %s", path, exc)
+        return None
+    if sample_rate <= 0 or frames <= 0:
+        return None
+    # Samples per frame: 1152 for MPEG-1 (32–48 kHz), 576 for MPEG-2/2.5.
+    return frames * (1152 if sample_rate >= 32000 else 576) / sample_rate
 
 
 def _probe_duration(probe: dict) -> float | None:
@@ -359,6 +413,8 @@ async def _process_audio(
                 break
             except (TypeError, ValueError):
                 pass
+    if _mp3_without_length_header(raw_tags):
+        duration = await asyncio.to_thread(_count_mp3_duration, file_path) or duration
 
     artist = await _get_or_create_artist(session, artist_name)
     album: Album | None = None
@@ -704,7 +760,31 @@ async def _scan_root_unlocked(session: AsyncSession, media_root: MediaRoot, cove
         )
         scan_dirs_map = {sd.relative_path: sd for sd in existing_dirs.scalars().all()}
 
-    for dirpath, _dirs, filenames in os.walk(root_path):
+    # Another root nested inside this one (e.g. /media/library2/Bumpers inside
+    # /media/library2) owns its files. Walking into it failed every scan with
+    # "UNIQUE constraint failed: media_files.file_path" for each of its files.
+    nested_roots = {
+        os.path.normpath(p) for p in (await session.execute(
+            select(MediaRoot.path).where(MediaRoot.id != root_id)
+        )).scalars()
+    }
+
+    # Walking and stat'ing a NAS share blocks, so every filesystem call here
+    # runs in a worker thread. On the event loop it froze the whole server
+    # for the minutes a post-restart scan takes: API calls and WebSocket
+    # events (pause, resume) were held up by 1–3 s.
+    walker = os.walk(root_path)
+    while True:
+        step = await asyncio.to_thread(next, walker, None)
+        if step is None:
+            break
+        dirpath, _dirs, filenames = step
+        # Don't descend into sync-app version history, recycle bins, NAS
+        # system folders or other roots (in place, so os.walk skips them).
+        _dirs[:] = [
+            d for d in _dirs
+            if d.lower() not in SKIPPED_DIRS and os.path.normpath(os.path.join(dirpath, d)) not in nested_roots
+        ]
         # Hidden files are never media we want: format-converter temp files
         # (".<stem>.converting.<ext>"), macOS "._*" resource forks, etc.
         filenames = [f for f in filenames if not f.startswith(".")]
@@ -725,7 +805,7 @@ async def _scan_root_unlocked(session: AsyncSession, media_root: MediaRoot, cove
         if fast and not force:
             relative_path = os.path.relpath(dirpath, root_path)
             try:
-                dir_stat = os.stat(dirpath)
+                dir_stat = await asyncio.to_thread(os.stat, dirpath)
             except OSError:
                 dir_stat = None
 
@@ -772,6 +852,8 @@ async def _scan_root_unlocked(session: AsyncSession, media_root: MediaRoot, cove
             or Path(filename).suffix.lower() in VIDEO_EXTENSIONS
         ]
         existing_map = await _lookup_existing_media_files(session, media_root, dir_full_paths)
+        # One worker-thread trip per folder for the known files' mtimes.
+        mtimes = await asyncio.to_thread(_file_mtimes, [p for p in dir_full_paths if p in existing_map])
 
         for filename in sorted(filenames, key=str.lower):
             suffix = Path(filename).suffix.lower()
@@ -792,14 +874,11 @@ async def _scan_root_unlocked(session: AsyncSession, media_root: MediaRoot, cove
                 if existing_file.is_missing:
                     existing_file.is_missing = False
                     changed_media_ids.add(existing_file.media_id)
-                if existing_file.last_scanned_at and not force:
-                    try:
-                        mtime = os.path.getmtime(full_path)
-                        file_mtime = datetime.fromtimestamp(mtime, tz=timezone.utc)
-                        if existing_file.last_scanned_at.replace(tzinfo=timezone.utc) >= file_mtime:
-                            continue
-                    except OSError:
-                        pass
+                mtime = mtimes.get(full_path)
+                if existing_file.last_scanned_at and not force and mtime is not None:
+                    file_mtime = datetime.fromtimestamp(mtime, tz=timezone.utc)
+                    if existing_file.last_scanned_at.replace(tzinfo=timezone.utc) >= file_mtime:
+                        continue
 
             logger.info("Scanning %s", full_path)
             try:
@@ -874,14 +953,12 @@ async def _scan_root_unlocked(session: AsyncSession, media_root: MediaRoot, cove
 
                 upserted += 1
 
-                # Commit periodically so a large scan doesn't hold a single
-                # write transaction open for its entire duration — that
-                # would block other writers (e.g. login's last_login_at
-                # update) with "database is locked" until the scan finishes.
-                # Every 100 files was still tens of seconds on a slow NAS,
-                # exceeding the 10s busy_timeout; commit more frequently.
-                if upserted % 10 == 0:
-                    await session.commit()
+                # Commit every file so a scan never holds the write lock
+                # across file I/O. SQLite has one writer: every 100, then
+                # every 10 files, still held it past the 10 s busy_timeout
+                # on a slow NAS, so queue adds, finished-track writes and
+                # logins failed with "database is locked".
+                await session.commit()
 
             except Exception as exc:
                 logger.error("Error processing %s: %s", full_path, exc, exc_info=True)
@@ -908,6 +985,14 @@ async def _scan_root_unlocked(session: AsyncSession, media_root: MediaRoot, cove
                         select(ScanDirectory).where(ScanDirectory.media_root_id == root_id)
                     )
                     scan_dirs_map = {sd.relative_path: sd for sd in existing_dirs.scalars().all()}
+
+        # Changes without an upsert (a ScanDirectory row, a file found again)
+        # are flushed by the next directory's lookup, and that write lock
+        # then lasted until the next commit, which could be minutes of
+        # walking unchanged folders away (5.5 min after a restart). Always
+        # commit: autoflush may already have emptied session.dirty, and a
+        # commit with nothing written costs next to nothing.
+        await session.commit()
 
     # Mark MediaFile rows for files no longer on disk as missing (soft-delete).
     # Query only id/path/media_id columns (not full ORM hydration of every

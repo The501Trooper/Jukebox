@@ -2,6 +2,7 @@ import { usePlayerStore, videoElRef, hlsRef } from '../store/playerStore'
 import { useQueueStore } from '../store/queueStore'
 import { useUiStore } from '../store/uiStore'
 import { getNowPlaying } from './client'
+import { resumeWithCushion } from '../components/streamResume'
 
 let ws: WebSocket | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -22,7 +23,13 @@ function getWsUrl(): string {
 function syncState() {
   getNowPlaying()
     .then((np) => usePlayerStore.getState().setNowPlaying(np))
-    .catch(() => {})
+    .catch(() => {
+      // StreamPlayer loads the stream only once it knows something is playing,
+      // so a failed fetch can't just wait for the next track.
+      setTimeout(() => {
+        if (ws?.readyState === WebSocket.OPEN) syncState()
+      }, 3000)
+    })
   useQueueStore.getState().refetch()
 }
 
@@ -102,7 +109,11 @@ function connect() {
         //
         // The full detach/attach/reload pipeline runs in the StreamPlayer
         // nowPlayingId watcher effect, which fires after React's next render.
-        if (prevNowPlaying && prevNowPlaying.media_id !== m.id) {
+        //
+        // Not after a natural end: the buffer then holds the rest of the
+        // song and the track's trailing silence, so let it play out.
+        if (prevNowPlaying && prevNowPlaying.media_id !== m.id
+            && !usePlayerStore.getState().previousEndedNaturally) {
           videoElRef.current?.pause()
         }
         break
@@ -112,12 +123,9 @@ function connect() {
         break
 
       case 'playback_paused': {
+        // StreamPlayer's status effect stops hls.js loading a little later,
+        // once it has fetched everything FFmpeg published before the pause.
         usePlayerStore.getState().setStatus('paused')
-        // Stop hls.js loading so its live-sync algorithm can't seek the video
-        // forward while the element is paused (would cause frame-jumping and
-        // position drift on resume).
-        const hlsPause = hlsRef.current as { stopLoad(): void } | null
-        hlsPause?.stopLoad()
         videoElRef.current?.pause()
         break
       }
@@ -130,7 +138,7 @@ function connect() {
         // append new segments right after the paused position.
         const hlsResume = hlsRef.current as { startLoad(pos?: number): void } | null
         hlsResume?.startLoad(-1)
-        videoElRef.current?.play().catch(() => {})
+        resumeWithCushion()
         break
       }
 

@@ -167,6 +167,51 @@ async def test_delete_item(admin_client, db_session):
 
 
 @pytest.mark.asyncio
+async def test_delete_playing_item_skips_it(admin_client, db_session, monkeypatch):
+    """Removing the playing item means "don't play this": FFmpeg used to play on
+    while the queue showed nothing playing."""
+    import time
+
+    from app.services import queue_manager
+    from app.services.ffmpeg_player import TrackInfo, ffmpeg_player
+
+    audio_id, video_id = await _add_media(db_session)
+    playing_id = (await admin_client.post("/api/queue", json={"media_id": audio_id})).json()["id"]
+    pending_id = (await admin_client.post("/api/queue", json={"media_id": video_id})).json()["id"]
+    skips = []
+
+    async def fake_skip():
+        skips.append(True)
+
+    monkeypatch.setattr(queue_manager, "skip", fake_skip)
+    monkeypatch.setattr(ffmpeg_player, "_current", TrackInfo(playing_id, audio_id, 200.0, time.monotonic()))
+
+    assert (await admin_client.delete(f"/api/queue/{pending_id}")).status_code == 204
+    assert skips == []
+    assert (await admin_client.delete(f"/api/queue/{playing_id}")).status_code == 204
+    assert skips == [True]
+
+
+@pytest.mark.asyncio
+async def test_retire_stale_playing_rows(db_session):
+    """Only one track plays at a time; any other PLAYING row is a leftover from a
+    lost write or a restart, and would also block re-adding that song."""
+    from app.db.models import QueueItem, QueueStatus
+    from app.main import _retire_stale_playing
+
+    audio_id, video_id = await _add_media(db_session)
+    stale = QueueItem(media_id=audio_id, sort_order=1.0, status=QueueStatus.PLAYING)
+    current = QueueItem(media_id=video_id, sort_order=2.0, status=QueueStatus.PLAYING)
+    db_session.add_all([stale, current])
+    await db_session.commit()
+
+    assert await _retire_stale_playing(db_session, keep_id=current.id) == 1
+    await db_session.commit()
+    assert stale.status == QueueStatus.PLAYED
+    assert current.status == QueueStatus.PLAYING
+
+
+@pytest.mark.asyncio
 async def test_delete_nonexistent(admin_client):
     r = await admin_client.delete("/api/queue/9999")
     assert r.status_code == 404

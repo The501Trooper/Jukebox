@@ -6,10 +6,12 @@ keep incrementing across track restarts (via -start_number) so hls.js sees
 a continuous stream despite the per-track subprocess boundary.
 """
 import asyncio
+import hashlib
 import logging
 import os
 import re
 import signal
+import tempfile
 import time
 from collections import deque
 from dataclasses import dataclass
@@ -55,6 +57,17 @@ SEGMENT_RETAIN_COUNT = 240
 # attribute access.
 SIGSTOP = getattr(signal, "SIGSTOP", None)
 
+# Output frame size. Cover art is pre-rendered to exactly this size.
+VIDEO_FILTER = (
+    "scale=1280:720:force_original_aspect_ratio=decrease,"
+    "pad=1280:720:(ow-iw)/2:(oh-ih)/2"
+)
+
+# Pre-rendered covers (see _prepare_cover). Kept small: one per recent album.
+COVER_CACHE_DIR = Path(tempfile.gettempdir()) / "jukebox-covers"
+COVER_CACHE_MAX_FILES = 64
+COVER_PRERENDER_TIMEOUT = 15.0
+
 
 @dataclass
 class TrackInfo:
@@ -76,6 +89,9 @@ class FFmpegPlayer:
         self._paused_at: Optional[float] = None
         self._cumulative_paused_duration: float = 0.0
         self._resumed_at: Optional[float] = None
+        # Position when the last run_track() returned, for play history
+        # (get_position() is None by then).
+        self.last_position: Optional[float] = None
         # Rolling tail of the current FFmpeg process's merged stdout/stderr,
         # filled by _drain_output(). Bounded to ~OUTPUT_TAIL_BYTES.
         self._output_tail: deque[bytes] = deque()
@@ -121,6 +137,15 @@ class FFmpegPlayer:
         # run_track() actually performs the restart.
         self._restart_event.set()
 
+    @property
+    def holding_pause(self) -> bool:
+        """Paused with no resume in flight — what clients should be told.
+
+        `paused` stays True until run_track() finishes the restart, but a client
+        that re-syncs in that window must not think playback is still paused.
+        """
+        return self._paused and not self._restart_event.is_set()
+
     def _send_signal(self, sig: Optional[int]) -> None:
         """Send a signal to the current FFmpeg process, if any and still alive."""
         if sig is None:
@@ -153,13 +178,14 @@ class FFmpegPlayer:
         self._skip_event.set()
         if self._process is not None and self._process.returncode is None:
             try:
-                if self._paused:
-                    # A SIGSTOPped process won't respond to SIGTERM until
-                    # continued — SIGKILL works on stopped processes too,
-                    # and we're discarding this process's output anyway.
-                    self._process.kill()
-                else:
-                    self._process.terminate()
+                # SIGKILL, never SIGTERM. On SIGTERM FFmpeg writes a final
+                # playlist, which left stream.m3u8 empty (or ending in
+                # EXT-X-ENDLIST) for the ~0.9 s until the next track's first
+                # segment: players reloading then hit a fatal parse error or
+                # were told the stream had ended. Killed, it leaves the last
+                # live playlist in place. (SIGKILL also works on a SIGSTOPped
+                # process, and a skipped track's output is discarded anyway.)
+                self._process.kill()
             except ProcessLookupError:
                 pass
 
@@ -174,8 +200,15 @@ class FFmpegPlayer:
     ) -> bool:
         """
         Encode one track to HLS via FFmpeg.
-        Returns True if the track completed naturally, False if skipped.
+        Returns True if the track completed naturally, False if it was skipped,
+        stalled or FFmpeg failed.
         """
+        self.last_position = None
+        # Number on from whatever is on disk. A fresh player (the backend
+        # restarted without the container) otherwise started again at 0:
+        # players saw a playlist older than what they'd loaded, never took
+        # it for the next track, and old segment files were overwritten.
+        self._update_segment_counter()
         self._skip_event.clear()
         self._stall_event.clear()
         self._restart_event.clear()
@@ -189,6 +222,12 @@ class FFmpegPlayer:
             duration=duration,
             started_at=time.monotonic(),
         )
+        if cover_art_path:
+            # After _current is set (now-playing must report this track, and
+            # a skip meanwhile still lands), but the clock restarts after it:
+            # a slow pre-render isn't played time.
+            cover_art_path = await self._prepare_cover(cover_art_path)
+            self._current.started_at = time.monotonic()
 
         seek_offset = 0.0
         skipped = False
@@ -196,6 +235,7 @@ class FFmpegPlayer:
         drain_task: Optional[asyncio.Task] = None
 
         while True:
+            spawn_start = self._segment_counter
             cmd = self._build_cmd(file_path, media_type, cover_art_path, seek_offset)
             logger.info("FFmpeg start  media_id=%d  %s  (seek=%.1fs)", media_id, file_path, seek_offset)
             logger.debug("FFmpeg command: %s", " ".join(cmd))
@@ -234,9 +274,18 @@ class FFmpegPlayer:
                 # Resume requested while paused: tear down this (SIGSTOPped)
                 # process and restart fresh, seeked to the current (frozen)
                 # position. See the `paused` setter for why we can't just
-                # SIGCONT.
-                self._restart_event.clear()
-                seek_offset = self.get_position() or 0.0
+                # SIGCONT. Restart where the last finished segment ends, which
+                # is where every player's buffer ends: the clock position is
+                # ~1 s further on (the segment in progress at the pause is
+                # never published), so seeking there skipped ~1 s of the song.
+                # (Not checked against the clock: FFmpeg's output trails it
+                # by its startup time after every restart, so a "sanity"
+                # fallback to the clock re-opened the hole.)
+                published = self._published_end(spawn_start, seek_offset)
+                if published is not None:
+                    seek_offset, last_sn = published
+                else:
+                    seek_offset, last_sn = self.get_position() or 0.0, None
 
                 if self._process.returncode is None:
                     try:
@@ -254,11 +303,14 @@ class FFmpegPlayer:
                     drain_task.cancel()
 
                 self._update_segment_counter()
+                if last_sn is not None:
+                    self._continue_after_segment(last_sn)
 
                 if self._paused_at is not None:
                     self._cumulative_paused_duration += time.monotonic() - self._paused_at
                     self._paused_at = None
                 self._paused = False
+                self._restart_event.clear()
                 self._cumulative_paused_duration = 0.0
                 self._resumed_at = time.time()
                 self._current.started_at = time.monotonic() - seek_offset
@@ -275,16 +327,12 @@ class FFmpegPlayer:
 
         if (skipped or stalled) and self._process.returncode is None:
             try:
-                if stalled or self._paused:
-                    # A wedged process (e.g. blocked on a stalled NAS read) may not
-                    # respond to SIGTERM — go straight to SIGKILL. The watchdog
-                    # already called kill() once; this covers the case where the
-                    # process object's returncode hasn't been reaped yet. A
-                    # SIGSTOPped process also won't respond to SIGTERM until
-                    # continued, so SIGKILL it directly too.
-                    self._process.kill()
-                else:
-                    self._process.terminate()
+                # SIGKILL: see skip() for why not SIGTERM. skip() and the
+                # watchdog already sent it; this covers a process object
+                # whose returncode hasn't been reaped yet. (A second SIGTERM
+                # here used to land mid-way through FFmpeg writing its final
+                # playlist, leaving stream.m3u8 empty.)
+                self._process.kill()
                 await asyncio.wait_for(self._process.wait(), timeout=5.0)
             except (ProcessLookupError, asyncio.TimeoutError):
                 try:
@@ -303,7 +351,7 @@ class FFmpegPlayer:
                 # cancelled (e.g. app shutdown), that must propagate.
                 drain_task.cancel()
 
-        if self._process and self._process.returncode not in (0, None):
+        if self._process and self._process.returncode not in (0, None) and not skipped:
             output_str = self._output_tail_text()
             if output_str:
                 # Log last 1500 chars of FFmpeg output for debugging
@@ -314,10 +362,126 @@ class FFmpegPlayer:
             media_id, self._process.returncode, skipped, stalled,
         )
 
+        failed = self._process.returncode != 0 and not skipped and not stalled
+        if failed:
+            logger.error("FFmpeg failed  media_id=%d  exit=%s", media_id, self._process.returncode)
+
+        self.last_position = self.get_position()
         self._process = None
         self._current = None
         self._update_segment_counter()
-        return not skipped and not stalled
+        return not skipped and not stalled and not failed
+
+    async def _prepare_cover(self, cover_art_path: str) -> Optional[str]:
+        """
+        Return a 1280x720 JPEG of the cover, rendered once and cached.
+
+        The encode loops the cover image as its video input and decodes it
+        again for every output frame (25 a second). A 4–13 MP cover held the
+        encoder at 0.4–0.7x real time, so the music stuttered. Some covers are
+        also GIF data under a .jpg name, which FFmpeg opens with the gif
+        demuxer, and that has no -loop option, so the track failed instantly.
+        Pre-rendering fixes both.
+
+        Returns None (play over the plain background) if the cover can't be
+        rendered, so a bad cover never stops the music.
+        """
+        try:
+            st = os.stat(cover_art_path)
+        except OSError:
+            logger.warning("Cover art not found: %s", cover_art_path)
+            return None
+        key = hashlib.sha1(f"{cover_art_path}|{st.st_size}|{st.st_mtime_ns}".encode()).hexdigest()[:20]
+        out = COVER_CACHE_DIR / f"{key}.jpg"
+        if out.exists():
+            os.utime(out)  # keep recently used covers in the cache
+            return str(out)
+
+        COVER_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_suffix(".tmp.jpg")
+        cmd = [
+            "ffmpeg", "-y", "-v", "error",
+            "-i", cover_art_path,
+            "-frames:v", "1",
+            "-vf", VIDEO_FILTER,
+            "-q:v", "3",
+            str(tmp),
+        ]
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+            )
+            try:
+                _, err = await asyncio.wait_for(proc.communicate(), timeout=COVER_PRERENDER_TIMEOUT)
+            except asyncio.TimeoutError:
+                proc.kill()
+                await proc.wait()
+                logger.warning("Cover pre-render timed out: %s", cover_art_path)
+                tmp.unlink(missing_ok=True)
+                return None
+        except OSError as exc:
+            logger.warning("Cover pre-render could not start: %s", exc)
+            return None
+        if proc.returncode != 0 or not tmp.exists():
+            logger.warning(
+                "Cover pre-render failed (exit %s): %s %s",
+                proc.returncode, cover_art_path, (err or b"").decode(errors="replace")[-300:],
+            )
+            tmp.unlink(missing_ok=True)
+            return None
+        os.replace(tmp, out)
+        self._prune_cover_cache()
+        return str(out)
+
+    @staticmethod
+    def _prune_cover_cache() -> None:
+        try:
+            files = sorted(COVER_CACHE_DIR.glob("*.jpg"), key=lambda p: p.stat().st_mtime)
+        except OSError:
+            return
+        for path in files[:-COVER_CACHE_MAX_FILES]:
+            path.unlink(missing_ok=True)
+
+    @staticmethod
+    def _published_end(start_number: int, seek_offset: float) -> Optional[tuple[float, int]]:
+        """
+        Where the current process's published stream ends, from stream.m3u8:
+        (track position, last segment number). The position is its seek offset
+        plus the duration of every segment it has listed; segments that slid
+        out of the playlist window count at the listed segments' average
+        length. None if the playlist isn't this process's.
+        """
+        try:
+            text = (Path(settings.hls_dir) / "stream.m3u8").read_text()
+        except OSError:
+            return None
+        seq = re.search(r"#EXT-X-MEDIA-SEQUENCE:(\d+)", text)
+        durations = [float(d) for d in re.findall(r"#EXTINF:([\d.]+)", text)]
+        if seq is None or not durations or int(seq.group(1)) < start_number:
+            return None
+        first = int(seq.group(1))
+        slid_out = first - start_number
+        position = seek_offset + slid_out * (sum(durations) / len(durations)) + sum(durations)
+        return position, first + len(durations) - 1
+
+    def _continue_after_segment(self, last_sn: int) -> None:
+        """
+        Number the restarted process's segments straight on from `last_sn`,
+        the last published one, and delete anything after it (the segment
+        FFmpeg was writing when it was frozen is on disk but never listed).
+
+        hls.js lines up a live playlist with no segments in common with the
+        last one it saw only when its first sequence number is exactly the
+        old last + 1. Past a gap it guesses each missing segment at the
+        target duration (1 s, against 0.52 s real), placing the new segments
+        seconds out: players stalled, waited, or jumped a hole after resume.
+        """
+        hls_dir = Path(settings.hls_dir)
+        for path in hls_dir.iterdir():
+            match = _SEGMENT_NAME.fullmatch(path.name)
+            if match and int(match.group(1)) > last_sn:
+                path.unlink(missing_ok=True)
+        self._segment_counter = last_sn + 1
 
     async def _drain_output(self, stream: asyncio.StreamReader) -> None:
         """
@@ -442,14 +606,21 @@ class FFmpegPlayer:
         # fresh real-time (-re) pacing clock starting at this position —
         # used when restarting FFmpeg after a pause (see `paused` setter).
         seek_flags = ["-ss", f"{seek_offset:.3f}"] if seek_offset > 0 else []
+        # A seeked process starts its timestamps at zero again. Players that
+        # were paused mid-track would get segments far behind where they
+        # stopped, which hls.js appends out of reach: playback stalls until the
+        # stall watchdog resets the stream. Offsetting by the seek keeps the
+        # track's timeline continuous, so a paused player just carries on.
+        # make_zero would undo the offset, so a seeked video uses
+        # make_non_negative (B-frame timestamps are positive after the offset).
+        ts_flags = ["-output_ts_offset", f"{seek_offset:.3f}"] if seek_offset > 0 else []
+        negative_ts = "make_non_negative" if seek_offset > 0 else "make_zero"
         hls_dir = settings.hls_dir
         segment_filename = f"{hls_dir}/stream%05d.ts"
         playlist = f"{hls_dir}/stream.m3u8"
-        vf = (
-            "scale=1280:720:force_original_aspect_ratio=decrease,"
-            "pad=1280:720:(ow-iw)/2:(oh-ih)/2"
-        )
+        vf = VIDEO_FILTER
         common_hls = [
+            *ts_flags,
             "-f", "hls",
             "-hls_time", "0.5",        # 0.5 s segments → ~1–3 s latency
             "-hls_list_size", "120",   # keep 60 s of segments in the playlist (120 × 0.5 s)
@@ -457,7 +628,9 @@ class FFmpegPlayer:
             # even after retrying a 404 several times (hls.js default: 6 retries × 1 s
             # each = 6 s). A 10 s window (20 segments) was too short — by the time
             # hls.js finished retrying a segment, it was already gone from the window.
-            "-hls_flags", "delete_segments",
+            # omit_endlist: a track's natural end mustn't tell players the
+            # stream is over while the next track's FFmpeg starts.
+            "-hls_flags", "delete_segments+omit_endlist",
             "-hls_segment_filename", segment_filename,
             "-start_number", str(self._segment_counter),
             playlist,
@@ -468,25 +641,48 @@ class FFmpegPlayer:
         # uses its default GOP (~250 frames = 10 s) and segments end up 10 s long.
         gop_flags = ["-g", "13", "-keyint_min", "13", "-sc_threshold", "0"]
 
+        # Always stereo. AAC can't signal some layouts in its ADTS header: a
+        # 5.1(side) source (common with AC-3 music videos) gets channel_config=0,
+        # the browser rejects the audio SourceBuffer, and hls.js stalls with a
+        # black screen and no sound.
+        audio_flags = ["-c:a", "aac", "-b:a", "128k", "-ac", "2"]
+
+        # 4 s of trailing silence, paced in real time by arealtime. -re only
+        # paces reading the input file, so apad's silence used to come out
+        # all at once: FFmpeg exited ~0.6 s after the music ended, and players
+        # (1.5–3 s behind) froze on the track change with the song's last
+        # seconds unplayed. The live edge also jumped ~5 s, past hls.js's
+        # latency limit, so it skipped ahead.
+        pad = "apad=pad_dur=4,arealtime"
+
         if media_type == "VIDEO":
+            # -tune zerolatency (no look-ahead, no B-frames): a new video
+            # reached the 4 segments players wait for after 5.6–7.5 s by
+            # default, 2.4–4.7 s with it, which is that much less silence
+            # between songs. A resume restart publishes its first segment in
+            # ~0.9–1.3 s instead of 3.4–4.5 s, inside what players buffered.
+            # Bitrate is ~33–50% higher (1–2.3 Mb/s), fine on a LAN. (Pacing
+            # a restart with realtime/arealtime instead of -re was tried:
+            # on an MPEG-PS file arealtime held the first segment 8 s, then
+            # burst.)
             return [
                 "ffmpeg", "-y",
                 *seek_flags,
                 "-re", "-i", file_path,
-                "-c:v", "libx264", "-preset", "fast", "-crf", "23",
+                "-c:v", "libx264", "-preset", "fast", "-tune", "zerolatency", "-crf", "23",
                 # 4:2:0 always: cover JPEGs are often yuvj444p and libx264 would keep
                 # that ("High 4:4:4"), which TVs/phones can't decode -> silent track.
                 "-pix_fmt", "yuv420p",
                 "-r", "25",                          # force CFR output — VFR sources drift without this
-                "-c:a", "aac", "-b:a", "128k",
+                *audio_flags,
                 # Hold the last frame + 4s of trailing silence. The player
                 # intentionally stays ~1.5-2s behind the live edge
                 # (liveSyncDurationCount), so when this track ends and the
                 # client freezes playback on the now_playing_changed event,
                 # it lands inside this padding instead of clipping real
                 # content from the last couple of seconds.
-                "-af", "aresample=async=1000,apad=pad_dur=4",  # resync audio to video timestamps, then pad
-                "-avoid_negative_ts", "make_zero",   # B-frame timestamps can break TS muxing
+                "-af", f"aresample=async=1000,{pad}",  # resync audio to video timestamps, then pad
+                "-avoid_negative_ts", negative_ts,   # B-frame timestamps can break TS muxing
                 "-vf", f"{vf},tpad=stop_mode=clone:stop_duration=4",
                 *gop_flags,
                 *common_hls,
@@ -494,19 +690,21 @@ class FFmpegPlayer:
         elif cover_art_path:
             return [
                 "ffmpeg", "-y",
-                "-loop", "1", "-i", cover_art_path,
+                # A pre-rendered 1280x720 JPEG (see _prepare_cover), so
+                # decoding it for every frame is cheap.
+                "-loop", "1", "-framerate", "25", "-i", cover_art_path,
                 *seek_flags,
                 "-re", "-i", file_path,
                 "-c:v", "libx264", "-preset", "fast", "-tune", "stillimage", "-crf", "28",
                 "-pix_fmt", "yuv420p",
-                "-c:a", "aac", "-b:a", "128k",
+                *audio_flags,
                 # Pad 4s of trailing silence so -shortest's cutoff lands inside
                 # the padding rather than mid-GOP-segment in the real audio,
                 # and so the client's post-track-end freeze (which lands
                 # ~1.5-2s behind the live edge) doesn't clip real audio.
                 # Also buys the next track's FFmpeg extra startup time before
                 # the live edge stalls.
-                "-af", "apad=pad_dur=4",
+                "-af", pad,
                 "-shortest",
                 "-vf", vf,
                 *gop_flags,
@@ -522,8 +720,8 @@ class FFmpegPlayer:
                 "-re", "-i", file_path,
                 "-c:v", "libx264", "-preset", "fast", "-crf", "28",
                 "-pix_fmt", "yuv420p",
-                "-c:a", "aac", "-b:a", "128k",
-                "-af", "apad=pad_dur=4",
+                *audio_flags,
+                "-af", pad,
                 "-shortest",
                 "-vf", vf,
                 *gop_flags,

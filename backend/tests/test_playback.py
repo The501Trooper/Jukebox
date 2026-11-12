@@ -11,16 +11,25 @@ from unittest.mock import MagicMock
 import pytest
 
 from app.db.models import QueueItem, QueueStatus
-from app.services.ffmpeg_player import ffmpeg_player
+from app.services.ffmpeg_player import TrackInfo, ffmpeg_player
 from tests.conftest import seed_library
 
 
 @pytest.fixture(autouse=True)
 def _reset_ffmpeg_player_state():
-    """The FFmpegPlayer singleton's pause flag persists across tests — reset it."""
+    """The FFmpegPlayer singleton's state persists across tests — reset it."""
     ffmpeg_player.paused = False
+    ffmpeg_player._current = None
     yield
     ffmpeg_player.paused = False
+    ffmpeg_player._current = None
+
+
+def _start_track(item: QueueItem) -> None:
+    """Make the player report `item` as its current track, as run_track does."""
+    ffmpeg_player._current = TrackInfo(
+        queue_item_id=item.id, media_id=item.media_id, duration=200.0, started_at=time.monotonic(),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -39,8 +48,10 @@ async def test_now_playing_with_playing_item(client, db_session):
     data = await seed_library(db_session)
     audio = data["audio"][0]
 
-    db_session.add(QueueItem(media_id=audio.id, sort_order=1.0, status=QueueStatus.PLAYING))
+    item = QueueItem(media_id=audio.id, sort_order=1.0, status=QueueStatus.PLAYING)
+    db_session.add(item)
     await db_session.commit()
+    _start_track(item)
 
     r = await client.get("/api/now-playing")
     assert r.status_code == 200
@@ -59,11 +70,41 @@ async def test_now_playing_flags_bumper(client, db_session):
     data = await seed_library(db_session)
     bumper = data["audio"][0]
     bumper.is_bumper = True
-    db_session.add(QueueItem(media_id=bumper.id, sort_order=1.0, status=QueueStatus.PLAYING))
+    item = QueueItem(media_id=bumper.id, sort_order=1.0, status=QueueStatus.PLAYING)
+    db_session.add(item)
     await db_session.commit()
+    _start_track(item)
 
     r = await client.get("/api/now-playing")
     assert r.json()["is_bumper"] is True
+
+
+@pytest.mark.asyncio
+async def test_now_playing_ignores_stale_playing_row(client, db_session):
+    """A PLAYING row left by a lost write isn't playing: clients told otherwise
+    loaded the old playlist as if it were live."""
+    data = await seed_library(db_session)
+    db_session.add(QueueItem(media_id=data["audio"][0].id, sort_order=1.0, status=QueueStatus.PLAYING))
+    await db_session.commit()
+
+    r = await client.get("/api/now-playing")
+    assert r.json() is None
+
+
+@pytest.mark.asyncio
+async def test_now_playing_survives_deleted_row(client, db_session):
+    """The player's track is reported even if its queue row is gone."""
+    data = await seed_library(db_session)
+    audio = data["audio"][0]
+    item = QueueItem(media_id=audio.id, sort_order=1.0, status=QueueStatus.PLAYING)
+    db_session.add(item)
+    await db_session.commit()
+    _start_track(item)
+    await db_session.delete(item)
+    await db_session.commit()
+
+    r = await client.get("/api/now-playing")
+    assert r.json()["media_id"] == audio.id
 
 
 # ---------------------------------------------------------------------------

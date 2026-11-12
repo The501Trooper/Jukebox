@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_role
-from app.db.models import Album, Artist, Media, QueueItem, QueueStatus, User
+from app.db.models import Album, Artist, Media, User
 from app.db.session import get_db
 from app.services.ffmpeg_player import ffmpeg_player
 from app.services import queue_manager
@@ -17,18 +17,25 @@ router = APIRouter(prefix="/api", tags=["playback"])
 
 @router.get("/now-playing")
 async def now_playing(db: AsyncSession = Depends(get_db)):
-    """Return the currently-playing media item, or null if nothing is playing."""
+    """Return the currently-playing media item, or null if nothing is playing.
+
+    The player, not the queue table, says what's playing: a PLAYING row can
+    outlive its track (a lost write), and the playing row can be deleted while
+    FFmpeg runs. Clients that were told "playing" from a stale row loaded an
+    old playlist as if it were live.
+    """
+    track = ffmpeg_player.now_playing
+    if track is None:
+        return None
     row = (await db.execute(
-        select(QueueItem, Media, Album, Artist)
-        .join(Media, QueueItem.media_id == Media.id)
+        select(Media, Album, Artist)
         .outerjoin(Album, Media.album_id == Album.id)
         .outerjoin(Artist, Media.artist_id == Artist.id)
-        .where(QueueItem.status == QueueStatus.PLAYING)
-        .limit(1)
+        .where(Media.id == track.media_id)
     )).one_or_none()
     if row is None:
         return None
-    _, media, album, artist = row
+    media, album, artist = row
     position = ffmpeg_player.get_position() or 0.0
     return {
         "media_id": media.id,
@@ -39,7 +46,7 @@ async def now_playing(db: AsyncSession = Depends(get_db)):
         "cover_url": f"/api/library/media/{media.id}/cover",
         "album_title": album.title if album else None,
         "is_bumper": media.is_bumper,
-        "paused": ffmpeg_player.paused,
+        "paused": ffmpeg_player.holding_pause,
         "position": round(position, 1),
     }
 
