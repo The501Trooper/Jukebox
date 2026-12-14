@@ -1,165 +1,166 @@
+<div align="center">
+
 # Jukebox
 
-A self-hosted, LAN-based music and video jukebox. One Docker container, one persistent HLS stream URL — any browser on your network is a client. No apps to install, no per-device configuration.
+**A self-hosted, shared jukebox for your home network.**
 
----
+Point it at your music and music-video folders, put the player on the TV, and let everyone in the room
+queue songs from their phone: no app to install, no accounts required to join in.
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Docker](https://img.shields.io/badge/runs%20in-Docker-2496ED?logo=docker&logoColor=white)
+![FastAPI](https://img.shields.io/badge/backend-FastAPI-009688?logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/frontend-React-61DAFB?logo=react&logoColor=black)
+
+![Jukebox library and queue](docs/screenshots/home.png)
+
+</div>
+
+## Why Jukebox?
+
+Most home media servers give every person their own private stream. Jukebox does the opposite: there is
+**one stream for the whole house**, like a bar jukebox. A TV, a laptop or a smart speaker plays it, and
+anyone on the Wi-Fi can open the web page, browse the library and add songs to the shared queue. When the
+queue runs dry, the house keeps the music going on its own.
+
+- **One URL, forever.** Every screen tunes into the same HLS stream. Nothing to pair or configure.
+- **Music and music videos, side by side.** Audio tracks play with their album art; videos play as video.
+- **Built for a crowd.** Guests can queue a few songs an hour without signing in; trusted users get more control.
+- **Runs anywhere Docker does.** One container on a NAS, a mini PC or your desktop.
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/player.png" alt="Full-screen player for the TV" width="68%">
+  &nbsp;
+  <img src="docs/screenshots/mobile.png" alt="The queue on a phone" width="19.6%">
+</p>
+<p align="center"><em>The full-screen player for the TV, and the same queue on a guest's phone.</em></p>
+
+<p align="center">
+  <img src="docs/screenshots/connect.png" alt="Join from your phone, with a QR code" width="49%">
+  <img src="docs/screenshots/admin.png" alt="Admin settings" width="49%">
+</p>
+<p align="center"><em>Inviting guests with a QR code, and the admin settings.</em></p>
 
 ## Features
 
-- **Unified A/V stream** — audio files play as video with album art; video files play as-is. Clients always tune to the same URL.
-- **Queue management** — add, reorder (drag-and-drop), and remove tracks from any device
-- **Music library** — browse by Artist → Album → Track; full-text search across all media
-- **YouTube downloader** — paste a URL and the video is downloaded, scanned, and immediately available (Advanced/Admin roles)
-- **Auth + roles** — username + PIN login; Guest, Basic, Advanced, and Admin roles; guest queue rate-limiting
-- **Smart playlists** — Top Songs and Rare Gems based on global play history; bulk-add with optional shuffle
-- **Play history** — per-user Recent and Top tracks in the Profile modal
-- **Kiosk mode** — one-click entry from the user menu; plays to global stats only
-- **Queue attribution** — each queued item shows who added it (user first name, Guest, Smart Playlist, or Jukebox)
-- **PWA** — installable to Android/iOS home screen
-- **Low-latency HLS** — ~3–5 s stream latency via 1-second segments
-- **HTTPS** — self-signed cert, HTTP/2 on port 443; HTTP on 80
-- **Multi-library support** — add multiple media root directories via the Settings panel
-- **Backup/restore** — `scripts/backup.sh` and `scripts/restore.sh`
+**Listening together**
+- Shared queue with drag-and-drop reordering, visible to everyone in real time (WebSockets)
+- Each queued song shows who added it
+- "Join from your phone" panel with a QR code and Wi-Fi details for guests
+- Full-screen player page for a TV, plus a kiosk mode for a dedicated screen
+- Installable as an app on Android and iOS (PWA)
 
----
+**Your library**
+- Browse by Artist → Album → Track with an A–Z scrubber, or search everything at once
+- Filter by audio or video; music videos are grouped under each artist
+- Cover art from your files, with optional MusicBrainz lookups for missing genre and year
+- Several library folders (including network shares), with duplicates merged automatically
+- Playlists, plus smart playlists: Top Songs, Rare Gems and Unplayed
 
-## Quick Start
+**Running the house**
+- Guest, Basic, Advanced and Admin roles with username + PIN sign-in
+- Hourly queue limit for guests
+- Built-in yt-dlp downloader: paste a YouTube link to add a music video, a song or a whole album
+- Optional "bumper" clips between songs, TV-station style
+- Admin page for users, library folders, downloads, reported problems and backups
+- Light and dark themes, adjustable text size
 
-**Prerequisites:** [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows, Mac, or Linux).
+## Quick start
+
+You need [Docker](https://docs.docker.com/get-docker/) (Docker Desktop on Windows or macOS).
 
 ```bash
-# 1. Clone the repo
-git clone <repo-url> jukebox
-cd jukebox
+git clone https://github.com/The501Trooper/Jukebox.git
+cd Jukebox
 
-# 2. Configure your environment
 cp .env.example .env
-# Edit .env — set LIBRARY_PATH_1 to your music folder at minimum
+# Edit .env: set LIBRARY_PATH_1 to your music folder (the other paths are optional)
 
-# 3. Build and start
-docker compose up --build
-
-# 4. Open in a browser
-#    http://jukebox.local      (mDNS — may not work on Windows outside WSL2)
-#    http://<host-LAN-IP>      (always works on any device on your network)
+docker compose up -d --build
 ```
 
-The first admin account is bootstrapped from `JUKEBOX_ADMIN_USERNAME` and `JUKEBOX_ADMIN_PIN` in `.env` (optional — you can also register the first user and promote them via the API).
+Then open `http://<your-computer's-IP>` from any device on your network (or `http://localhost` on the same
+machine). HTTPS is also served on port 443 with a self-signed certificate.
 
----
+To create the first admin account, set `JUKEBOX_ADMIN_USERNAME` and `JUKEBOX_ADMIN_PIN` in `.env` before the first start.
+Everyone else can use the jukebox as a guest straight away.
 
-## Architecture
+> **Tip:** on networks with mDNS, the jukebox is also reachable at `http://jukebox.local`.
+
+### Configuration
+
+The main settings live in `.env`:
+
+| Variable | What it does |
+|---|---|
+| `LIBRARY_PATH_1` | Your music / video folder (mounted read-only). Add `LIBRARY_PATH_2`, `_3`, … for more. |
+| `YTDLP_DOWNLOAD_PATH` | Where the downloader saves new files (they appear in the library automatically). |
+| `YTDLP_DATA_PATH` | Folder for yt-dlp's `archive.txt` and, optionally, a `cookies.txt`. |
+| `BACKUP_PATH` | Where database and cover-art backups are written (defaults to `./backups`). |
+| `JUKEBOX_ADMIN_USERNAME` / `JUKEBOX_ADMIN_PIN` | Creates the first admin account on first boot. |
+
+Everything else (jukebox name, guest limits, library folders, downloader options) is set from the admin
+page in the app. Network shares, extra libraries and every other variable are covered in
+[`docs/environment-variables.md`](docs/environment-variables.md) and [`docs/docker.md`](docs/docker.md).
+
+## How it works
 
 ```
-Browser / Phone ─── LAN ──► Nginx (80 / 443)
-                               ├── /stream.m3u8  ──► HLS segments (written by FFmpeg)
-                               ├── /             ──► React SPA (built static files)
-                               └── /api, /ws     ──► FastAPI (Python)
-                                                       ├── SQLite (via aiosqlite)
-                                                       └── FFmpegPlayer (subprocess per track)
-
-Avahi ──► mDNS broadcast (jukebox.local)
+Phones, laptops, TVs ── LAN ──► Nginx (80 / 443)
+                                 ├── /stream.m3u8  ──► HLS segments written by FFmpeg
+                                 ├── /             ──► React web app
+                                 └── /api, /ws     ──► FastAPI backend
+                                                        ├── SQLite database
+                                                        └── Playback loop (one FFmpeg process per track)
 ```
+
+The backend is the DJ: it decides what plays next and FFmpeg encodes it into a single H.264/AAC HLS
+stream. Audio files are turned into video using their album art, so clients always play one `<video>`
+element from one URL and never have to switch sources. Everything runs in a single container.
 
 | Layer | Technology |
 |---|---|
-| Streaming | FFmpeg → HLS (H.264/AAC), asyncio playback loop |
-| Web server | Nginx — HLS segments + React SPA + API proxy |
-| Backend | FastAPI + SQLAlchemy (async) + SQLite + Alembic |
-| Frontend | React + Vite + Zustand + plain CSS (custom property tokens) |
-| Metadata | Mutagen (audio tags) + ffprobe (video codecs/duration) |
-| Discovery | Avahi mDNS (`jukebox.local`) |
-| Container | Single Docker container via docker-compose + supervisord |
+| Streaming | FFmpeg → HLS, driven by a Python asyncio playback loop |
+| Backend | FastAPI, SQLAlchemy (async), SQLite, Alembic |
+| Frontend | React, Vite, Zustand, hls.js |
+| Metadata | Mutagen, ffprobe, MusicBrainz |
+| Web server | Nginx |
+| Packaging | One Docker image, managed by supervisord |
 
-See [`docs/architecture.md`](docs/architecture.md) for full component detail and [`docs/Jukebox_Architecture_v2.md`](docs/Jukebox_Architecture_v2.md) for the original design spec.
+More detail: [`docs/architecture.md`](docs/architecture.md).
 
----
-
-## Documentation
-
-| Document | Purpose |
-|---|---|
-| [`docs/architecture.md`](docs/architecture.md) | System design, component responsibilities, key decisions |
-| [`docs/development-setup.md`](docs/development-setup.md) | Local dev environment setup and per-service run commands |
-| [`docs/api-reference.md`](docs/api-reference.md) | Complete REST and WebSocket API reference |
-| [`docs/environment-variables.md`](docs/environment-variables.md) | Reference for every `.env` and `JUKEBOX_*` environment variable |
-| [`docs/testing.md`](docs/testing.md) | Testing strategy, commands, and Playwright setup |
-| [`docs/docker.md`](docs/docker.md) | Docker Desktop guide — build, run, debug, logs |
-| [`docs/git-workflow.md`](docs/git-workflow.md) | Branch naming convention and merge strategy |
-| [`docs/ui-spec.md`](docs/ui-spec.md) | UI quick-reference: component map, stores, design tokens |
-| [`docs/Jukebox_UI_Spec.md`](docs/Jukebox_UI_Spec.md) | Full UI specification (component tree, interactions, accessibility) |
-| [`docs/jukebox_ui_wireframe.html`](docs/jukebox_ui_wireframe.html) | Interactive HTML prototype — open in browser, resize across 768px |
-| [`CLAUDE.md`](CLAUDE.md) | Primary project guide for Claude Code (decisions, constraints, workflow) |
-| [`ROADMAP.md`](ROADMAP.md) | Phase-by-phase build checklist and completion history |
-
----
-
-## Development Setup
-
-See [`docs/development-setup.md`](docs/development-setup.md) for the full guide. Quick reference:
+## Development
 
 ```bash
 # Backend (from backend/)
 pip install -e ".[dev]"
+alembic upgrade head
 uvicorn app.main:app --reload --port 8000
 
-# Frontend (from frontend/)
+# Frontend (from frontend/), proxies /api and /ws to :8000
 npm install
-npm run dev          # Vite dev server at http://localhost:5173
-                     # proxies /api and /ws to localhost:8000
-
-# Run DB migrations
-cd backend && alembic upgrade head
-
-# Full stack (Docker)
-docker compose up --build
-docker compose logs -f
-docker compose exec jukebox bash
+npm run dev
 ```
 
----
+Tests: `pytest` in `backend/`, and Playwright end-to-end tests in `frontend/`. See
+[`docs/development-setup.md`](docs/development-setup.md) and [`docs/testing.md`](docs/testing.md).
 
-## Configuration
+| Document | Contents |
+|---|---|
+| [`docs/architecture.md`](docs/architecture.md) | System design and key decisions |
+| [`docs/api-reference.md`](docs/api-reference.md) | REST and WebSocket API |
+| [`docs/environment-variables.md`](docs/environment-variables.md) | Every configuration variable |
+| [`docs/docker.md`](docs/docker.md) | Building, running and debugging the container |
+| [`docs/git-workflow.md`](docs/git-workflow.md) | Branch naming and pull requests |
+| [`ROADMAP.md`](ROADMAP.md) | What's done and what's next |
 
-Copy `.env.example` to `.env` and set your values:
+## Contributing
 
-```env
-# Required — your music/video library
-LIBRARY_PATH_1=/path/to/your/music
+Issues and pull requests are welcome. Please branch using the convention in
+[`docs/git-workflow.md`](docs/git-workflow.md) (`{category}/{short-description}/base`) and open a PR against `main`.
 
-# Optional second library
-# LIBRARY_PATH_2=/path/to/more/music
+## License
 
-# yt-dlp download location (auto-added to library after download)
-YTDLP_DOWNLOAD_PATH=/path/to/ytdlp/downloads
-YTDLP_DATA_PATH=/path/to/ytdlp/data    # folder with cookies.txt and archive.txt
-
-# Bootstrap admin account (only read on first boot)
-# JUKEBOX_ADMIN_USERNAME=admin
-# JUKEBOX_ADMIN_PIN=1234
-```
-
-For PostgreSQL instead of SQLite (optional):
-```env
-JUKEBOX_DB_URL=postgresql+asyncpg://user:pass@host/db
-```
-
-See [`docs/environment-variables.md`](docs/environment-variables.md) for the
-full reference, including the distinction between these host-side `.env`
-values and the `JUKEBOX_*` variables read by the app inside the container.
-
----
-
-## Git Workflow
-
-All work goes on named branches — never directly to `main`. Branch format: `{category}/{short-description}/{version}` where version starts at `base`. Categories: `feature`, `ticket`, `bugfix`, `release`, `maintenance`. All branches merge via pull request.
-
-See [`docs/git-workflow.md`](docs/git-workflow.md) for the full convention and examples.
-
----
-
-## Status
-
-**v1.0** — private repository. All planned v1 features are complete and the
-project has expanded test coverage across backend and frontend. See
-[`ROADMAP.md`](ROADMAP.md) for the full history.
+[MIT](LICENSE) © 2026 Chandler Day
